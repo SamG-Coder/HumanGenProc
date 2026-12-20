@@ -54,7 +54,7 @@ Also distinguish STALE_REVISION, UNVERIFIED_AXIS, COUPLED_LIMIT, CONTACT_UNREACH
 | Gait | Target at most 2 mm floor penetration and 5 mm horizontal slip per planted contact interval. Split heel and toe intervals during rollover. Check loop pose and velocity with root travel removed. |
 | Portability | Native and WASM agree within 0.1 mm and 0.05° on test landmarks and orientations. Require zero glTF validator errors, review warnings and compare decoded GLB samples at keys and midpoints within 1 mm and 0.5°. |
 | Performance | Record hardware, browser, rig size, active tissue layers, cold and warm timings, p50/p95 frame cost, peak memory and allocations. Target p95 under 4 ms for rig and path evaluation at 60 Hz on the named reference desktop. Benchmark full deformation separately. |
-| Presentation | Inspect all layers together in front, side and rear views at rest, contact and peak flexion. Apply opaque blue coverage before preview and exclude concealed geometry and textures from public exports. Validate the reopened asset with overlays disabled. |
+| Presentation | Inspect all layers together in front, side and rear views at rest, contact and peak flexion. Apply opaque shorts before preview and exclude concealed geometry and textures from public exports. Validate the reopened asset with overlays disabled. |
 
 ## Optional cinematic effects
 

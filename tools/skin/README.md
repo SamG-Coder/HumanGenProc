@@ -26,4 +26,4 @@ The stored controls supersede the earlier skin study's reset values. Rust evalua
 
 ## Checks and limitations
 
-The two local comparison files contain scene-linear RGB and roughness at every vertex. At both settings the maximum absolute colour difference was 1.20 × 10⁻⁷ or less. Roughness agreed exactly. These are point comparisons on one topology at one pose. Texture interpolation, bump derivatives, subsurface scattering, lighting and tone mapping require separate render checks. Never apply colour to concealed material slots or override the renderer’s blue coverage.
+The two local comparison files contain scene-linear RGB and roughness at every vertex. At both settings the maximum absolute colour difference was 1.20 × 10⁻⁷ or less. Roughness agreed exactly. These are point comparisons on one topology at one pose. Texture interpolation, bump derivatives, subsurface scattering, lighting and tone mapping require separate render checks. Never apply colour to concealed material slots or override the renderer’s garment coverage.

@@ -44,7 +44,7 @@ A and M inventory every enabled layer. Run the public checks and add a synthetic
 
 ### M1 • Execute the same haircut twice
 
-B, D, E and F work in parallel from one versioned test vector. G delivers the first real anchored strand patch. Start with a locked page. Visitors must personally confirm they are older than 18 before any project, thumbnail, renderer or tools load. Avatar ages independently span 18–65. Enforce opaque blue coverage before presentation, including comparison, debug, preview and export. Fail closed if coverage fails.
+B, D, E and F work in parallel from one versioned test vector. G delivers the first real anchored strand patch. Start with a locked page. Visitors must personally confirm they are older than 18 before any project, thumbnail, renderer or tools load. Avatar ages independently span 18–65. Enforce opaque shorts before presentation, including comparison, debug, preview and export. Fail closed if coverage fails.
 
 1. Open the same seeded fixture on native and web. Select the chin, inspect units, trim to 3 mm and undo.
 2. Repeat with inspect → groom edit → preview apply through the [WebMCP adapter](docs/webmcp.md). Compare affected IDs and restored state. Test a stale preview, an invalid region, a disconnected browser and an unsupported browser.
