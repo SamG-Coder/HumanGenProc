@@ -3,6 +3,6 @@ resolver = "3"
 members = [
     "crates/model", "crates/host", "crates/render",
     "crates/assembly", "crates/body-render",
+    "crates/skin", "crates/resistance",
     "apps/desktop", "apps/compare", "apps/body-desktop",
 ]
-exclude = ["crates/skin", "crates/resistance"]
