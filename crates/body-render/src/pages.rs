@@ -5,7 +5,7 @@ mod shorts;
 mod tissue;
 
 use glam::Vec3;
-use human_assembly::{Assembly, Mesh};
+use human_assembly::{Assembly, Hair, Mesh};
 use std::collections::BTreeSet;
 use wgpu::{self as gpu, util::DeviceExt};
 
@@ -142,9 +142,22 @@ impl crate::Renderer {
     /// moving meshes. Build the whole replacement before publishing either
     /// the new guard or its corresponding anatomy.
     pub fn replace_preset(&mut self, body: &Assembly) -> Result<(), String> {
+        self.replace_groomed_preset(body, &body.hair)
+    }
+
+    /// Upload the final, possibly trimmed banks in the same transaction as
+    /// the four changed meshes. No untrimmed intermediate GPU pages are built.
+    pub fn replace_groomed_preset(&mut self, body: &Assembly, hair: &[Hair]) -> Result<(), String> {
         self.require_ready()?;
+        if hair.len() != body.hair.len()
+            || hair.iter().zip(&body.hair).any(|(bank, original)| {
+                bank.name != original.name || bank.points != original.points
+            })
+        {
+            return Err("Mismatched composition guide banks".into());
+        }
         let bounds = privacy_bounds(body)?;
-        let pages = build_pages(&self.device, body, Some(&self.pages))?;
+        let pages = build_groomed_pages(&self.device, body, hair, Some(&self.pages))?;
         self.pages = pages;
         self.bounds = bounds;
         Ok(())
@@ -160,6 +173,15 @@ fn preset_layer(name: &str) -> bool {
 pub(super) fn build_pages(
     device: &gpu::Device,
     body: &Assembly,
+    resident: Option<&[Page]>,
+) -> Result<Vec<Page>, String> {
+    build_groomed_pages(device, body, &body.hair, resident)
+}
+
+fn build_groomed_pages(
+    device: &gpu::Device,
+    body: &Assembly,
+    hair: &[Hair],
     resident: Option<&[Page]>,
 ) -> Result<Vec<Page>, String> {
     if resident.is_none() && human_assembly::editable::is_sparse(body) {
@@ -195,7 +217,7 @@ pub(super) fn build_pages(
         }
         pages.sort_by_key(|page| page.bit);
     }
-    fibres::upload(device, &body.hair, &mut pages, &mut batch)?;
+    fibres::upload(device, hair, &mut pages, &mut batch)?;
     // Keep the fitted garment independent of every layer toggle.
     shorts::build(&mut batch, body, lo, hi)?;
     batch.flush(device, &mut pages, 0);
@@ -526,7 +548,7 @@ mod tests {
     use super::*;
     #[cfg(not(target_arch = "wasm32"))]
     #[test]
-    #[ignore = "requires private Blender assembly, fat capture and wgpu"]
+    #[ignore = "requires private Blender assembly, beard banks, fat capture and wgpu"]
     fn sparse_preset_matches_cold_render_and_rolls_back_on_error() {
         use crate::Renderer;
         use std::fs;
@@ -583,7 +605,32 @@ mod tests {
         assert!(live.replace_preset(&body).is_err());
         assert!(render(&mut live) == expected);
 
+        // Compare the previous two uploads with one atomic upload. Include
+        // active beard banks and a fully clipped bank between other fibres.
+        let beard = fs::read(dir.join("beard/guides.bin")).unwrap();
+        let (_, mut styled) = presets.stage("fat/32", &bytes, &beard).unwrap();
+        let chest = styled.iter_mut().find(|bank| bank.name == "Chest").unwrap();
+        for strand in chest.positions.chunks_exact_mut(chest.points) {
+            strand.fill(strand[0]);
+        }
+        live.replace_groom(&styled).unwrap();
+        let groomed = render(&mut live);
+        assert!(groomed != expected);
         let (patch, _) = presets.stage("", &[], &[]).unwrap();
+        live.replace_preset(patch).unwrap();
+        assert!(render(&mut live) == rest);
+        let (patch, _) = presets.stage("fat/32", &bytes, &[]).unwrap();
+        live.replace_groomed_preset(patch, &styled).unwrap();
+        assert!(render(&mut live) == groomed);
+
+        // A bad final bank fails after the replacement meshes have been
+        // prepared. Keep both the previous privacy bounds and pixels.
+        let (patch, _) = presets.stage("", &[], &[]).unwrap();
+        let previous_bounds = live.bounds;
+        styled.last_mut().unwrap().radii.pop().unwrap();
+        assert!(live.replace_groomed_preset(patch, &styled).is_err());
+        assert_eq!(live.bounds, previous_bounds);
+        assert!(render(&mut live) == groomed);
         live.replace_preset(patch).unwrap();
         assert!(render(&mut live) == rest);
     }

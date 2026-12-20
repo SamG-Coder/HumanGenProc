@@ -2,13 +2,12 @@
 from collections import Counter
 import csv
 import json
+import re
 import struct
-import threading
 from urllib.parse import urlsplit
 
 from PIL import Image
-from playwright.sync_api import sync_playwright
-from serve import server
+from studio_browser import browser_parser, run_browser, verify_gate, wait_for_design
 
 
 def check_image(path, extension, angle):
@@ -48,35 +47,52 @@ def exercise(page, url):
     page.on("request", lambda r: gets.update([urlsplit(r.url).path]) if r.method == "GET" else None)
     page.set_default_timeout(90000)
     page.goto(url + "#seed=334", wait_until="networkidle")
-    assert page.is_disabled("#continue") and page.is_hidden("#studio")
+    verify_gate(page, gets)
     assert page.is_hidden("#exportMenu")
-    assert not any(path.startswith(("/local/", "/pkg/")) for path in gets), gets
-    assert page.request.get(url + "local/manifest.json").status == 403
+    assert page.request.get(url + "local/bake/full.json").status == 403
+    # Reject an incompatible manifest before requesting any geometry.
+    page.route("**/local/bake/full.json", lambda route: route.fulfill(body=b"{}"), times=1)
+    page.check("#age")
+    page.click("#continue")
+    page.wait_for_selector("#entryStatus.error")
+    assert page.is_visible("#gate") and page.is_hidden("#studio") and page.is_hidden("#exportMenu")
+    assert not page.is_checked("#age") and page.is_disabled("#continue")
+    assert [path for path in gets if path.startswith("/local/")] == ["/local/bake/full.json"]
+    gets.clear()
     page.check("#age")
     page.click("#continue")
 
+    common = {"/local/bake/edit.bin", "/local/beard/guides.bin", "/local/fat/14.bin"}
+
     def ready(detail, vertices, triangles):
-        page.wait_for_function("""() => document.querySelector('#studio:not([hidden]):not([aria-busy])') !== null ||
-            document.querySelector('#entryStatus').classList.contains('error')""")
-        assert page.is_visible("#studio"), page.text_content("#entryStatus")
+        wait_for_design(page, "fat/14")
         assert page.input_value("#detail") == detail
-        assert page.input_value("#state") == "fat/14"
         assert page.input_value("#seed") == "334"
         assert page.text_content("#vertices") == vertices
         assert page.text_content("#triangles") == triangles
         assert page.text_content("#meshes") == "2,164"
         assert not page.locator("#malePresets").count()
-        assert not any(path.startswith("/local/presets/") for path in gets)
+        for path in gets:
+            if path.startswith("/local/") and path not in common:
+                assert re.fullmatch(r"/local/bake/(?:full|viewport)(?:[.]json|-[0-9]{3}[.]bin)", path), path
         assert not errors, errors
         print(detail, vertices, triangles, flush=True)
 
     ready("full", "12,471,853", "24,886,457")
+    for path in common | {"/local/bake/full.json"}:
+        assert gets[path] == 1, (path, gets)
+    full = {path for path in gets if path.startswith("/local/bake/full-")}
+    assert full and all(gets[path] == 1 for path in full)
+    assert not any(path.startswith("/local/bake/viewport") for path in gets)
     page.select_option("#detail", "viewport")
     ready("viewport", "6,730,790", "13,408,377")
+    viewport = {path for path in gets if path.startswith("/local/bake/viewport-")}
+    assert viewport and gets["/local/bake/viewport.json"] == 1
+    assert all(gets[path] == 1 for path in full | viewport)
     page.select_option("#detail", "full")
     ready("full", "12,471,853", "24,886,457")
-    for path in ("/local/data.bin", "/local/quality_mesh/render.bin"):
-        assert gets[path] == 1, gets
+    assert all(gets[path] <= 2 for path in full)
+    assert all(gets[path] == 1 for path in viewport)
 
     def download(extension):
         page.click("#exportMenu > button")
@@ -107,21 +123,15 @@ def exercise(page, url):
     ready("full", "12,471,853", "24,886,457")
     with page.expect_navigation():
         page.click("#lock")
+    locked = {path: count for path, count in gets.items() if path.startswith("/local/")}
     page.reload(wait_until="networkidle")
+    assert locked == {path: count for path, count in gets.items() if path.startswith("/local/")}
     assert page.is_visible("#gate") and page.is_hidden("#studio")
     assert not page.is_checked("#age") and page.is_disabled("#continue")
-    assert page.request.get(url + "local/manifest.json").status == 403
+    assert page.request.get(url + "local/bake/full.json").status == 403
     assert not errors, errors
-    print("Gate, detail cache and five studio downloads passed.")
+    print("Gate, baked levels of detail and five studio download formats passed.")
 
 
 if __name__ == "__main__":
-    with server(0, True) as httpd, sync_playwright() as pw:
-        threading.Thread(target=httpd.serve_forever, daemon=True).start()
-        browser = pw.chromium.launch(channel="msedge", headless=True)
-        try:
-            exercise(browser.new_page(viewport={"width": 1536, "height": 980}),
-                     f"http://127.0.0.1:{httpd.server_port}/")
-        finally:
-            browser.close()
-            httpd.shutdown()
+    run_browser(browser_parser(__doc__).parse_args(), exercise)

@@ -2,8 +2,21 @@
 use human_model::Patch;
 use sha2::{Digest, Sha256};
 
+#[cfg(any(target_arch = "wasm32", test))]
+mod agent;
 #[cfg(target_arch = "wasm32")]
 mod body;
+#[cfg(any(target_arch = "wasm32", test))]
+mod camera;
+#[cfg(any(target_arch = "wasm32", test))]
+mod design;
+#[cfg(all(test, not(target_arch = "wasm32")))]
+#[path = "studio/export.rs"]
+mod export;
+#[cfg(any(target_arch = "wasm32", test))]
+mod rig_export;
+#[cfg(target_arch = "wasm32")]
+mod studio;
 #[cfg(target_arch = "wasm32")]
 mod web;
 

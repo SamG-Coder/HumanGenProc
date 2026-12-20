@@ -1,10 +1,9 @@
 """Generate local protected thumbnails through the gated whole-assembly viewer."""
-import threading
 from io import BytesIO
 
 from PIL import Image
-from playwright.sync_api import sync_playwright
-from serve import ROOT, server
+from serve import ROOT
+from studio_browser import browser_parser, change_fat, run_browser, wait_for_design
 
 
 def verify(png, seen):
@@ -30,26 +29,15 @@ def generate(page, url):
     page.set_default_timeout(90000)
     page.goto(url + "#reference", wait_until="networkidle")
     assert page.is_disabled("#continue")
-    assert page.request.get(url + "local/manifest.json").status == 403
+    assert page.request.get(url + "local/bake/full.json").status == 403
     page.check("#age")
     page.click("#continue")
     viewport = page.locator("#viewport")
-    state = page.locator("#state")
+    wait_for_design(page, "")
     seen = set()
     for fat in range(12, 33):
-        key = "" if fat == 12 else f"fat/{fat}"
-        if key:
-            state.evaluate("""(el, key) => {
-                el.value = key;
-                if (el.value !== key) throw Error('Missing ' + key);
-                el.dispatchEvent(new Event('change'));
-                if (!document.querySelector('#studio[aria-busy]')) throw Error('Load did not start');
-            }""", key)
-        page.wait_for_function("""() => document.querySelector('#studio:not([hidden]):not([aria-busy])') !== null ||
-            document.querySelector('#entryStatus').classList.contains('error')""")
-        if not page.is_visible("#studio"):
-            raise RuntimeError(page.inner_text("#entryStatus"))
-        assert state.input_value() == key
+        if fat != 12:
+            change_fat(page, fat)
         assert page.inner_text("#resolution") == "457 / 457"
         assert page.inner_text("#triangles") == "24,886,457"
         assert "26 / 26" in page.inner_text("#visible")
@@ -74,12 +62,4 @@ def generate(page, url):
 
 
 if __name__ == "__main__":
-    with server(0, True) as httpd, sync_playwright() as pw:
-        threading.Thread(target=httpd.serve_forever, daemon=True).start()
-        browser = pw.chromium.launch(channel="msedge", headless=True)
-        try:
-            generate(browser.new_page(viewport={"width": 1536, "height": 980}),
-                     f"http://127.0.0.1:{httpd.server_port}/")
-        finally:
-            browser.close()
-            httpd.shutdown()
+    run_browser(browser_parser(__doc__).parse_args(), generate)

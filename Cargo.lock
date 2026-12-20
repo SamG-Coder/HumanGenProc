@@ -66,6 +66,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "arbitrary"
+version = "1.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3bc62ac97cc33321f50863d514c3bc38a453947a8f9e781137e47c7401020aed"
+dependencies = [
+ "derive_arbitrary",
+]
+
+[[package]]
 name = "arrayvec"
 version = "0.7.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -345,6 +354,17 @@ name = "cursor-icon"
 version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f27ae1dd37df86211c42e150270f82743308803d90a6f6e6651cd730d5e1732f"
+
+[[package]]
+name = "derive_arbitrary"
+version = "1.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1b034bd7d5f032402a2479444dcc6f74e36a03f31854d41680fb240ef682a1ac"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+]
 
 [[package]]
 name = "digest"
@@ -916,6 +936,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e17592d60ebacc7d5e169f4663c5f84f9161cc90328abcfe8456f41e4dfcb284"
 
 [[package]]
+name = "httparse"
+version = "1.10.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6dbf3de79e51f3d586ab4cb9d5c3e2c14aa28ed23d180cf89b4df0454a69cc87"
+
+[[package]]
 name = "human-assembly"
 version = "0.1.0"
 dependencies = [
@@ -945,11 +971,13 @@ dependencies = [
  "glam",
  "human-assembly",
  "human-skin",
+ "js-sys",
  "pollster 1.0.3",
  "serde",
  "serde_json",
  "sha2",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
  "web-sys",
  "wgpu",
 ]
@@ -989,14 +1017,17 @@ dependencies = [
 name = "human-host"
 version = "0.1.0"
 dependencies = [
+ "futures-util",
  "human-assembly",
  "human-body-render",
+ "human-capture-codec",
  "human-life",
  "human-model",
  "human-render",
  "js-sys",
  "png",
  "pollster 1.0.3",
+ "serde",
  "serde_json",
  "sha2",
  "wasm-bindgen",
@@ -1037,6 +1068,25 @@ name = "human-skin"
 version = "0.1.0"
 dependencies = [
  "sha2",
+]
+
+[[package]]
+name = "human-studio-bake"
+version = "0.1.0"
+dependencies = [
+ "human-assembly",
+ "human-body-render",
+ "human-capture-codec",
+ "sha2",
+ "zip",
+]
+
+[[package]]
+name = "human-studio-server"
+version = "0.1.0"
+dependencies = [
+ "httparse",
+ "zip",
 ]
 
 [[package]]
@@ -2117,6 +2167,8 @@ version = "1.0.157"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
 dependencies = [
+ "foldhash",
+ "indexmap",
  "itoa",
  "memchr",
  "serde",
@@ -3129,6 +3181,18 @@ dependencies = [
  "quote",
  "syn 3.0.10",
  "synstructure",
+]
+
+[[package]]
+name = "zip"
+version = "4.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "caa8cd6af31c3b31c6631b8f483848b91589021b28fffe50adada48d4f4d2ed1"
+dependencies = [
+ "arbitrary",
+ "crc32fast",
+ "indexmap",
+ "memchr",
 ]
 
 [[package]]

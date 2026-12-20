@@ -1,10 +1,9 @@
 """Export protected, full-resolution study views from the live studio code."""
 import math
-import threading
 
 from PIL import Image
-from playwright.sync_api import sync_playwright
-from serve import ROOT, server
+from serve import ROOT
+from studio_browser import browser_parser, run_browser, wait_for_design, wait_for_frame
 
 
 def capture_regions(page, url):
@@ -16,16 +15,14 @@ def capture_regions(page, url):
     page.goto(url + "#preset=17")
     page.check("#age")
     page.click("#continue")
-    page.wait_for_function("""() => !document.querySelector('#studio').hidden ||
-        document.querySelector('#entryStatus').classList.contains('error')""")
-    assert page.is_visible("#studio"), page.text_content("#entryStatus")
-    assert page.input_value("#state") == "fat/17"
+    wait_for_design(page, "fat/17")
     assert page.text_content("#resolution") == "457 / 457"
     assert page.text_content("#vertices") == "12,471,853"
     assert page.text_content("#triangles") == "24,886,457"
     assert page.text_content("#strands") == "204,380"
 
     def save(name, angle, layers="all"):
+        wait_for_frame(page)
         assert page.get_attribute("#" + angle, "aria-pressed") == "true"
         assert page.get_attribute("#" + layers, "aria-pressed") == "true"
         if layers == "all":
@@ -80,12 +77,4 @@ def capture_regions(page, url):
 
 
 if __name__ == "__main__":
-    with server(0, True) as httpd, sync_playwright() as pw:
-        threading.Thread(target=httpd.serve_forever, daemon=True).start()
-        browser = pw.chromium.launch(channel="msedge", headless=True)
-        try:
-            capture_regions(browser.new_page(viewport={"width": 1536, "height": 980}),
-                            f"http://127.0.0.1:{httpd.server_port}/")
-        finally:
-            browser.close()
-            httpd.shutdown()
+    run_browser(browser_parser(__doc__).parse_args(), capture_regions)

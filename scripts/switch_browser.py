@@ -1,16 +1,13 @@
 """Local full-detail Edge regression for switching body composition and orbiting the head."""
-import argparse
 import json
 import math
-import threading
 from io import BytesIO
 from urllib.parse import urlsplit
 
 from PIL import Image, ImageChops
-from playwright.sync_api import sync_playwright
 
-from serve import ROOT, server
-from studio_browser import verify_replay
+from serve import ROOT
+from studio_browser import browser_parser, change_fat, run_browser, verify_replay, wait_for_design
 
 OUT = ROOT / ".local" / "switch"
 
@@ -43,6 +40,43 @@ def verify_seed_cycle(page):
     verify_replay(first_frame, last_frame)
 
 
+def hold_edit(page, level):
+    """Start a real user edit but deliberately withhold the body response."""
+    pending = []
+    pattern = f"**/local/fat/{level}.bin"
+    page.route(pattern, lambda route: pending.append(route), times=1)
+    with page.expect_request(pattern):
+        page.fill("#fatValue", str(level))
+        page.press("#fatValue", "Tab")
+    page.wait_for_selector("#studio[aria-busy]")
+    assert pending
+    return pending[0]
+
+
+def verify_recovery(page):
+    saved = snapshot(page)
+    page.mouse.move(1, 1)
+    original = page.locator("#viewport").screenshot()
+    # Exercise validation of a truncated payload, not just an HTTP error.
+    pattern = "**/local/fat/30.bin"
+    page.route(pattern, lambda route: route.fulfill(body=b"bad"), times=1)
+    with page.expect_request(pattern):
+        page.fill("#fatValue", "30")
+        page.press("#fatValue", "Tab")
+    wait_for_design(page, saved["state"])
+    assert page.text_content("#notice").strip()
+    assert snapshot(page) == saved
+    page.mouse.move(1, 1)
+    verify_replay(original, page.locator("#viewport").screenshot())
+    change_fat(page, 30)
+    pending = hold_edit(page, 26)
+    change_fat(page, 24)
+    pending.abort()
+    assert snapshot(page)["state"] == "fat/24"
+    wait_for_design(page, "fat/24")
+    print("Rejected edit rolled back, retry succeeded and newer input won over a delayed response.")
+
+
 def exercise(page, url):
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -61,6 +95,9 @@ def exercise(page, url):
     page.check("#age")
     page.click("#continue")
     page.wait_for_selector("#studio")
+    wait_for_design(page, "fat/17")
+    reads = []
+    page.on("request", lambda request: reads.append(urlsplit(request.url).path))
     page.select_option("#focus", "head")
     page.click("#side")
     page.click("#expandAll")
@@ -85,15 +122,12 @@ def exercise(page, url):
             observer.observe(element, {attributeFilter:['hidden'], attributeOldValue:true});
         }
         document.addEventListener('change', event => {
-            if (event.target.id === 'fatPercent') audit.changes.push(performance.now());
+            if (['fatValue', 'fatPercent'].includes(event.target.id)) audit.changes.push(performance.now());
         }, true);
     }""")
 
     def verify(level, count):
-        page.wait_for_function("""level =>
-            document.querySelector('#state').value === 'fat/' + level &&
-            document.querySelector('#studio:not([hidden]):not([aria-busy])') !== null
-        """, arg=level)
+        wait_for_design(page, f"fat/{level}")
         result = page.evaluate("""() => new Promise(resolve => requestAnimationFrame(() =>
             requestAnimationFrame(() => {
                 const {canvas, changes, hiddenChanges} = window.switchAudit;
@@ -191,13 +225,15 @@ def exercise(page, url):
         edges = ImageChops.difference(fingers, adjacent).histogram()
         assert sum(edges[15:]) >= 50, "Foreground fingers hidden by the shorts"
     assert page.is_checked("#beardEnable") and page.text_content("#strands") == "210,363"
-    for source in ("fat/28", "seed", "eyes/left", "motion/18"):
+    for source in ("fat/28", "seed", "recovery", "reference"):
         if source == "seed":
             verify_seed_cycle(page)
-        if source in ("eyes/left", "motion/18"):
-            page.select_option("#state", source)
-            page.wait_for_selector("#studio:not([aria-busy])")
-            assert page.input_value("#state") == source
+        if source == "recovery":
+            change_fat(page, 23)
+            verify_recovery(page)
+        if source == "reference":
+            page.click("#reference")
+            wait_for_design(page, "")
         previous = page.input_value("#seed")
         page.click("#randomSeed")
         page.wait_for_function("""previous =>
@@ -215,34 +251,21 @@ def exercise(page, url):
         assert result["sameButton"] and result["sameCanvas"] and not result["hiddenChanges"]
         assert result["devices"] == 0, f"WebGPU device recreated during {source} transitions"
         assert page.url.endswith("#seed=" + page.input_value("#seed"))
-        assert page.input_value("#state").startswith("fat/") or not page.input_value("#state")
+        wait_for_design(page)
+    # Lock while a read is pending. No response should repopulate the gate.
+    change_fat(page, 20)
+    pending = hold_edit(page, 25)
+    with page.expect_navigation():
+        page.click("#lock")
+    pending.abort()
+    page.wait_for_selector("#gate")
+    assert page.is_hidden("#studio") and not page.is_checked("#age") and page.is_disabled("#continue")
+    local = {path for path in reads if path.startswith("/local/")}
+    assert local and local <= {f"/local/fat/{n}.bin" for n in range(13, 33)}, local
+    print("Only composition streams fetched after opening. Lock cancelled a delayed edit.")
     assert not errors, errors
 
 
-def run(url):
-    with sync_playwright() as pw:
-        browser = pw.chromium.launch(channel="msedge", headless=True)
-        try:
-            exercise(browser.new_page(viewport={"width": 1536, "height": 980}), url)
-        finally:
-            browser.close()
-
-
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--url", help="Existing loopback studio URL, without a seed fragment")
-    args = parser.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
-    if args.url:
-        parsed = urlsplit(args.url)
-        if (parsed.scheme not in ("http", "https") or parsed.hostname not in ("localhost", "127.0.0.1", "::1")
-                or parsed.fragment):
-            parser.error("--url must point to a loopback studio without a fragment")
-        run(args.url)
-    else:
-        with server(0, True) as httpd:
-            threading.Thread(target=httpd.serve_forever, daemon=True).start()
-            try:
-                run(f"http://127.0.0.1:{httpd.server_port}/")
-            finally:
-                httpd.shutdown()
+    run_browser(browser_parser(__doc__).parse_args(), exercise)

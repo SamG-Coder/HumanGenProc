@@ -1,0 +1,249 @@
+//! Build a private, read-only web distribution. No original DCC tooling
+//! or study folders are needed after the initial source pack was verified.
+use human_assembly::{beard, editable, load_reader, quality, states};
+use human_body_render::{BakeManifest, Lod, bake_static};
+use human_capture_codec::{Kind, Segment, decode, encode};
+use sha2::{Digest, Sha256};
+use std::fs::{self, File};
+use std::io::{Read, Write};
+use std::path::Path;
+use zip::{CompressionMethod, ZipArchive, ZipWriter, write::SimpleFileOptions};
+
+type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+type Source = ZipArchive<File>;
+
+fn read(source: &mut Source, name: &str, limit: usize) -> Result<Vec<u8>> {
+    let mut stream = source.by_name(name)?;
+    if stream.size() > limit as u64 || stream.compression() != CompressionMethod::Stored {
+        return Err(format!("Invalid size or format of {name}").into());
+    }
+    let mut bytes = Vec::with_capacity(stream.size() as usize);
+    stream.read_to_end(&mut bytes)?;
+    Ok(bytes)
+}
+
+fn verified(source: &mut Source, name: &str, size: usize, digest: &str) -> Result<Vec<u8>> {
+    let bytes = read(source, name, size)?;
+    if bytes.len() != size || format!("{:x}", Sha256::digest(&bytes)) != digest {
+        return Err(format!("Unknown sample data in {name}").into());
+    }
+    Ok(bytes)
+}
+
+fn compressed(raw: &[u8], layout: &[Segment]) -> Result<Vec<u8>> {
+    let bytes = encode(raw, layout)?;
+    if decode(&bytes, raw.len())? != raw {
+        return Err("The compressed capture is not lossless".into());
+    }
+    Ok(bytes)
+}
+
+fn fixed(body: &human_assembly::Assembly, lod: Lod, dest: &Path, audit: bool) -> Result<()> {
+    bake_static(body, lod, dest)?;
+    let name = match lod {
+        Lod::Full => "full",
+        Lod::Viewport => "viewport",
+    };
+    let file = dest.join(format!("{name}.json"));
+    let manifest = BakeManifest::verified(&fs::read_to_string(&file)?, lod)?;
+    if audit {
+        return Ok(());
+    }
+    let mut totals = (0, 0);
+    for i in 0..manifest.count() {
+        let layout: Vec<_> = manifest
+            .byte_ranges(i)
+            .flat_map(|(vertices, indices)| {
+                [
+                    Segment {
+                        offset: vertices.start,
+                        len: vertices.len(),
+                        kind: Kind::Vertex,
+                    },
+                    Segment {
+                        offset: indices.start,
+                        len: indices.len(),
+                        kind: Kind::Index16,
+                    },
+                ]
+            })
+            .collect();
+        let path = dest.join(format!("{name}-{i:03}.bin"));
+        let raw = fs::read(&path)?;
+        let encoded = compressed(&raw, &layout)?;
+        totals.0 += raw.len();
+        totals.1 += encoded.len();
+        fs::write(path, encoded)?;
+    }
+    println!("{name} fixed anatomy: {} -> {} bytes", totals.0, totals.1);
+    Ok(())
+}
+
+fn bake(source: &mut Source, output: &Path, audit: bool) -> Result<()> {
+    let dest = output.join("bake");
+    fs::create_dir(&dest)?;
+    let manifest = String::from_utf8(read(source, "manifest.json", 4 << 20)?)?;
+    let mut body = load_reader(&manifest, source.by_name("data.bin")?)?;
+    body.skin_attributes = Some(verified(
+        source,
+        "skin/attributes.bin",
+        5_927_196,
+        "fdfc88cf6f722bccc81784ecf907da4944b19103e8320f3b5813656ffea3d7ef",
+    )?);
+    body.tissue_attributes = Some(verified(
+        source,
+        "tissue/attributes.bin",
+        26_697_567,
+        "d0c3dd8d427b64bf04f49d191613ddcc96af7899384ecea8e9a6b45d3b3bd934",
+    )?);
+    let mut raw = Vec::with_capacity(editable::SIZE);
+    editable::bake(&body, &mut raw)?;
+    let layout: Vec<_> = editable::layout(&body)
+        .into_iter()
+        .map(|(offset, len, position)| Segment {
+            offset,
+            len,
+            kind: if position {
+                Kind::Position
+            } else {
+                Kind::Index32
+            },
+        })
+        .collect();
+    let encoded = compressed(&raw, &layout)?;
+    println!("Editable anatomy: {} -> {} bytes", raw.len(), encoded.len());
+    fs::write(dest.join("edit.bin"), if audit { &raw } else { &encoded })?;
+    let edit = editable::load(raw.as_slice())?;
+    drop(raw);
+    let mut presets = states::Presets::from_editable(edit)?;
+    let mut pack = ZipWriter::new(File::create_new(output.join("model.hgp"))?);
+    pack.set_comment("HumanGenProc/1");
+    let options = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
+    let beard = read(source, "beard/guides.bin", beard::SIZE)?;
+    if beard.len() != beard::SIZE {
+        return Err("Missing beard guides".into());
+    }
+    pack.start_file("beard/guides.bin", options)?;
+    if audit {
+        pack.write_all(&beard)?;
+    } else {
+        pack.write_all(&compressed(&beard, &[])?)?;
+    }
+    presets.stage("", &[], &beard)?;
+    for percent in 13..=32 {
+        let key = format!("fat/{percent}");
+        let name = format!("{key}.bin");
+        let bytes = read(source, &name, 32 << 20)?;
+        // Exercise the actual edit path, including guide anchors, before packaging.
+        presets.stage(&key, &bytes, &beard)?;
+        pack.start_file(name, options)?;
+        let layout = [Segment {
+            offset: 0,
+            len: bytes.len(),
+            kind: Kind::Position,
+        }];
+        if audit {
+            pack.write_all(&bytes)?;
+        } else {
+            pack.write_all(&compressed(&bytes, &layout)?)?;
+        }
+    }
+    pack.finish()?;
+    drop(presets);
+    fixed(&body, Lod::Viewport, &dest, audit)?;
+    let render = String::from_utf8(read(source, "quality_mesh/render.json", 4 << 20)?)?;
+    quality::apply_reader(
+        &mut body,
+        &render,
+        source.by_name("quality_mesh/render.bin")?,
+        None,
+    )?;
+    body.render_tissue_attributes = Some(verified(
+        source,
+        "tissue/render.bin",
+        38_444_223,
+        "c8e8cfd7aac7175a003be6af0901d17e122223b62e8ef135990abc67a1748d3d",
+    )?);
+    fixed(&body, Lod::Full, &dest, audit)?;
+    for name in ["full.json", "viewport.json"] {
+        println!("{name} {:x}", Sha256::digest(fs::read(dest.join(name))?));
+    }
+    Ok(())
+}
+
+// These are the only files required beside the two private data stores.
+// Copy the native server last to avoid exposing a half-built installation.
+fn install_web(root: &Path) -> Result<()> {
+    if !root.join("model.hgp").is_file() || !root.join("bake/edit.bin").is_file() {
+        return Err("Build a compressed studio before refreshing its UI".into());
+    }
+    for lod in [Lod::Full, Lod::Viewport] {
+        let name = if lod == Lod::Full { "full" } else { "viewport" };
+        BakeManifest::verified(
+            &fs::read_to_string(root.join(format!("bake/{name}.json")))?,
+            lod,
+        )?;
+    }
+    let server = format!("human-studio-server{}", std::env::consts::EXE_SUFFIX);
+    let source = std::env::current_exe()?.with_file_name(&server);
+    if !source.is_file() {
+        return Err("Build human-studio-server alongside the baker first".into());
+    }
+    const FILES: [&str; 7] = [
+        "LICENSE",
+        "apps/web/index.html",
+        "apps/web/assembly.css",
+        "apps/web/export.css",
+        "apps/web/assembly.js",
+        "apps/web/pkg/human_host.js",
+        "apps/web/pkg/human_host_bg.wasm",
+    ];
+    if !FILES.iter().all(|s| Path::new(s).is_file()) {
+        return Err("Run from the repository root after building the web bindings".into());
+    }
+    fs::create_dir_all(root.join("apps/web/pkg"))?;
+    for name in FILES {
+        fs::copy(name, root.join(name))?;
+    }
+    fs::write(
+        root.join("README.txt"),
+        "HumanGenProc private studio. Keep this directory together.\nRun human-studio-server and open the printed loopback URL in a WebGPU browser.\nThe code licence does not cover model.hgp or the baked anatomical data. Do not distribute these files.\n",
+    )?;
+    let target = root.join(&server);
+    // Do not overwrite a running, unchanged executable during UI refresh.
+    if !target.is_file() || fs::read(&source)? != fs::read(&target)? {
+        fs::copy(source, target)?;
+    }
+    Ok(())
+}
+
+fn main() -> Result<()> {
+    let mut args = std::env::args_os().skip(1);
+    let usage = "Usage: human-studio-bake <original-model.hgp> <new-output-directory> [--raw]";
+    let input = args.next().ok_or(usage)?;
+    let output = args.next().ok_or(usage)?;
+    if input == "--web-only" && args.next().is_none() {
+        return install_web(Path::new(&output));
+    }
+    let audit = match args.next() {
+        Some(s) if s == "--raw" && args.next().is_none() => true,
+        None => false,
+        _ => return Err(usage.into()),
+    };
+    let output = Path::new(&output);
+    let mut source = ZipArchive::new(File::open(input)?)?;
+    if source.comment() != b"HumanGenProc/1" {
+        return Err("Unknown source archive".into());
+    }
+    // Never overwrite an installed studio or modify the source pack.
+    fs::create_dir(output)?;
+    bake(&mut source, output, audit)?;
+    if !audit {
+        install_web(output)?;
+    }
+    println!(
+        "Verified 21 compositions. Private geometry written to {}",
+        output.display()
+    );
+    Ok(())
+}

@@ -1,4 +1,4 @@
-"""Loopback-only studio. The complete Blender pack requires explicit local access."""
+"""Offline capture inventory and isolated chin fixture. Studio uses the Rust server."""
 import argparse
 import json
 import re
@@ -11,19 +11,6 @@ from urllib.parse import urlsplit
 ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "apps/web"
 TYPES = {
-    "/index.html": "text/html",
-    "/assembly.css": "text/css",
-    "/presets.css": "text/css",
-    "/presets.js": "text/javascript",
-    "/pack.js": "text/javascript",
-    "/export.css": "text/css",
-    "/export.js": "text/javascript",
-    "/rig-export.js": "text/javascript",
-    "/rig-data.js": "text/javascript",
-    "/seed.js": "text/javascript",
-    "/simulation.js": "text/javascript",
-    "/assembly.js": "text/javascript",
-    "/assembly-agent.js": "text/javascript",
     "/groom.html": "text/html",
     "/studio.css": "text/css",
     "/studio.js": "text/javascript",
@@ -40,7 +27,7 @@ class StudioHandler(BaseHTTPRequestHandler):
             return self.send_error(403)
         route = urlsplit(self.path).path
         if route == "/":
-            route = "/index.html"
+            route = "/groom.html"
         if route in TYPES:
             path, content = WEB / route[1:], TYPES[route]
         elif self.server.reference and route in self.server.assets:
@@ -140,11 +127,16 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--reference", action="store_true")
-    mode.add_argument("--runtime", action="store_true", help="Read model.hgp instead of study files")
+    mode.add_argument("--runtime", action="store_true", help="Launch the standalone Rust studio")
     parser.add_argument("--port", type=int, default=8347)
     args = parser.parse_args()
-    from contextlib import nullcontext
-    source = zipfile.ZipFile(ROOT / "model.hgp") if args.runtime else nullcontext()
-    with source as archive, server(args.port, args.reference, archive) as httpd:
-        print(f"http://127.0.0.1:{httpd.server_port}/", flush=True)
+    if args.runtime:
+        import os
+        import subprocess
+        binary = ROOT / ".local/studio" / ("human-studio-server.exe" if os.name == "nt" else "human-studio-server")
+        if not binary.is_file():
+            parser.error("Build .local/studio with human-studio-bake first")
+        raise SystemExit(subprocess.call([str(binary), "--port", str(args.port)]))
+    with server(args.port, args.reference) as httpd:
+        print(f"http://127.0.0.1:{httpd.server_port}/groom.html", flush=True)
         httpd.serve_forever()

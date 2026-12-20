@@ -14,14 +14,26 @@ audit = []
 human-life = { path = "../life" }
 human-model = { path = "../model" }
 human-render = { path = "../render" }
-serde_json = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
 sha2 = "0.10"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
+futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
+human-capture-codec = { path = "../capture-codec" }
 human-assembly = { path = "../assembly" }
 human-body-render = { path = "../body-render" }
 js-sys = "0.3"
-web-sys = { version = "0.3", features = ["HtmlCanvasElement"] }
+web-sys = { version = "0.3", features = [
+    "AbortController", "AbortSignal", "Blob", "BlobPropertyBag", "CssStyleDeclaration",
+    "Document", "DomRect", "DomStringMap", "DomTokenList", "Element", "Event", "EventTarget",
+    "FocusOptions", "Headers", "History", "HtmlAnchorElement", "HtmlButtonElement",
+    "HtmlCanvasElement", "HtmlCollection", "HtmlDetailsElement", "HtmlElement", "HtmlFormElement",
+    "HtmlInputElement", "HtmlOptionElement", "HtmlProgressElement", "HtmlSelectElement",
+    "KeyboardEvent", "Location", "MouseEvent", "Navigator", "Node", "NodeList", "Performance",
+    "PointerEvent", "Request", "RequestCache", "RequestInit", "RequestMode", "RequestRedirect",
+    "Response", "Storage", "StorageEvent", "Url", "ValidityState", "WheelEvent", "Window",
+] }
 wasm-bindgen = "=0.2.130"
 wasm-bindgen-futures = "0.4"
 

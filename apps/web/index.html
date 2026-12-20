@@ -15,6 +15,7 @@
     <symbol id="mark" viewBox="0 0 32 32">
       <path d="M3 23C4 12 8 7 12 4M6 28C8 12 15 6 20 3M12 29C14 14 20 9 28 6M19 28C20 19 25 14 30 12"/>
     </symbol>
+    <symbol id="edit" viewBox="0 0 24 24"><path d="M4 16 16 4a2.8 2.8 0 0 1 4 4L8 20l-5 1zM14 6l4 4"/></symbol>
     <symbol id="box" viewBox="0 0 24 24"><path d="M3 7l9-5 9 5v10l-9 5-9-5ZM3 7l9 5 9-5M12 12v10"/></symbol>
     <symbol id="stack" viewBox="0 0 24 24"><path d="M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></symbol>
     <symbol id="tune" viewBox="0 0 24 24"><path d="M2 6h4m4 0h12M2 12h12m4 0h4M2 18h7m4 0h9M8 4v4m8 2v4m-5 2v4"/></symbol>
@@ -36,7 +37,7 @@
       <div class="label">Local workspace</div>
       <h1>Character editor</h1>
       <p>Create an adult male character in your browser. Your age confirmation is remembered on this device until you lock the studio.</p>
-      <label class="consent"><input id="age" type="checkbox" required>I confirm I am older than 18</label>
+      <label class="consent"><input id="age" type="checkbox" required disabled>I confirm I am older than 18</label>
       <div class="row">
         <button id="leave" type="button">Leave</button>
         <button class="primary" id="continue" disabled>Continue</button>
@@ -48,9 +49,23 @@
   <main id="studio" hidden>
     <header>
       <div class="brand"><svg><use href="#mark"/></svg>HumanGenProc <em>Studio</em></div>
-      <span class="workspace"><svg aria-hidden="true"><use href="#box"/></svg>Character editor</span>
-      <button id="reference"><svg aria-hidden="true"><use href="#restore"/></svg>Blender original</button>
-      <div id="exportMenu"></div>
+      <span class="workspace"><svg aria-hidden="true"><use href="#edit"/></svg>Character design</span>
+      <button id="reference" title="Restore the original body, hair and measurements"><svg aria-hidden="true"><use href="#restore"/></svg>Original model</button>
+      <div id="exportMenu">
+        <button id="exportToggle" aria-expanded="false" aria-controls="exportFiles">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>
+          Export
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div id="exportFiles" hidden>
+          <button data-format="png">Viewport image<small>PNG</small></button>
+          <button data-format="webp">Viewport image<small>WebP</small></button>
+          <button data-format="json">Editable character<small>JSON</small></button>
+          <button data-format="csv">Layer counts<small>CSV</small></button>
+          <button data-format="glb">Reference rig<small>GLB</small></button>
+          <p role="status"></p>
+        </div>
+      </div>
       <button id="lock"><svg><use href="#padlock"/></svg>Lock</button>
     </header>
     <div id="stage">
@@ -82,21 +97,16 @@
       </div>
     </div>
     <section id="inspector" aria-label="Inspector">
-      <h2 class="dock">Inspector</h2>
-      <div class="identity">
-        <h2>Adult male</h2>
-        <p>Study 511 &middot; Reconstruction</p>
-      </div>
       <div class="switcher" role="radiogroup" aria-label="Inspector view">
         <input type="radio" id="viewSimulation" name="inspectorView" aria-controls="simulation" checked>
-        <label for="viewSimulation"><svg aria-hidden="true"><use href="#tune"/></svg>Character</label>
+        <label for="viewSimulation"><svg aria-hidden="true"><use href="#tune"/></svg>Design</label>
         <input type="radio" id="viewLayers" name="inspectorView" aria-controls="layerPanel">
         <label for="viewLayers"><svg aria-hidden="true"><use href="#stack"/></svg>Layers</label>
       </div>
       <div id="simulation">
         <div class="seedPanel">
           <div class="seedRow">
-            <label for="seed"><span aria-hidden="true">Seed</span><input type="number" id="seed" aria-label="Seed" min="0" max="999999" step="1" value="511"></label>
+            <label for="seed"><span aria-hidden="true">Seed</span><input type="number" id="seed" placeholder="0 - 999999" aria-label="Seed" min="0" max="999999" step="1" value="511"></label>
             <button id="randomSeed" type="button"><svg aria-hidden="true"><use href="#shuffle"/></svg>Randomise</button>
           </div>
           <div class="seedAction">
@@ -104,22 +114,12 @@
             <button id="applySeed" type="button">Apply seed</button>
           </div>
         </div>
-        <h3>Body and motion <button id="expandAll" type="button">Expand all</button></h3>
-        <details>
-          <summary><svg aria-hidden="true"><use href="#body"/></svg>Pose and gaze <span id="poseName"></span></summary>
-          <div class="fields">
-            <label for="state">Saved pose</label>
-            <select id="state"></select>
-            <button id="seedGaze">Use seeded gaze</button>
-            <p>Walk and gaze use 12% body fat. Choose a rest pose to return.</p>
-          </div>
-        </details>
-        <details>
+        <h3>Body <button id="expandAll" type="button">Expand all</button></h3>
+        <details open>
           <summary><svg aria-hidden="true"><use href="#profile"/></svg>Body fat <span id="fatSummary"></span></summary>
           <div class="fields">
-            <label for="fatPercent">Body fat (%)</label>
             <div class="adjust">
-              <input id="fatPercent" type="range" min="12" max="32" step="1" value="12">
+              <input id="fatPercent" aria-label="Body fat (%)" type="range" min="12" max="32" step="1" value="12">
               <input id="fatValue" type="number" aria-label="Body fat (%)" min="12" max="32" step="1" value="12">
               <button type="button" class="revert" data-reset="fat" aria-label="Reset fat" title="Reset fat"><svg aria-hidden="true"><use href="#restore"/></svg></button>
             </div>
@@ -131,46 +131,23 @@
               <p>Estimated volume gain in the earlier skin study</p>
               <dl id="gains"></dl>
             </details>
-            <button class="load" id="fatApply" type="button">Return to rest</button>
           </div>
         </details>
-        <details>
+        <details open>
           <summary><svg aria-hidden="true"><use href="#measure"/></svg>Height <span id="heightSummary"></span></summary>
           <div class="fields">
-            <label for="heightRange">Height (cm)</label>
             <div class="adjust">
-              <input type="range" id="heightRange" min="140" max="200" step="0.01">
+              <input type="range" id="heightRange" aria-label="Height (cm)" min="140" max="200" step="0.01">
               <input type="number" id="heightCm" aria-label="Height (cm)" min="140" max="200" step="any">
               <button type="button" class="revert" data-reset="height" aria-label="Reset height" title="Reset height"><svg aria-hidden="true"><use href="#restore"/></svg></button>
             </div>
-            <output id="heightResult" for="heightCm"></output>
-            <button id="compareHeight" type="button">Use England male mean (2024)</button>
             <details class="metrics">
-              <summary>Estimated leg lengths</summary>
-              <p>Height scales the whole model uniformly.</p>
+              <summary>Height and leg measurements</summary>
+              <p>Height scales the whole model uniformly. Leg lengths are estimates.</p>
+              <output id="heightResult" for="heightCm"></output>
+              <button id="compareHeight" type="button">Use England male mean (2024)</button>
               <dl id="legLengths"></dl>
             </details>
-          </div>
-        </details>
-        <details>
-          <summary><svg aria-hidden="true"><use href="#body"/></svg>Walk poses <span id="motionSummary"></span></summary>
-          <div class="fields">
-            <div class="frame">
-              <label for="muscleFrame">Frame</label>
-              <select id="muscleFrame">
-                <option>1</option>
-                <option>18</option>
-                <option>35</option>
-              </select>
-            </div>
-            <output id="muscleResult" for="muscleFrame"></output>
-            <details class="metrics">
-              <summary>How the tissues moved</summary>
-              <p>Root mean square across muscles, fascia and tendons. Shape change excludes movement of each mesh as a whole.</p>
-              <dl id="movement"></dl>
-            </details>
-            <button class="load" id="muscleApply" type="button">Show frame</button>
-            <button id="inspectMuscle" type="button">Show bones and muscles</button>
           </div>
         </details>
         <h3>Hair and grooming <button id="groomReset" type="button" title="Reset body hair and beard"><svg aria-hidden="true"><use href="#restore"/></svg>Reset both</button></h3>
@@ -230,7 +207,7 @@
           <button id="organs">Organs</button>
           <button id="skin">Skin &amp; hair</button>
         </div>
-        <p>Visibility only. All layers stay loaded.</p>
+        <p>Choose which anatomy to display.</p>
         <div id="layers"></div>
         <div class="geometry">
           <section>
@@ -247,7 +224,7 @@
       </section>
       <section>
         <h3>Source</h3>
-        <p>Groom.blend · Reconstructed anatomy and comparative tissues. </p>
+        <p>Study 511 &middot; Groom.blend · Reconstructed anatomy and comparative tissues. </p>
         <p id="materials"></p>
       </section>
         </div>
@@ -256,7 +233,7 @@
     </section>
     <footer>
       <span><svg aria-hidden="true"><use href="#box"/></svg>Mesh</span>
-      <span>WebGPU</span>
+      <span>Rust &middot; WebGPU</span>
       <span id="agent">WebMCP pending</span>
       <span id="visible"></span>
       <span id="privacyStatus">Shorts on</span>

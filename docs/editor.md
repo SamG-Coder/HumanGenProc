@@ -4,7 +4,7 @@ Design proposal for the adult male editor. The first useful workflow is to open 
 
 ## Entry and privacy
 
-Serve a small entry screen before loading the studio. Require an unchecked “I confirm I am older than 18” box and an explicit Continue action. Offer Leave. Keep the acknowledgement in tab memory only. This is self-attestation. Collect no date of birth. Apply the same entry check on project links, recovery and embedded routes. Before acceptance, load no character, saved thumbnail, renderer or automation tools.
+Serve a small entry screen before loading the studio. Require an unchecked “I confirm I am older than 18” box and an explicit Continue action. Offer Leave. Remember the acknowledgement in local storage on this browser origin until Lock. Require confirmation on each visit when storage is unavailable. This is self-attestation. Collect no date of birth. Apply the same entry check on project links, recovery and embedded routes. The form itself runs in Rust/WASM. Load the model, allocate its GPU resources and register automation tools only after acceptance.
 
 Use fitted opaque shorts by default on every adult model. Bind them to body deformation, exclude underlying sensitive surfaces from public render and export geometry and block presentation if coverage is missing. Keep coverage independent of user layers, isolation, wireframe, reflections, comparison views, camera clipping, debug passes and undo. Reject unsafe exports, including separable coverage over intact underlying geometry. Never put uncovered frames into preview caches. Neither a project file nor an agent can change these rules.
 

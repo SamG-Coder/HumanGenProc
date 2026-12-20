@@ -1,0 +1,10 @@
+[package]
+name = "human-studio-server"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[dependencies]
+httparse = "1.10"
+zip = { version = "4.6", default-features = false }

@@ -1,0 +1,13 @@
+[package]
+name = "human-studio-bake"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[dependencies]
+human-capture-codec = { path = "../../crates/capture-codec" }
+human-assembly = { path = "../../crates/assembly" }
+human-body-render = { path = "../../crates/body-render" }
+sha2 = "0.10"
+zip = { version = "4.6", default-features = false }

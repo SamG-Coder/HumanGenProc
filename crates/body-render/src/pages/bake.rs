@@ -18,6 +18,12 @@ const MAX_CHUNK: usize = 16 * 1024 * 1024;
 const MAX_VERTICES: usize = 1 << 16;
 const VERSION: u32 = 1;
 
+// Exact manifests from the native renderer. They cover per-file hashes,
+// page bounds, draw order, inventory and material pass assignment.
+pub const FULL_SHA256: &str = "f4dcc5d2193a0ccf1965c72a4d56f4fc0cff9094944837266a11c6bfb6bcff61";
+pub const VIEWPORT_SHA256: &str =
+    "3d82cf2a4c40667dfe29bd8b6b7aa12598e5ee15792a69282efaaa80149672b6";
+
 fn name(lod: Lod) -> &'static str {
     match lod {
         Lod::Full => "full",
@@ -87,6 +93,17 @@ struct Document {
 pub struct BakeManifest(Document);
 
 impl BakeManifest {
+    pub fn verified(raw: &str, lod: Lod) -> Result<Self, String> {
+        let digest = match lod {
+            Lod::Full => FULL_SHA256,
+            Lod::Viewport => VIEWPORT_SHA256,
+        };
+        if format!("{:x}", Sha256::digest(raw.as_bytes())) != digest {
+            return Err("The baked model and application versions differ.".into());
+        }
+        Self::parse(raw, lod)
+    }
+
     pub fn parse(raw: &str, lod: Lod) -> Result<Self, String> {
         if raw.len() > 512 * 1024 {
             return Err("Oversized static manifest".into());
@@ -179,6 +196,26 @@ impl BakeManifest {
         self.0.chunks.get(i).map_or(0, |chunk| chunk.bytes)
     }
 
+    /// Ranges of interleaved GPU vertices and triangle indices in one baked
+    /// file. Padding is excluded and remains literal during compression.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn byte_ranges(
+        &self,
+        i: usize,
+    ) -> impl Iterator<Item = (std::ops::Range<usize>, std::ops::Range<usize>)> + '_ {
+        self.0
+            .chunks
+            .get(i)
+            .into_iter()
+            .flat_map(|c| &c.pages)
+            .scan(0, |offset, p| {
+                let start = *offset;
+                let indices = start + p.vertices * 24;
+                *offset += p.size();
+                Some((start..indices, indices..indices + p.triangles * 6))
+            })
+    }
+
     pub fn chunk_mask(&self, i: usize) -> u32 {
         self.0
             .chunks
@@ -252,7 +289,37 @@ impl Renderer {
 
     /// Submit one file in manifest order. A failed digest does not advance
     /// the cursor. No decoded CPU copy is kept after the upload.
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn upload_baked(&mut self, i: usize, bytes: &[u8]) -> Result<(), String> {
+        self.upload_checked(i, bytes, &format!("{:x}", Sha256::digest(bytes)))
+    }
+
+    /// Run the same pinned hash in the browser's native digest implementation.
+    /// Never block the main thread on a 16 MiB scalar WebAssembly hash.
+    #[cfg(target_arch = "wasm32")]
+    pub async fn upload_baked(&mut self, i: usize, bytes: &[u8]) -> Result<(), String> {
+        use wasm_bindgen_futures::JsFuture;
+        let subtle = web_sys::window()
+            .ok_or("Missing window")?
+            .crypto()
+            .map_err(|_| "Missing browser crypto")?
+            .subtle();
+        let task = subtle
+            .digest_with_str_and_u8_array("SHA-256", bytes)
+            .map_err(|_| "Could not verify static geometry")?;
+        let result = JsFuture::from(task)
+            .await
+            .map_err(|_| "Could not verify static geometry")?;
+        let hash = js_sys::Uint8Array::new(&result).to_vec();
+        let mut hex = String::with_capacity(64);
+        for byte in hash {
+            use std::fmt::Write;
+            write!(hex, "{byte:02x}").expect("String write");
+        }
+        self.upload_checked(i, bytes, &hex)
+    }
+
+    fn upload_checked(&mut self, i: usize, bytes: &[u8], digest: &str) -> Result<(), String> {
         let stream = self
             .loading
             .as_mut()
@@ -263,10 +330,7 @@ impl Renderer {
             .chunks
             .get(i)
             .ok_or("Unexpected static chunk")?;
-        if i != stream.next
-            || bytes.len() != chunk.bytes
-            || format!("{:x}", Sha256::digest(bytes)) != chunk.sha256
-        {
+        if i != stream.next || bytes.len() != chunk.bytes || digest != chunk.sha256 {
             return Err(format!("Invalid or out-of-order static chunk {i}"));
         }
         let buffer = self

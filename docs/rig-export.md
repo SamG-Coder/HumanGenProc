@@ -8,13 +8,10 @@ This is a fixed reference. Studio settings have no effect. The file contains no 
 
 ## Reproduction
 
-Serve [rig-export.js](../apps/web/rig-export.js) and [rig-data.js](../apps/web/rig-data.js) together as ordinary JavaScript modules. Calling `exportRig()` returns a GLB Blob synchronously. No CSV request or server conversion is needed.
+The [Rust exporter](../crates/host/src/rig_export.rs) reads the checked-in CSV at compile time. The browser creates the GLB locally from this archive. The tests reopen the binary, compare all 486 axes with the archived records and check the exact digest of the original browser export.
 
-From the repository root, regenerate the checked-in module and verify the binary against every archived record.
-
-```sh
-python scripts/rig_data.py
-node --test tests/rig-export.test.mjs
-```
+~~~sh
+cargo test --locked -p human-host --lib rig_export
+~~~
 
 A Blender 5.2.1 LTS default import produced 486 armature bones and 486 edges. All parent names matched. The maximum distance from archived positions across bone heads and both guide endpoints was below 0.00014 mm. This checks numerical transfer only. Anatomical accuracy and animation behaviour remain unverified.

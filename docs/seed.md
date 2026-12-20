@@ -7,7 +7,6 @@ The [Rust recipe](../crates/life/src/recipe.rs) gives each control a stable key.
 ## What changes
 
 - **Rest pose** opens the [body fat capture](fat-step.md) for the chosen whole percentage from 12 through 32. The original assembly supplies 12%.
-- **Walk and gaze** are optional separate captures at 12%. The [walk](muscle-step.md) uses frame 1, 18 or 35. Gaze selects left, right, up, down or convergence. Switching captures requires a fresh assembly. The renderer cannot layer these changes on the seeded fat capture.
 - **Hair** uses all 19 [guide banks](hair-step.md). Each choice is either Original or a cap in 0.1 mm increments starting at zero. An omitted cap retains every original tip. Paired brows, upper lashes and lower lashes share a choice within each pair, bounded by the smaller maximum. Each guide retains its own shape up to the cut.
 - **Beard** has an independent visibility switch, a 0 to 5 mm trim in 0.5 mm steps and 0 through 7 elapsed days. When enabled, the [regrowth calculation](beard-step.md) stops at each original tip. A disabled beard retains its settings without showing guides.
 - **Height** compares the [source span](height-step.md) with the 1758 mm England 2024 male mean by selecting one as the measurement target. This is a proportional preview.
@@ -15,7 +14,7 @@ The [Rust recipe](../crates/life/src/recipe.rs) gives each control a stable key.
 
 ## Replay checks
 
-The gram values are daily protein, available carbohydrate and fat, in that order. Trim settings in parentheses are inactive.
+Walk and gaze are archived recipe values only. They have no effect on the browser design and stay out of its JSON export. The gram values are daily protein, available carbohydrate and fat, in that order. Trim settings in parentheses are inactive.
 
 | Seed | Rest fat | Beard trim and elapsed time | Height target | Grams per day × days | Walk frame | Gaze |
 | --- | --- | --- | --- | --- | --- | --- |

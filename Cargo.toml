@@ -4,5 +4,5 @@ members = [
     "crates/model", "crates/host", "crates/render",
     "crates/capture-codec", "crates/assembly", "crates/body-render",
     "crates/life", "crates/skin", "crates/resistance",
-    "apps/desktop", "apps/compare", "apps/body-desktop",
+    "apps/desktop", "apps/compare", "apps/body-desktop", "apps/studio-server", "apps/studio-bake",
 ]

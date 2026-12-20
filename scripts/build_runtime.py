@@ -1,21 +1,19 @@
-"""Compile a private, standalone Studio from verified model streams and the web build.
+"""Collect the 44 verified source streams for the native Rust baker.
 
-Run python scripts/build_runtime.py, then copy .local/runtime as a unit.
-Inside that directory run python scripts/serve.py --runtime.
-The asset is a lossless stored ZIP64 archive. It contains private model data.
-Do not publish the output. Blender and the original source tree are unnecessary
-on the target. All work is streamed, including the final read-back.
+Only required once on the original workstation. The intermediate private
+model.hgp is a stored ZIP64 archive. The portable studio uses a separately
+baked and compressed archive in .local/studio. Neither may be published.
 """
 import argparse
 import filecmp
 import hashlib
 import json
 from pathlib import Path
-import shutil
+import subprocess
 import tempfile
 import zipfile
 
-from serve import ROOT, TYPES, WEB, server
+from serve import ROOT, server
 
 DESTINATION = ROOT / ".local/runtime"
 CHUNK = 1024 * 1024
@@ -58,41 +56,33 @@ def compile_model(paths, target):
     print(f"Verified {len(paths)} model streams, {target.stat().st_size:,} bytes")
 
 
-def build(web_only):
+def archive_sources():
     DESTINATION.mkdir(parents=True, exist_ok=True)
-    if web_only and not (DESTINATION / "model.hgp").is_file():
-        raise ValueError("Build the model first")
+    installed = DESTINATION / "model.hgp"
     with tempfile.TemporaryDirectory(dir=DESTINATION.parent) as folder:
-        staging = Path(folder)
-        (staging / "README.txt").write_text(
-            "HumanGenProc private runtime. Keep the entire directory together.\n"
-            "Run python scripts/serve.py --runtime with Python 3.10+ and open the printed address.\n"
-            "The code license does not grant rights to redistribute model.hgp.\n",
-            encoding="utf-8",
-        )
-        files = {"scripts/serve.py": ROOT / "scripts/serve.py", "LICENSE": ROOT / "LICENSE"}
-        files.update({"apps/web" + key: WEB / key[1:] for key in TYPES})
-        for name, path in files.items():
-            target = staging / name
-            target.parent.mkdir(exist_ok=True, parents=True)
-            shutil.copyfile(path, target)
-        if not web_only:
-            archive = staging / "model.hgp"
-            compile_model(inputs(), archive)
-            installed = DESTINATION / "model.hgp"
-            # A running Windows server holds its archive open. Avoid rewriting
-            # an identical file, and fail before updating the UI on conflicts.
-            if not installed.is_file() or not filecmp.cmp(archive, installed, shallow=False):
-                archive.replace(installed)
-        for path in staging.rglob("*"):
-            if path.is_file() and path.name != "model.hgp":
-                dest = DESTINATION / path.relative_to(staging)
-                dest.parent.mkdir(exist_ok=True, parents=True)
-                path.replace(dest)
-    print(f"Private runtime ready at {DESTINATION}")
+        archive = Path(folder) / "model.hgp"
+        compile_model(inputs(), archive)
+        if installed.is_file():
+            if not filecmp.cmp(archive, installed, shallow=False):
+                raise ValueError("Existing source archive differs. Keep a separate copy before rebuilding.")
+        else:
+            archive.replace(installed)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--web-only", action="store_true", help="Refresh app and server only")
-    build(parser.parse_args().web_only)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--archive-only", action="store_true", help="Prepare the original private archive only")
+    mode.add_argument("--web-only", action="store_true", help="Refresh a compiled .local/studio app")
+    args = parser.parse_args()
+    if not args.web_only:
+        archive_sources()
+    if not args.archive_only:
+        # Convenience wrapper for the original extraction workflow. The
+        # installed directory has no Python dependencies.
+        subprocess.run(["cargo", "build", "--release", "--locked", "-p", "human-studio-server"], cwd=ROOT, check=True)
+        output = ROOT / ".local/studio"
+        refresh = args.web_only or (output / "model.hgp").is_file()
+        action = "--web-only" if refresh else str(DESTINATION / "model.hgp")
+        subprocess.run(["cargo", "run", "--release", "--locked", "-p", "human-studio-bake", "--",
+                        action, str(output)], cwd=ROOT, check=True)

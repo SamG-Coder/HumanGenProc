@@ -18,3 +18,7 @@ __pycache__/
 /apps/web/local/
 *.wasm
 *.pyc
+*.hgp
+**/bake/edit.bin
+**/bake/full-*.bin
+**/bake/viewport-*.bin

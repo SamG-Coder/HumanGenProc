@@ -1,30 +1,68 @@
 """Run the actual whole-assembly renderer and tools in a disposable browser profile."""
-import argparse
-import threading
-from playwright.sync_api import sync_playwright
-from serve import ROOT, server
+from math import ceil, floor
+from urllib.parse import urlsplit
+
+from PIL import Image, ImageChops
+
+from serve import ROOT
+from studio_browser import browser_parser, change_fat, run_browser, verify_gate, wait_for_design, wait_for_frame
+
+
+def check_toolbars(page):
+    """Project the protected model raster into the real CSS canvas at each size."""
+    def view(preset):
+        page.click("#" + preset)
+        page.click("#exportMenu > button")
+        with page.expect_download() as result:
+            page.click('[data-format="png"]')
+        with Image.open(result.value.path()) as image:
+            return image.convert("L")
+
+    page.click("#reset")
+    page.click("label[for=viewLayers]")
+    # The backdrop is identical for both layer selections. Their difference
+    # isolates occupied pixels, including the scalp and both feet.
+    occupied = ImageChops.difference(view("skeleton"), view("all")).point(lambda v: 255 if v > 2 else 0)
+    assert occupied.size == (1100, 1200) and occupied.getbbox()
+    page.click("label[for=viewSimulation]")
+    page.evaluate("window.scrollTo(0, 0)")
+    for width, height in ((1536, 980), (1280, 720), (1121, 720), (960, 720),
+                          (768, 1024), (320, 568), (390, 844)):
+        page.set_viewport_size({"width": width, "height": height})
+        wait_for_frame(page)
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
+        canvas = page.locator("#viewport").bounding_box()
+        scale = min(canvas["width"] / occupied.width, canvas["height"] / occupied.height)
+        x = canvas["x"] + (canvas["width"] - scale * occupied.width) / 2
+        y = canvas["y"] + (canvas["height"] - scale * occupied.height) / 2
+        # The lower strip is transparent between its separate control groups.
+        controls = page.locator("#stage .bar:first-child, #stage .bar:last-child > :visible").all()
+        assert len(controls) >= 3
+        for i, control in enumerate(controls):
+            rect = control.bounding_box()
+            left = (rect["x"] - x) / scale
+            top = (rect["y"] - y) / scale
+            area = (floor(left), floor(top), ceil(left + rect["width"] / scale),
+                    ceil(top + rect["height"] / scale))
+            assert not occupied.crop(area).getbbox(), ("Toolbar covers model", width, height, i, area)
 
 
 def exercise(page, url, tools, states):
     failures, requests = [], []
     page.on("console", lambda m: print(m.type, m.text[:180], flush=True))
     page.on("pageerror", lambda error: failures.append(str(error)))
-    page.on("request", lambda r: requests.append(r.url))
+    page.on("request", lambda r: requests.append(urlsplit(r.url).path))
     page.set_default_timeout(90000)
     page.goto(url+"#reference", wait_until="networkidle")
-    assert page.is_disabled("#continue")
-    assert not any(k in u for u in requests for k in ("/local/", "/pkg/", "assembly-agent"))
-    assert page.request.get(url+"local/manifest.json").status == 403
+    verify_gate(page, requests)
+    assert page.request.get(url+"local/bake/full.json").status == 403
     if tools:
         assert page.evaluate("async () => (await document.modelContext.getTools()).length") == 0
     page.check("#age")
     page.click("#continue")
 
     def ready():
-        page.wait_for_function("""() => document.querySelector('#studio:not([hidden]):not([aria-busy])') !== null ||
-                  document.querySelector('#entryStatus').classList.contains('error')""", timeout=90000)
-        if not page.is_visible("#studio"):
-            raise RuntimeError([page.inner_text("#entryStatus"), failures])
+        wait_for_design(page)
         assert page.inner_text("#meshes") == "2,164"
         assert page.inner_text("#triangles") == "24,886,457"
         assert page.inner_text("#vertices") == "12,471,853"
@@ -34,7 +72,7 @@ def exercise(page, url, tools, states):
 
     def screenshot(name):
         page.mouse.move(1, 1)
-        page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))")
+        wait_for_frame(page)
         page.screenshot(path=ROOT/".local"/f"body-{name}.png")
         return page.locator("#viewport").screenshot()
 
@@ -80,27 +118,12 @@ def exercise(page, url, tools, states):
             return [initial.layers.length,invalid.ok,side.ok,restored.ok];
         }""")
         assert result == [25, False, True, True], result
-    print("States",page.locator("#state").inner_text(),flush=True)
+    page.click("label[for=viewSimulation]")
     for key in states:
-        if key.startswith("eyes/"):
-            page.select_option("#focus", "head")
-            page.click("#plus")
-        page.click("label[for=viewSimulation]")
-        if not page.is_visible("#state"):
-            page.locator("summary", has_text="Pose and gaze").click()
-        page.select_option("#state", key)
+        change_fat(page, int(key.removeprefix("fat/")))
         ready()
-        assert page.input_value("#state") == key
-        if key.startswith("eyes/"):
-            assert page.input_value("#focus") == "head"
         screenshot(key.replace("/", "-"))
-        if key.startswith("motion/"):
-            page.click("label[for=viewLayers]")
-            page.click("#muscles")
-            screenshot("muscle-" + key.split("/")[-1])
-            page.click("#all")
-    page.set_viewport_size({"width":390,"height":844})
-    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    check_toolbars(page)
     screenshot("mobile")
     page.click("#lock")
     page.wait_for_selector("#gate")
@@ -110,17 +133,10 @@ def exercise(page, url, tools, states):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--channel", default="msedge")
+    parser = browser_parser(__doc__)
     parser.add_argument("--tools", action="store_true")
-    parser.add_argument("states", nargs="*")
+    parser.add_argument("states", nargs="*", metavar="fat/NN", help="Rest compositions between fat/12 and fat/32")
     args = parser.parse_args()
-    with server(0, True) as httpd, sync_playwright() as pw:
-        threading.Thread(target=httpd.serve_forever, daemon=True).start()
-        flags = ["--enable-features=WebMCPTesting", "--enable-blink-features=WebMCP,WebMCPTesting"]
-        browser = pw.chromium.launch(channel=args.channel, headless=True, args=flags if args.tools else [])
-        print(browser.version, flush=True)
-        exercise(browser.new_page(viewport={"width":1536,"height":980}),
-                 f"http://127.0.0.1:{httpd.server_port}/", args.tools, args.states)
-        browser.close()
-        httpd.shutdown()
+    if set(args.states) - {f"fat/{n}" for n in range(12, 33)}:
+        parser.error("Each state must be a rest composition, fat/12 through fat/32")
+    run_browser(args, exercise, args.tools, args.states)
