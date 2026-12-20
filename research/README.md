@@ -21,3 +21,8 @@ All project diagnostics describe offline snapshots. Statistical uncertainty is u
 - Soft tissue diagnostics come from a filtered, registered, warped and remeshed adaptation of [Z-Anatomy](https://github.com/Z-Anatomy/Models-of-human-anatomy) by Gauthier Kervyn and contributors, derived from [BodyParts3D](https://pmc.ncbi.nlm.nih.gov/articles/PMC2686534/) by Kousaku Okubo and colleagues at DBCLS. The [modern MRI framework](https://emc.nict.go.jp/bio/en-introduce-investigation/high-precision-exposure-assessment.html) is Japanese. Preserve [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) for adapted atlas material. No atlas meshes are included.
 - MIT covers original software, documentation and independently authored research tables where applicable. Source works retain their own terms.
 - Excluded from the public bundle are participant tables, genomic data, third-party trials, raw papers, images, models and unreviewed inputs. Local source names provide traceability even if a source cannot be redistributed. Verify access and derivative rights before importing any new asset.
+
+## Further project tables
+
+- [Groom inventory](hair.csv) records saved strand settings and counts. See [grooming](../docs/grooming.md) for follicle sources, site proxies and preset assumptions. These are design inputs with unknown biological uncertainty.
+- [Life-course register](life-course.csv) distinguishes published population statistics, conversion factors, model assumptions and uncalibrated visual effects. See [the life-history tests](../docs/life-course.md).
