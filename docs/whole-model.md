@@ -12,7 +12,7 @@ The shared Rust renderer opens 2,164 evaluated meshes across 25 layers and 204,3
 
 These totals exclude hair ribbons. The [457 render-only modifiers](../tools/quality_mesh/README.md) affect 374 muscle and tendon meshes, eight heart and vessel meshes and 75 viscera. The skin surface retains its original resolution. Eight zero normals are flagged for fallback shading.
 
-The state selector includes the base, 13â€“32% fat in one-point steps, five gaze samples and walk frames 1, 18 and 35. Each state starts from rest. For gaze and motion the [render supplement](../tools/render_states/README.md) also corrects changed triangle diagonals. Native GPU tests counted all 457 upgrades for every state and reproduced the original rest frame after switching. Check the displayed resolution and material status when loading a partial pack.
+The state selector includes the base, 13–32% fat in one-point steps, five gaze samples and walk frames 1, 18 and 35. Each state starts from rest. For gaze and motion the [render supplement](../tools/render_states/README.md) also corrects changed triangle diagonals. Native GPU tests counted all 457 upgrades for every state and reproduced the original rest frame after switching. Check the displayed resolution and material status when loading a partial pack.
 
 Driver arithmetic, muscle deformation, skin response and resistance have separate offline comparisons. The viewer loads evaluated snapshots. It cannot yet run those solvers together for arbitrary poses. The rig census and earlier experiments do not establish an independent blink control in the saved scene. Source defects remain relevant, including the displacement of right zonular fibres relative to the lens.
 
@@ -43,7 +43,7 @@ python scripts/serve.py --reference
 
 ## Matched camera measurements
 
-The original [Cycles captures](../tools/appearance/README.md) and live Edge WebGPU canvas used 1100 Ã— 1200 pixels with no image resizing. The interior excludes the protected band. Mean absolute RGB channel differences use 0â€“255 display values. The silhouette measurement searches near the projected skin and omits unavailable edge matches.
+The [aggregate comparison](../tools/appearance/comparison.json) records the original opaque blue guard run. The original [Cycles captures](../tools/appearance/README.md) and live Edge WebGPU canvas used 1100 × 1200 pixels with no image resizing. The interior excludes the protected band. Mean absolute RGB channel differences use 0–255 display values. The silhouette measurement searches near the projected skin and omits unavailable edge matches.
 
 | Front view | Paired edges / eligible | Mean edge distance | 95th percentile | Interior mean RGB error |
 |---|---:|---:|---:|---:|
