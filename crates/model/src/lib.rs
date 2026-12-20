@@ -1,4 +1,5 @@
 //! M1 geometry in canonical metres. No rendering or host dependencies.
+pub mod import;
 mod session;
 mod synthetic;
 pub use session::Session;
