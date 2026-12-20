@@ -1,6 +1,6 @@
 //! Browser bridge for the complete protected assembly. Only counts leave the renderer.
 use human_assembly::{Hair, load_reader, quality, states};
-use human_body_render::{Renderer, layer_names};
+use human_body_render::{Lod, Renderer, layer_names};
 use human_life::{beard, diet, fat, hair, height, muscle};
 use js_sys::Uint8Array;
 use serde_json::json;
@@ -46,6 +46,7 @@ pub struct Body {
     renderer: Renderer,
     inventory: String,
     guides: Vec<Hair>,
+    applied: Vec<Option<f64>>,
 }
 
 #[wasm_bindgen]
@@ -53,8 +54,11 @@ impl Body {
     pub fn recipe(seed: u32) -> Result<String, String> {
         let v = human_life::recipe::generate(seed)?;
         Ok(
-            json!({"fat":v.fat_percent,"beard":v.beard,"step":v.beard_step,"cuts":v.cuts})
-                .to_string(),
+            json!({"fat":v.fat_percent,"beard":v.beard,"step":v.beard_step,"cuts":v.cuts,
+              "protein":v.protein_g,"carbs":v.carbs_g,"dietFat":v.fat_g,
+              "days":v.diet_days,"heightCm":v.height_mm/10.,"frame":v.walk_frame,
+              "gaze":v.gaze,"beardDays":v.beard_days})
+            .to_string(),
         )
     }
 
@@ -76,6 +80,7 @@ impl Body {
         tissues: Uint8Array,
         high_tissues: Uint8Array,
         beard_pack: Uint8Array,
+        viewport: bool,
     ) -> Result<Body, String> {
         if bytes.length() != 368_354_628
             || changes.length() > 128 * 1024 * 1024
@@ -110,12 +115,12 @@ impl Body {
         } else {
             0
         };
-        if upgraded != quality::SURFACES
+        if upgraded != if viewport { 0 } else { quality::SURFACES }
             || skin.length() == 0
             || tissues.length() == 0
-            || high_tissues.length() == 0
+            || (!viewport && high_tissues.length() == 0)
         {
-            return Err("Full detail geometry and sampled materials are required".into());
+            return Err("Selected geometry and sampled materials are required".into());
         }
         body.skin_attributes = tissue(
             skin,
@@ -143,14 +148,15 @@ impl Body {
                 "triangles":group.map(|m|m.triangles.len()).sum::<usize>()})
             })
             .collect();
-        let renderer = Renderer::web(canvas, &body).await?;
+        let lod = if viewport { Lod::Viewport } else { Lod::Full };
+        let renderer = Renderer::web_with_lod(canvas, &body, lod).await?;
         let inventory = json!({
             "layers":layers, "regions":body.hair.len(),
             "strands":body.hair.iter().map(|h|h.anchors.len()).sum::<usize>(),
             "points":body.hair.iter().map(|h|h.positions.len()).sum::<usize>(),
             "geometryBytes":renderer.geometry_bytes(),"upgraded":upgraded,
             "sampledSkin":body.skin_attributes.is_some(),
-            "sampledTissues":body.tissue_attributes.is_some() && body.render_tissue_attributes.is_some()
+            "sampledTissues":body.tissue_attributes.is_some() && (viewport || body.render_tissue_attributes.is_some())
         })
         .to_string();
         if beard_pack.length() != 0 {
@@ -160,6 +166,7 @@ impl Body {
             human_assembly::beard::activate(&mut body, &beard_pack.to_vec())?;
         }
         Ok(Self {
+            applied: vec![None; body.hair.len()],
             guides: body.hair,
             renderer,
             inventory,
@@ -228,13 +235,18 @@ impl Body {
         }
         let ceiling = beard::limit_mm(trim, days)?;
         let mut groom = self.guides.clone();
+        let mut applied = self.applied.clone();
+        let mut dirty = Vec::new();
         let mut beard_count = 0;
         let mut beard_length = 0.;
         let mut drawn = 0;
         let mut points = 0;
-        for g in &mut groom {
+        for (index, g) in groom.iter_mut().enumerate() {
             let limit = if is_beard(&g.name) {
                 if !enabled {
+                    if applied[index].take().is_some() {
+                        dirty.push(self.guides[index].name.as_str());
+                    }
                     g.positions.clear();
                     g.radii.clear();
                     continue;
@@ -251,6 +263,10 @@ impl Body {
                     .ok_or("Unknown guide region")?;
                 limits[i]
             };
+            if applied[index] != Some(limit) {
+                dirty.push(self.guides[index].name.as_str());
+                applied[index] = Some(limit);
+            }
             hair::trim_guides(g.points, &mut g.positions, &mut g.radii, limit)?;
             for curve in g.positions.chunks_exact(g.points) {
                 if let Some(last) = curve.windows(2).rposition(|pair| pair[0] != pair[1]) {
@@ -259,7 +275,10 @@ impl Body {
                 }
             }
         }
-        self.renderer.replace_groom(&groom)?;
+        if !dirty.is_empty() {
+            self.renderer.replace_groom_regions(&groom, &dirty)?;
+            self.applied = applied;
+        }
         Ok(json!([
             drawn,
             points,

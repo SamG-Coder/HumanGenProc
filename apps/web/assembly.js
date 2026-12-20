@@ -1,3 +1,6 @@
+import {loadBody, clearPack} from './pack.js';
+import {bindExport} from './export.js';
+import {bindPresets} from './presets.js';
 import {initialSeed, bindSeed} from './seed.js';
 import {bindSimulation} from './simulation.js';
 const el = id => document.getElementById(id);
@@ -32,8 +35,10 @@ for (let i = 0; i < 32; i++) {
 
 function lock(reason = '') {
   studio.hidden = true;
+  gate.removeAttribute('aria-busy');
   session?.abort();
   session = null;
+  clearPack();
   gate.hidden = false;
   el('entry').reset();
   el('layers').replaceChildren();
@@ -51,101 +56,6 @@ function progress(label, fraction) {
   el('progress').value = fraction;
 }
 
-async function fetchLocal(name, signal) {
-  const response = await fetch('./local/' + name, {
-    signal, cache: 'no-store', redirect: 'error', headers: {'X-Assembly-Intent': 'accepted'},
-  });
-  if (!response.ok) throw new Error('Local assembly unavailable. Build the full pack and serve it with assembly access.');
-  return response;
-}
-
-function stateLabel(key) {
-  if (!key) return 'Rest · 12% fat';
-  const [group, value] = key.split('/');
-  if (group === 'fat') return 'Rest · ' + value + '% fat';
-  if (group === 'motion') return 'Walk · frame ' + value;
-  if (key === 'eyes/blink') return 'Blink';
-  if (key === 'eyes/rest') return 'Eyes · rest';
-  if (group === 'eyes') return 'Gaze · ' + value;
-  return key;
-}
-
-async function loadBody(signal, key, seed) {
-  if (!['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) {
-    throw new Error('The Blender assembly is available on loopback only.');
-  }
-  if (!navigator.gpu) throw new Error('WebGPU is unavailable in this browser.');
-  progress('Starting the Rust engine…', .04);
-  const wasm = await import('./pkg/human_host.js');
-  await wasm.default();
-  signal.throwIfAborted();
-  const recipe = seed == null ? null : JSON.parse(wasm.Body.recipe(seed));
-  if (recipe) key = recipe.fat === 12 ? '' : 'fat/' + recipe.fat;
-  const responseInfo = await fetchLocal('manifest.json', signal);
-  const installed = new Set((responseInfo.headers.get('X-Assembly-States') || '').split(','));
-  const keys = JSON.parse(wasm.Body.keys()).filter(k => installed.has(k));
-  if (!Array.isArray(keys) || !keys.every(k => /^[a-zA-Z0-9_-]+\/[a-zA-Z0-9_-]+$/.test(k)) ||
-      (key && !keys.includes(key))) throw new Error('Unknown Blender state.');
-  el('state').replaceChildren(...['', ...keys].map(k => new Option(stateLabel(k), k)));
-  el('state').value = key;
-  progress('Reading the assembly manifest…', .12);
-  const manifest = await responseInfo.text();
-  const response = await fetchLocal('data.bin', signal);
-  const size = Number(response.headers.get('Content-Length'));
-  if (!Number.isSafeInteger(size) || size < 1 || size > 512 * 1024 * 1024) {
-    throw new Error('Invalid assembly size.');
-  }
-  const bytes = new Uint8Array(size);
-  const reader = response.body.getReader();
-  let cursor = 0;
-  for (;;) {
-    const {value, done} = await reader.read();
-    if (done) break;
-    bytes.set(value, cursor);
-    cursor += value.length;
-    const amount = Math.floor(cursor / 1048576);
-    progress('Loading geometry · ' + amount + ' / ' + Math.ceil(size / 1048576) + ' MiB', .16 + .58 * cursor / size);
-  }
-  if (cursor !== size) throw new Error('Incomplete assembly. Verify the local pack.');
-  let override = new Uint8Array(0);
-  if (key) {
-    progress('Loading ' + stateLabel(key) + '…', .76);
-    const state = await fetchLocal(key + '.bin', signal);
-    const length = Number(state.headers.get('Content-Length'));
-    if (!Number.isSafeInteger(length) || length < 1 || length > 512 * 1024 * 1024) {
-      throw new Error('Invalid state size.');
-    }
-    override = new Uint8Array(await state.arrayBuffer());
-    if (override.byteLength !== length) throw new Error('Incomplete Blender state.');
-  }
-  progress('Verifying all layers and building GPU buffers…', .8);
-  await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-  signal.throwIfAborted();
-  const extras = new Set((responseInfo.headers.get('X-Assembly-Extras') || '').split(','));
-  async function readExtra(name) {
-    if (!extras.has(name)) return new Uint8Array(0);
-    const r = await fetchLocal(name, signal);
-    const n = Number(r.headers.get('Content-Length'));
-    if (!Number.isSafeInteger(n) || n <= 0 || n > 512 * 1024 * 1024) throw new Error('Invalid detail stream.');
-    const payload = new Uint8Array(await r.arrayBuffer());
-    if (payload.length !== n) throw new Error('Truncated detail stream.');
-    return payload;
-  }
-  progress('Loading Blender render surfaces and materials…', .84);
-  const renderInfo = new TextDecoder().decode(await readExtra('quality_mesh/render.json'));
-  const geometry = await readExtra('quality_mesh/render.bin');
-  if (Boolean(renderInfo) !== Boolean(geometry.length)) throw new Error('Missing render detail pair.');
-  const pose = key && renderInfo ? await readExtra('render_states/' + key + '.bin') : new Uint8Array(0);
-  const skin = await readExtra('skin/attributes.bin');
-  const tissues = await readExtra('tissue/attributes.bin');
-  const high = await readExtra('tissue/render.bin');
-  const beard = await readExtra('beard/guides.bin');
-  signal.throwIfAborted();
-  progress('Checking topology, shading and coverage…', .94);
-  const body = await wasm.Body.open(canvas, manifest, bytes, key, override, renderInfo, geometry, pose, skin, tissues, high, beard);
-  return {body, recipe};
-}
-
 el('age').addEventListener('change', () => { el('continue').disabled = !el('age').checked; });
 el('leave').addEventListener('click', () => location.replace('about:blank'));
 el('lock').addEventListener('click', () => { lock(); location.reload(); });
@@ -154,13 +64,16 @@ window.addEventListener('pageshow', event => { if (event.persisted) location.rel
 el('entry').addEventListener('submit', async event => {
   event.preventDefault();
   if (!event.isTrusted || !el('age').checked || session || top !== self) return;
-  regenerate(initialSeed());
+  const preset = /^#preset=(1[2-9]|2[0-9]|3[0-2])$/.exec(location.hash);
+  if (preset) openState(preset[1] === '12' ? '' : 'fat/' + preset[1], defaultView, null);
+  else regenerate(initialSeed());
 });
 
 async function openState(key, view, seed) {
   // Dispose the previous controller and GPU surface before allocating a new pack.
   studio.hidden = true;
   gate.hidden = false;
+  gate.setAttribute('aria-busy','true');
   session?.abort();
   el('layers').replaceChildren();
   el('state').disabled = true;
@@ -168,12 +81,13 @@ async function openState(key, view, seed) {
   const {signal} = session;
   el('age').disabled = el('continue').disabled = true;
   try {
-    const {body, recipe} = await loadBody(signal, key, seed);
+    const {body, recipe} = await loadBody(signal, key, seed, progress, el('detail').value);
     if (signal.aborted) return body.free();
     signal.addEventListener('abort', () => body.free(), {once: true});
     if (seed !== undefined) {
       activeSeed = seed;
-      history.replaceState(null, '', seed === null ? '#reference' : '#seed=' + seed);
+      const restLink = key.startsWith('fat/') ? '#preset=' + key.slice(4) : '#reference';
+      history.replaceState(null, '', seed === null ? restLink : '#seed=' + seed);
     }
     start(body, signal, view, seed === undefined ? undefined : recipe);
   } catch (err) {
@@ -184,10 +98,14 @@ async function openState(key, view, seed) {
 function start(body, signal, initial, recipe) {
   const inventory = JSON.parse(body.inventory());
   const {layers, strands} = inventory;
+  const detail = el('detail').value;
+  const viewport = detail === 'viewport';
+  const state = el('state').value;
   const total = key => layers.reduce((sum, row) => sum + row[key], 0);
-  if (layers.length !== 25 || total('meshes') !== 2164 || total('vertices') < 6730790 ||
-      total('triangles') < 13408377 || (inventory.upgraded === 457 &&
-      (total('vertices') !== 12471853 || total('triangles') !== 24886457)) || inventory.regions !== 22 || strands !== 204380 ||
+  if (layers.length !== 25 || total('meshes') !== 2164 ||
+      total('vertices') !== (viewport ? 6730790 : 12471853) ||
+      total('triangles') !== (viewport ? 13408377 : 24886457) ||
+      inventory.upgraded !== (viewport ? 0 : 457) || inventory.regions !== 22 || strands !== 204380 ||
       inventory.points !== 1433542) throw new Error('The loaded assembly differs from the pinned Blender inventory.');
   for (const key of ['meshes', 'vertices', 'triangles']) el(key).textContent = format(total(key));
   for (const key of ['regions', 'strands', 'points']) el(key).textContent = format(inventory[key]);
@@ -331,19 +249,36 @@ function start(body, signal, initial, recipe) {
     event.preventDefault();
   });
   bindSeed({on, regenerate, active: activeSeed});
-  bindSimulation({body, inventory, on, recipe, draw, load: key => openState(key, view)});
-  // Capture only the protected WebGPU output in the same frame as the draw.
-  // The library does not need a second device, model or geometry export.
-  const thumb = document.createElement('canvas');
-  thumb.width = 180;
-  thumb.height = 180;
-  const context = thumb.getContext('2d');
-  for (const image of document.querySelectorAll('img[data-thumb]')) {
-    body.draw(0, 0, 1, presets[image.dataset.thumb], undefined);
-    context.drawImage(canvas, 50, 100, 1000, 1000, 0, 0, 180, 180);
-    image.src = thumb.toDataURL();
+  if (activeSeed === null && state.startsWith('fat/')) {
+    el('seedStatus').textContent = state.slice(4) + '% preset';
   }
+  const changed = () => {
+    for (const card of document.querySelectorAll('#malePresets button[aria-pressed=true]')) {
+      card.setAttribute('aria-pressed','false');
+    }
+    el('seedStatus').textContent = activeSeed === null ? 'Custom settings' : 'Edited seed ' + activeSeed;
+  };
+  const simulation = bindSimulation({body, inventory, on, signal, recipe, changed, draw,
+    load: key => openState(key, view)});
+  const available = new Set(Array.from(el('state').options, option => option.value));
+  bindPresets({on, state, available, original: activeSeed === null,
+    load: key => openState(key, defaultView, null)});
+  on(el('detail'), 'change', () => openState(state, view));
+  el('poseName').textContent = el('state').selectedOptions[0].text;
+  const gaze = activeSeed === null ? null : JSON.parse(body.constructor.recipe(activeSeed)).gaze;
+  el('seedGaze').hidden = !gaze;
+  if (gaze) {
+    el('seedGaze').disabled = !available.has(gaze);
+    el('seedGaze').textContent = 'View seeded gaze · ' + gaze.slice(5);
+    click('seedGaze', () => openState(gaze, {...defaultView, focus:'head',zoom:7}));
+  }
+  bindExport({on, signal, inventory, render: () => {draw(); return canvas;}, recipe: () => {
+    const {cuts, beard, step, beardDays, ...controls} = simulation.snapshot();
+    return {version:1, seed:activeSeed, state, detail, view:{...view},
+      groom:{cuts, beard, step, beardDays}, controls};
+  }});
   gate.hidden = true;
+  gate.removeAttribute('aria-busy');
   studio.hidden = false;
   draw();
   el('agent').textContent = 'WebMCP pending';

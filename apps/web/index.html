@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="color-scheme" content="light">
   <title>HumanGenProc · Anatomy studio</title>
+  <link rel="stylesheet" href="./presets.css">
+  <link rel="stylesheet" href="./export.css">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="./assembly.css">
   <script type="module" src="./assembly.js"></script>
@@ -49,46 +51,19 @@
       <div class="brand"><svg><use href="#mark"/></svg>HumanGenProc <em>Studio</em></div>
       <span class="workspace"><svg aria-hidden="true"><use href="#box"/></svg>Anatomy studio</span>
       <button id="reference"><svg aria-hidden="true"><use href="#restore"/></svg>Blender original</button>
+      <div id="exportMenu"></div>
       <button id="lock"><svg><use href="#padlock"/></svg>Lock</button>
     </header>
-    <aside>
-      <h2 class="dock">Asset library <small>5</small></h2>
-      <label for="state" class="stateLabel">Blender state</label>
-      <select id="state"></select>
-
-      <section>
-        <h3>Visibility presets</h3>
-        <div id="presets">
-          <button id="all"><img data-thumb="all" alt="">Full assembly</button>
-          <button id="skeleton"><img data-thumb="skeleton" alt="">Skeleton</button>
-          <button id="muscles"><img data-thumb="muscles" alt="">Bones &amp; muscles</button>
-          <button id="organs"><img data-thumb="organs" alt="">Organs</button>
-          <button id="skin"><img data-thumb="skin" alt="">Skin &amp; hair</button>
-        </div>
-      </section>
-      <section>
-        <h3>Loaded geometry</h3>
-        <dl>
-          <dt>Meshes</dt><dd id="meshes"></dd>
-          <dt>Vertices</dt><dd id="vertices"></dd>
-          <dt>Triangles</dt><dd id="triangles"></dd>
-          <dt>Render subdivisions</dt><dd id="resolution"></dd>
-          <dt>Hair regions</dt><dd id="regions"></dd>
-          <dt>Active strands</dt><dd id="strands"></dd>
-          <dt>Guide points</dt><dd id="points"></dd>
-        </dl>
-      </section>
-      <section>
-        <h3>Source</h3>
-        <p>Groom.blend · Reconstructed anatomy and comparative tissues. </p>
-        <p id="materials"></p>
-      </section>
-    </aside>
+    <aside id="library"></aside>
     <div id="stage">
       <div class="bar">
         <div class="row" id="angles">
           <button id="front">Front</button><button id="side">Side</button><button id="back">Back</button>
         </div>
+        <select id="detail" aria-label="Geometry detail" title="Blender subdivision level">
+          <option value="full">Full detail</option>
+          <option value="viewport">Viewport</option>
+        </select>
         <button id="reset" aria-label="Reset camera" title="Reset camera (Home)"><svg><use href="#restore"/></svg></button>
       </div>
       <canvas tabindex="0" id="viewport" width="1100" height="1200" aria-label="Full assembly. Use arrow keys to orbit, plus and minus to zoom, Home to reset."></canvas>
@@ -131,9 +106,18 @@
             <button id="applySeed" type="button">Apply seed</button>
           </div>
         </div>
+        <details>
+          <summary><svg aria-hidden="true"><use href="#body"/></svg>Pose and gaze <span id="poseName"></span></summary>
+          <div class="fields">
+            <label for="state">Blender capture</label>
+            <select id="state"></select>
+            <button id="seedGaze">Use seeded gaze</button>
+            <p>Gaze and walk captures use 12% body fat. Choose a male preset to return to rest.</p>
+          </div>
+        </details>
         <h3>Body and motion <button id="expandAll" type="button">Expand all</button></h3>
         <details open>
-          <summary><svg aria-hidden="true"><use href="#profile"/></svg>Body fat <span>Blender states</span></summary>
+          <summary><svg aria-hidden="true"><use href="#profile"/></svg>Body fat <span id="fatSummary"></span></summary>
           <div class="fields">
             <label for="fatPercent">Body fat (%)</label>
             <div class="adjust">
@@ -142,11 +126,18 @@
               <button type="button" class="revert" data-reset="fat" aria-label="Reset fat" title="Reset fat"><svg aria-hidden="true"><use href="#restore"/></svg></button>
             </div>
             <output id="fatResult" for="fatPercent"></output>
-            <button id="fatApply" type="button">Load state</button>
+            <details class="metrics">
+              <summary>Regional measurements</summary>
+              <p>Largest surface shifts from the 12% rest model</p>
+              <dl id="shifts"></dl>
+              <p>Estimated volume gain in the earlier skin study</p>
+              <dl id="gains"></dl>
+            </details>
+            <button class="load" id="fatApply" type="button">Load state</button>
           </div>
         </details>
         <details open>
-          <summary><svg aria-hidden="true"><use href="#body"/></svg>Muscle motion <span>Walk cycle</span></summary>
+          <summary><svg aria-hidden="true"><use href="#body"/></svg>Muscle motion <span id="motionSummary"></span></summary>
           <div class="fields">
             <div class="frame">
               <label for="muscleFrame">Frame</label>
@@ -157,7 +148,12 @@
               </select>
             </div>
             <output id="muscleResult" for="muscleFrame"></output>
-            <button id="muscleApply" type="button">Load pose</button>
+            <details class="metrics">
+              <summary>How the tissues moved</summary>
+              <p>Root mean square across muscles, fascia and tendons. Shape change excludes movement of each mesh as a whole.</p>
+              <dl id="movement"></dl>
+            </details>
+            <button class="load" id="muscleApply" type="button">Load pose</button>
             <button id="inspectMuscle" type="button">Show affected anatomy</button>
           </div>
         </details>
@@ -187,6 +183,7 @@
             </div>
             <label class="frame">Days since trim<input id="beardDays" type="number" min="0" max="365" step="1" value="0"></label>
             <output id="beardResult" for="beardEnable beardMm beardDays"></output>
+            <button id="inspectBeard" type="button">View face</button>
             <button id="groomReset" type="button"><svg aria-hidden="true"><use href="#restore"/></svg>Reset groom</button>
           </div>
         </details>
@@ -210,9 +207,11 @@
         <details>
           <summary><svg aria-hidden="true"><use href="#measure"/></svg>Height <span>Measurements</span></summary>
           <div class="fields">
-            <button id="compareHeight" type="button">Use England mean</button>
+            <p>Preview proportional leg measurements. The 3D model stays at its original height.</p>
+            <button id="compareHeight" type="button">Use England male mean (2024)</button>
             <label for="heightCm">Target height (cm)</label>
             <input type="number" id="heightCm" min="0" step="any">
+            <dl id="legLengths"></dl>
             <div class="result">
               <output id="heightResult" for="heightCm"></output>
               <button type="button" class="revert" data-reset="height" aria-label="Reset height" title="Reset height"><svg aria-hidden="true"><use href="#restore"/></svg></button>
@@ -221,9 +220,34 @@
         </details>
       </div>
       <div id="layerPanel">
-        <h2>Layers</h2>
+        <h2>Visibility</h2>
+        <div id="presets">
+          <button id="all">Full assembly</button>
+          <button id="skeleton">Skeleton</button>
+          <button id="muscles">Bones &amp; muscles</button>
+          <button id="organs">Organs</button>
+          <button id="skin">Skin &amp; hair</button>
+        </div>
         <p>Visibility only. All layers stay loaded.</p>
         <div id="layers"></div>
+        <div class="geometry">      <section>
+        <h3>Loaded geometry</h3>
+        <dl>
+          <dt>Meshes</dt><dd id="meshes"></dd>
+          <dt>Vertices</dt><dd id="vertices"></dd>
+          <dt>Triangles</dt><dd id="triangles"></dd>
+          <dt>Render subdivisions</dt><dd id="resolution"></dd>
+          <dt>Hair regions</dt><dd id="regions"></dd>
+          <dt>Active strands</dt><dd id="strands"></dd>
+          <dt>Guide points</dt><dd id="points"></dd>
+        </dl>
+      </section>
+      <section>
+        <h3>Source</h3>
+        <p>Groom.blend · Reconstructed anatomy and comparative tissues. </p>
+        <p id="materials"></p>
+      </section>
+        </div>
       </div>
       <div id="notice" role="status"></div>
     </section>

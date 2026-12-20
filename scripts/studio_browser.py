@@ -33,8 +33,7 @@ def exercise(page, url):
         assert page.inner_text("#resolution") == "457 / 457"
         assert page.inner_text("#vertices") == "12,471,853"
         assert page.inner_text("#triangles") == "24,886,457"
-        assert page.evaluate("""() => Array.from(document.querySelectorAll('img[data-thumb]'))
-            .every(i=>i.complete && i.naturalWidth>0)""")
+        page.wait_for_function("""() => document.querySelectorAll('#malePresets img').length === 21""")
         assert not errors, errors
 
     def capture(name):
@@ -98,6 +97,14 @@ def exercise(page, url):
     page.click("#inspectMuscle")
     assert page.get_attribute("#muscles","aria-pressed") == "true"
     capture("walk")
+    page.locator("#library input[type=search]").fill("22")
+    page.locator("#malePresets button:visible").click()
+    ready()
+    assert page.input_value("#state") == "fat/22" and page.url.endswith("#preset=22")
+    assert page.input_value("#seed") == ""
+    assert page.inner_text("#visible") == "26 / 26 visible"
+    page.locator("#library input[type=search]").fill("")
+    capture("preset22")
     assert not errors, errors
     print("Seed, reference reset, trims, regrowth, nutrition, height, fat and muscles passed.")
 

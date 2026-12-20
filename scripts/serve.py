@@ -12,6 +12,13 @@ WEB = ROOT / "apps/web"
 TYPES = {
     "/index.html": "text/html",
     "/assembly.css": "text/css",
+    "/presets.css": "text/css",
+    "/presets.js": "text/javascript",
+    "/pack.js": "text/javascript",
+    "/export.css": "text/css",
+    "/export.js": "text/javascript",
+    "/rig-export.js": "text/javascript",
+    "/rig-data.js": "text/javascript",
     "/seed.js": "text/javascript",
     "/simulation.js": "text/javascript",
     "/assembly.js": "text/javascript",
@@ -39,7 +46,7 @@ class StudioHandler(BaseHTTPRequestHandler):
             if self.headers.get("X-Assembly-Intent") != "accepted" or self.headers.get("Sec-Fetch-Site") != "same-origin":
                 return self.send_error(403)
             path = self.server.assets[route]
-            content = "application/json" if path.suffix == ".json" else "application/octet-stream"
+            content = {".json": "application/json", ".png": "image/png"}.get(path.suffix, "application/octet-stream")
         elif self.server.reference and route == "/local/chin.json":
             path, content = ROOT / ".local/chin.json", "application/json"
         else:
@@ -73,6 +80,10 @@ def server(port, reference):
     httpd.keys = []
     httpd.extras = []
     if reference:
+        for percent in range(12, 33):
+            name = f"presets/{percent}.png"
+            httpd.assets["/local/" + name] = ROOT / ".local" / name
+
         def extra(name):
             path = ROOT / ".local" / name
             if path.is_file():

@@ -56,6 +56,7 @@ def exercise(page, url, tools, states):
     page.click("#reset")
     page.locator("#viewport").evaluate("el=>el.removeAttribute('style')")
     page.set_viewport_size({"width": 1536,"height": 980})
+    page.click("label[for=viewLayers]")
     for name in ("skeleton", "muscles", "organs", "skin", "side", "back"):
         page.click("#"+name)
         snapshots.append(screenshot(name))
@@ -84,6 +85,9 @@ def exercise(page, url, tools, states):
         if key.startswith("eyes/"):
             page.select_option("#focus", "head")
             page.click("#plus")
+        page.click("label[for=viewSimulation]")
+        if not page.is_visible("#state"):
+            page.locator("summary", has_text="Pose and gaze").click()
         page.select_option("#state", key)
         ready()
         assert page.input_value("#state") == key
@@ -91,6 +95,7 @@ def exercise(page, url, tools, states):
             assert page.input_value("#focus") == "head"
         screenshot(key.replace("/", "-"))
         if key.startswith("motion/"):
+            page.click("label[for=viewLayers]")
             page.click("#muscles")
             screenshot("muscle-" + key.split("/")[-1])
             page.click("#all")
