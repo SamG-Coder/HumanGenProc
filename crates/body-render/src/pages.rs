@@ -113,6 +113,17 @@ pub fn upload(device: &gpu::Device, body: &Assembly) -> Result<Vec<Page>, String
     if names.len() != 25 || body.meshes.len() != 2164 || body.hair.len() != 22 {
         return Err("Expected the complete Blender assembly".into());
     }
+    // Skin vertices 0..8 are the source privacy box on this pinned topology.
+    // Reject poses that move that box outside the nonselectable guard.
+    let guard = body
+        .meshes
+        .iter()
+        .find(|m| m.layer.starts_with("T09"))
+        .and_then(|m| m.vertices.get(..8))
+        .ok_or("Missing protection landmarks")?;
+    if !guard.iter().copied().all(inside_guard) {
+        return Err("Pose outside protected capture space".into());
+    }
     let mut pages = vec![];
     let mut batch = Batch::default();
     for (k, name) in names.iter().enumerate() {
@@ -159,12 +170,16 @@ pub fn upload(device: &gpu::Device, body: &Assembly) -> Result<Vec<Page>, String
         }
     }
     batch.flush(device, &mut pages, HAIR);
-    // A nonselectable cover in the fixed rest frame. No underlying silhouette is
+    // A nonselectable cover in the pinned capture space. No underlying silhouette is
     // visible within the central waist and pelvis, even with only hair selected.
     for i in 0..8 {
         let sign = |b| if i & b == 0 { -1.0 } else { 1.0 };
         batch.vertices.push(vertex(
-            [sign(1) * 0.238, 0.84 + 0.24 * sign(2), sign(4) * 0.24],
+            [
+                sign(1) * 0.238,
+                if i & 2 == 0 { 0.52 } else { 1.10 },
+                sign(4) * 0.24,
+            ],
             Vec3::Y,
             [0; 4],
         ));
@@ -178,4 +193,8 @@ pub fn upload(device: &gpu::Device, body: &Assembly) -> Result<Vec<Page>, String
     }
     batch.flush(device, &mut pages, 0);
     Ok(pages)
+}
+
+pub(super) fn inside_guard([x, y, z]: [f32; 3]) -> bool {
+    x.abs() < 0.238 && (0.52..1.10).contains(&y) && z.abs() < 0.24
 }

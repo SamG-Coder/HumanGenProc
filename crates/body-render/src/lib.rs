@@ -214,7 +214,23 @@ impl Renderer {
     }
 
     pub fn draw(&mut self, yaw: f32, pitch: f32, zoom: f32, mask: u32) -> Result<(), String> {
-        if !yaw.is_finite() || !pitch.is_finite() || !(0.01..=100.).contains(&zoom) {
+        self.draw_at(yaw, pitch, zoom, mask, 0.865)
+    }
+
+    /// Centre the orthographic orbit on a canonical height in metres.
+    pub fn draw_at(
+        &mut self,
+        yaw: f32,
+        pitch: f32,
+        zoom: f32,
+        mask: u32,
+        focus_y: f32,
+    ) -> Result<(), String> {
+        if !yaw.is_finite()
+            || !pitch.is_finite()
+            || !(0.01..=100.).contains(&zoom)
+            || !(-0.1..=2.0).contains(&focus_y)
+        {
             return Err("Invalid camera".into());
         }
         #[cfg(target_arch = "wasm32")]
@@ -246,6 +262,7 @@ impl Renderer {
             zoom,
             self.width as f32 / self.height as f32,
             !srgb,
+            focus_y,
         );
         self.queue
             .write_buffer(&self.camera, 0, bytemuck::bytes_of(&camera));
@@ -346,7 +363,14 @@ impl Renderer {
     }
 }
 
-fn camera(yaw: f32, pitch: f32, zoom: f32, aspect: f32, encode: bool) -> [[f32; 4]; 4] {
+fn camera(
+    yaw: f32,
+    pitch: f32,
+    zoom: f32,
+    aspect: f32,
+    encode: bool,
+    focus_y: f32,
+) -> [[f32; 4]; 4] {
     let (sy, cy) = yaw.sin_cos();
     let (sp, cp) = pitch.sin_cos();
     let eye = Vec3::new(sy * cp, sp, cy * cp);
@@ -356,8 +380,8 @@ fn camera(yaw: f32, pitch: f32, zoom: f32, aspect: f32, encode: bool) -> [[f32; 
     [
         right.extend(scale / aspect).to_array(),
         up.extend(scale).to_array(),
-        eye.extend(0.4).to_array(),
-        [0., 0.865, 0., if encode { 1. } else { 0. }],
+        eye.extend(0.21).to_array(),
+        [0., focus_y, 0., if encode { 1. } else { 0. }],
     ]
 }
 
@@ -375,7 +399,7 @@ mod tests {
     #[test]
     fn framing_contains_standing_body() {
         for pitch in [0., -0.1, 0.1] {
-            let view = camera(0., pitch, 1., 0.6, false);
+            let view = camera(0., pitch, 1., 0.6, false, 0.865);
             for x in [-0.38, 0.38] {
                 for y in [-0.05, 1.78] {
                     for z in [-0.25, 0.25] {
@@ -431,6 +455,8 @@ mod tests {
         for (yaw, pitch, mask) in [
             (0., 0., ALL),
             (std::f32::consts::FRAC_PI_2, 0., ALL),
+            (std::f32::consts::FRAC_PI_2, 0., 0),
+            (std::f32::consts::FRAC_PI_2, 0., 1 << 8),
             (std::f32::consts::PI, 0., ALL),
             (0., 0., 0),
             (0., 0., HAIR),
@@ -439,8 +465,15 @@ mod tests {
         ] {
             gpu.draw(yaw, pitch, 1., mask).unwrap();
             let pixels = gpu.read_rgba().unwrap();
+            // From the side, forearms and hands can lie in front of the guard.
+            // Check the full guard area with the pelvic layer and no layers, and
+            // require its edges to remain visible around foreground limbs.
+            let side_with_limbs = yaw == std::f32::consts::FRAC_PI_2 && mask == ALL;
             for y in 328..495 {
                 for x in 169..311 {
+                    if side_with_limbs && (180..300).contains(&x) {
+                        continue;
+                    }
                     let offset = 4 * (y * 480 + x);
                     assert_eq!(
                         &pixels[offset..offset + 4],
@@ -455,6 +488,48 @@ mod tests {
                 }
                 front = Some(pixels);
             }
+        }
+    }
+
+    #[test]
+    fn coverage_rejects_unverified_shifts() {
+        assert!(pages::inside_guard([-0.224, 0.556, 0.211]));
+        assert!(!pages::inside_guard([0., 0.519, 0.]));
+        assert!(!pages::inside_guard([0., 1.101, 0.]));
+        assert!(!pages::inside_guard([0.24, 0.8, 0.]));
+        assert!(!pages::inside_guard([0., 0.8, 0.25]));
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    #[ignore = "requires private pinned state files and native GPU"]
+    fn pose_coverage() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.local");
+        let manifest = std::fs::read_to_string(dir.join("assembly/manifest.json")).unwrap();
+        for key in human_assembly::states::keys() {
+            let mut body = human_assembly::load_reader(
+                &manifest,
+                std::fs::File::open(dir.join("assembly/data.bin")).unwrap(),
+            )
+            .unwrap();
+            let data = std::fs::read(dir.join(format!("{key}.bin"))).unwrap();
+            human_assembly::states::apply(&mut body, key, &data).unwrap();
+            let mut gpu = pollster::block_on(Renderer::native(480, 800, &body)).unwrap();
+            gpu.draw(0., 0., 1., ALL).unwrap();
+            let frame = gpu.read_rgba().unwrap();
+            for y in 309..534 {
+                for x in 211..269 {
+                    let i = 4 * (y * 480 + x);
+                    assert_eq!(&frame[i..i + 4], &[0, 90, 255, 255], "{key} {x},{y}");
+                }
+            }
+            gpu.draw_at(0.75, -0.52, 3., 0, 0.81).unwrap();
+            let close = gpu.read_rgba().unwrap();
+            for pixel in close.chunks_exact(4).skip(390 * 480).take(20 * 480) {
+                assert_eq!(pixel, &[0, 90, 255, 255]);
+            }
+            assert!(gpu.draw_at(0., 0., 1., ALL, f32::NAN).is_err());
+            println!("{key} passed");
         }
     }
 }

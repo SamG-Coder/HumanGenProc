@@ -8,7 +8,7 @@ struct Scene {
 
 struct Vertex {
     @builtin(position) clip: vec4f,
-    @location(0) height: f32,
+    @location(0) world: vec3f,
     @location(1) normal: vec3f,
     @location(2) colour: vec4f,
 }
@@ -21,15 +21,16 @@ struct Vertex {
     out.clip = vec4f(p.xy * vec2f(camera.right.w,camera.up.w), 0.5 - p.z * camera.eye.w, 1.);
     out.normal = normal.xyz * view;
     out.colour = colour;
-    out.height = position.y;
+    out.world = position;
     return out;
 }
 
 @fragment fn fs(v: Vertex) -> @location(0) vec4f {
     // Neither layer selection nor camera changes can remove coverage.
-    // The rectangular guard hides silhouette. The height test protects
+    // The rectangular guard hides silhouette. The box test protects
     // fragments independently including triangles that cross the boundaries.
-    if v.colour.w < 0.1 || (v.height >= 0.60 && v.height <= 1.08) {
+    if v.colour.w < 0.1 || (v.world.y >= 0.52 && v.world.y <= 1.10 &&
+        abs(v.world.x) <= 0.25 && abs(v.world.z) <= 0.255) {
         return select(vec4f(0.,0.10224,1.,1.), vec4f(0.,90./255.,1.,1.), camera.origin.w > 0.5);
     }
     let n = v.normal * inverseSqrt(max(dot(v.normal,v.normal), 1e-8));

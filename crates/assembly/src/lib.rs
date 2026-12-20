@@ -1,6 +1,8 @@
 //! Read-only import of the frame-240 assembly. All returned distances are metres.
 //! Geometry remains private. Hand a verified assembly only to a protected viewport.
 
+pub mod states;
+
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::collections::HashSet;
@@ -10,6 +12,7 @@ use std::io::Read;
 pub struct Assembly {
     pub meshes: Vec<Mesh>,
     pub hair: Vec<Hair>,
+    state_applied: bool,
 }
 
 #[derive(Debug)]
@@ -265,7 +268,11 @@ fn decode(m: Manifest, reader: impl Read) -> Result<Assembly, String> {
     {
         return Err("Unexpected trailing bytes or corrupt assembly payload".into());
     }
-    Ok(Assembly { meshes, hair })
+    Ok(Assembly {
+        meshes,
+        hair,
+        state_applied: false,
+    })
 }
 
 #[cfg(test)]

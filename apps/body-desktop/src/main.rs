@@ -3,8 +3,8 @@ use eframe::egui;
 use human_body_render::{ALL, HAIR, Renderer, layer_names};
 use std::{
     f32::consts::{FRAC_PI_2, PI, TAU},
-    fs::{self, File},
-    io::BufReader,
+    fs::File,
+    io::{BufReader, Read},
     path::Path,
     sync::mpsc::{self, Receiver, Sender, TryRecvError},
     thread,
@@ -31,6 +31,7 @@ struct View {
     pitch: f32,
     zoom: f32,
     mask: u32,
+    state: Option<&'static str>,
 }
 
 impl Default for View {
@@ -40,6 +41,7 @@ impl Default for View {
             pitch: 0.,
             zoom: 1.,
             mask: ALL,
+            state: None,
         }
     }
 }
@@ -100,12 +102,60 @@ impl Inventory {
     }
 }
 
-fn load(folder: &Path) -> Result<(Inventory, Renderer), String> {
-    let manifest = fs::read_to_string(folder.join("manifest.json"))
+fn label(state: Option<&str>) -> String {
+    match state.and_then(|key| key.split_once('/')) {
+        Some(("fat", n)) => format!("Rest · {n}% fat"),
+        Some(("motion", n)) => format!("Walk · frame {n}"),
+        Some(("eyes", "blink")) => "Blink".into(),
+        Some(("eyes", "rest")) => "Eyes · rest".into(),
+        Some(("eyes", gaze)) => format!("Gaze · {gaze}"),
+        _ => state.unwrap_or("Rest · 12% fat").to_owned(),
+    }
+}
+
+fn read_bounded(path: &Path, limit: u64) -> std::io::Result<Vec<u8>> {
+    let mut file = File::open(path)?.take(limit + 1);
+    let mut data = Vec::new();
+    file.read_to_end(&mut data)?;
+    if data.len() as u64 > limit {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "Asset too large",
+        ));
+    }
+    Ok(data)
+}
+
+fn load(folder: &Path, state: Option<&str>) -> Result<(Inventory, Renderer), String> {
+    let manifest = read_bounded(&folder.join("manifest.json"), 1 << 20)
         .map_err(|_| "Cannot read .local/assembly/manifest.json. Start from the project root with the local assembly installed.")?;
+    let manifest = String::from_utf8(manifest).map_err(|_| "Invalid manifest text")?;
     let file = File::open(folder.join("data.bin"))
         .map_err(|_| "Cannot read .local/assembly/data.bin. Check the Blender extraction.")?;
-    let body = human_assembly::load_reader(&manifest, BufReader::new(file))?;
+    let mut body = human_assembly::load_reader(&manifest, BufReader::new(file))?;
+    if let Some(key) = state {
+        if !human_assembly::states::keys().contains(&key) {
+            return Err("Unsupported assembly state".into());
+        }
+        let local = folder.parent().ok_or("Missing local data directory")?;
+        let path = local.join(format!("{key}.bin"));
+        // At most one xyz f32 triple per original vertex and active hair point.
+        let limit = (body
+            .meshes
+            .iter()
+            .map(|mesh| mesh.vertices.len())
+            .sum::<usize>()
+            + body
+                .hair
+                .iter()
+                .map(|group| group.positions.len())
+                .sum::<usize>()) as u64
+            * 12;
+        let bytes = read_bounded(&path, limit).map_err(|_| {
+            format!("Missing or oversized local state {key}. Rebuild its Blender extraction.")
+        })?;
+        human_assembly::states::apply(&mut body, key, &bytes)?;
+    }
     let names = layer_names(&body);
     if names.len() != 25 || body.hair.len() != 22 {
         return Err("Incomplete assembly. No partial preview will be displayed.".into());
@@ -150,12 +200,24 @@ fn worker(
     output: &Sender<Update>,
     ctx: &egui::Context,
 ) -> Result<(), String> {
-    let (inventory, mut renderer) = load(Path::new(".local/assembly"))?;
+    let folder = Path::new(".local/assembly");
+    let mut current = None;
+    let (inventory, mut renderer) = load(folder, current)?;
     if output.send(Update::Loaded(inventory)).is_err() {
         return Ok(());
     }
     ctx.request_repaint();
     for view in input {
+        if current != view.state {
+            // Release the old GPU buffers before decoding another full assembly.
+            drop(renderer);
+            let (inventory, next) = load(folder, view.state)?;
+            renderer = next;
+            current = view.state;
+            if output.send(Update::Loaded(inventory)).is_err() {
+                break;
+            }
+        }
         let image = frame(&mut renderer, view)?;
         if output.send(Update::Frame(view, image)).is_err() {
             break;
@@ -229,12 +291,26 @@ impl Studio {
                 ui.heading("HumanGenProc");
                 let lock = ui
                     .horizontal(|ui| {
-                        ui.weak("Assembly   /   REST 240");
+                        ui.weak("Full assembly");
                         ui.button("Lock session").clicked()
                     })
                     .inner;
                 if !lock {
                     if let Some(info) = &self.inventory {
+                        ui.add_enabled_ui(!self.busy, |ui| {
+                            egui::ComboBox::from_label("State")
+                                .selected_text(label(self.view.state))
+                                .show_ui(ui, |ui| {
+                                    ui.selectable_value(&mut self.view.state, None, label(None));
+                                    for key in human_assembly::states::keys() {
+                                        ui.selectable_value(
+                                            &mut self.view.state,
+                                            Some(key),
+                                            label(Some(key)),
+                                        );
+                                    }
+                                });
+                        });
                         controls(ui, info, &mut self.view);
                     } else {
                         ui.spinner();
@@ -258,7 +334,9 @@ impl Studio {
             if drag.dragged() {
                 self.view.orbit(drag.drag_delta());
             }
-            if let Some(texture) = &self.texture {
+            if let Some(texture) = &self.texture
+                && self.displayed.is_some_and(|v| v.state == self.view.state)
+            {
                 ui.painter().image(
                     texture.id(),
                     rect,
@@ -438,15 +516,51 @@ mod tests {
     }
 
     #[test]
+    fn state_names_preserve_source_distinctions() {
+        assert_eq!(label(None), "Rest · 12% fat");
+        assert_eq!(label(Some("fat/18")), "Rest · 18% fat");
+        assert_eq!(label(Some("motion/18")), "Walk · frame 18");
+        assert_eq!(label(Some("eyes/up")), "Gaze · up");
+        assert_eq!(label(Some("eyes/blink")), "Blink");
+    }
+
+    #[test]
+    #[ignore = "requires the local verified Blender state files and native GPU"]
+    fn state_switch_rebuilds_the_base() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.local/assembly");
+        let keys = human_assembly::states::keys();
+        assert!(!keys.is_empty());
+        let (_, mut renderer) = load(&dir, None).unwrap();
+        let rest = frame(&mut renderer, View::default()).unwrap();
+        drop(renderer);
+        for key in keys {
+            println!("Checking {key}");
+            let (inventory, mut renderer) = load(&dir, Some(key)).unwrap();
+            assert_eq!(inventory.mask(Preset::All), ALL);
+            let image = frame(&mut renderer, View::default()).unwrap();
+            assert!(image.pixels().iter().any(|p| p.b() > 220 && p.r() < 30));
+            // Eye surface changes can be subpixel in the full-body framing.
+            if key.starts_with("fat/") || key.starts_with("motion/") {
+                assert!(
+                    image.pixels() != rest.pixels(),
+                    "No visible change at {key}"
+                );
+            }
+        }
+        let (_, mut renderer) = load(&dir, None).unwrap();
+        assert!(frame(&mut renderer, View::default()).unwrap().pixels() == rest.pixels());
+    }
+
+    #[test]
     fn reject_missing_reference() {
-        assert!(load(Path::new("absent-assembly")).is_err());
+        assert!(load(Path::new("absent-assembly"), None).is_err());
     }
 
     #[test]
     #[ignore = "requires verified Blender assembly and native GPU"]
     fn all_groups_render() {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.local/assembly");
-        let (info, mut gpu) = load(&dir).unwrap();
+        let (info, mut gpu) = load(&dir, None).unwrap();
         assert_eq!(
             (info.meshes, info.vertices, info.triangles, info.strands),
             (2164, 6730790, 13408377, 204380)
