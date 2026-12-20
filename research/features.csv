@@ -1,0 +1,43 @@
+id,family,scope,source,evidence,limitation
+REF01,Historical skeleton,study,PSN511/review-3d.csv,15 photograph-constrained and 191 anatomical estimates,Earlier separate surfaces cannot supply missing cranial boundaries
+REF02,Tissue registration,study,PSN511-tissues/README.md,169 skeletal and end-region controls plus 52 surface controls on an 8 mm grid,Modern comparative atlas with fitted residuals only
+REF03,Brain fit,study,PSN511-face/brain.py,Samples rays from an assumed intracranial centre toward the cranium,Check final brain and meninges against the assembled skull separately
+REF04,Surface compensation,study,PSN511-folds/README.md,Surface compensation key 0 to 1 on Original-skin-HD derivative,Cannot separate fused lids or lips
+REF05,Voxel skin,study,PSN511-voxel/AUDIT.md,Open-rims restores two pre-voxel eye loops,"Mouth, nose and ear canal defects require their own tests"
+REF06,Assembly lineage,construction,PSN511-registration/full.py,Open-rims skin plus organs scene collections except T09 remapped to the skin rig,An earlier isolated skin or tissues scene is not the final assembly
+RIG01,Armature,snapshot,PSN511-motion/checks/nodes.csv,486 archived graph nodes compared to 532 live bones including helpers,Distinct from the count of anatomical bones
+RIG02,Control inventory,snapshot,PSN511-motion/checks/controls.csv,165 controls with units and defaults compared against the rig,Driver references do not verify every combined pose
+RIG03,Knee,construction,PSN511-motion/motion/patella.py,Patella geometry and tendon constraints accompany knee flexion,Check tibial glide and patellar travel across the range
+RIG04,Jaw,construction,PSN511-motion/motion/axial.py,"jaw_open 0 to 27.4 degrees, jaw_pro 0 to 1, jaw_side -1 to 1 with coupled release and glide",Jaw bone motion alone cannot open sealed lip topology
+RIG05,Hyoid,construction,PSN511-motion/motion/axial.py,Hyoid glide responds to jaw opening and neck correction,No verified swallow model
+RIG06,Ribs,study,PSN511-motion/checks/controls.csv,inhale 0 to 1 with intermediate rib angles,No gas exchange or lung volume solver
+RIG07,Middle ear,study,PSN511-motion/checks/controls.csv,ear_phase 0 to 720 degrees and ear_amp 0 to 1,"Slow experimental motion, no hearing simulation"
+RIG08,Walk,study,PSN511-motion/motion/gait.py,Retargeted gait with floor contacts,Motion belongs to a different person
+TIS01,Cartilage and joints,snapshot,PSN511-tissues/weights.py,31 T01 and 409 T03 weighted meshes,No implied joint contact mechanics
+TIS02,Muscles and tendons,snapshot,PSN511-tissues/weights.py,615 T04 weighted meshes,Deformation does not measure activation or force
+TIS03,Heart and vessels,snapshot,PSN511-tissues/README.md,127 T05 weighted meshes,No pressure or flow simulation
+TIS04,Lymphatic,snapshot,PSN511-tissues/README.md,157 T06 weighted meshes,No transport model
+TIS05,Neural and sensory,snapshot,PSN511-registration/integrate.py,425 T07 weighted meshes and 20 helper-bound eye parts,No neural activity simulation
+TIS06,Viscera,snapshot,PSN511-tissues/README.md,100 T08 weighted meshes,Earlier liver and stomach checks cannot establish autonomous organ dynamics
+TIS07,Fascia and coverings,snapshot,PSN511-tissues/README.md,56 T10 weighted meshes,No independently calibrated fascia mechanics
+FAT01,Regional body composition,study,PSN511-skin/fit.py,12 to 32 percent fixed lean mass volume sweep with regional allocation,No longitudinal energy balance
+FAT02,Subcutaneous surface,construction,PSN511-registration/integrate.py,"Conform to live skin, exclude lid-support mask and offset inward by 1.4 mm",Single T02 mesh cannot resolve internal fat compartments
+FAT03,Fat response,sample,PSN511-registration/Groom.blend,"At REST 12 to 32 percent changes T02, T09 and both T11 meshes plus groom positions",Measure posed clearance independently
+SKN01,Skin resistance,construction,PSN511-skin/build.py,Skin resistance 0 to 1 controls asymmetric edge correction after posing,"Dimensionless response, no calibrated failure stress"
+SKN02,Skin colour,construction,PSN511-skin/build.py,"Skin perfusion, Oxygenated colour mix, Pulse bpm, Pulse amount, Timing fps and regional lag",Shader colour is not haemodynamics
+SKN03,Orbital skin,construction,PSN511-registration/skin_guide.py,Orbital falloff on a copied skin shader,Appearance guidance only
+EYE01,Globe pivots,construction,PSN511-registration/integrate.py,"Look left -55 to 55, Look up -60 to 48 and Converge 0 to 12 degrees",Combined angles constrained per eye before pivot rotation
+EYE02,Eye parts,construction,PSN511-registration/integrate.py,"Ten pivot-mounted parts per side including iris, cornea, retina and lens","Illustrative iris material, no measured eye colour"
+EYE03,Lid tracking,construction,PSN511-registration/couple.py,"Weighted gaze following for tarsal plates, palpebral orbicularis and levator",Weight interpolation cannot establish muscle forces
+EYE04,Lid opening,study,PSN511-registration/Measured.md,Central aperture fit and 2 mm margin approximation,Pooled reference cannot validate individual blink paths
+EYE05,Marginal lining,construction,PSN511-registration/lining.py,Two T11 surfaces anchored to evaluated skin with ray targets,Partial lining with topology-dependent anchors
+EYE06,Bulbar surface,construction,PSN511-registration/corners.py,Two T12 helper-linked surfaces,Check rectus overlap and visible corner gaps across gaze
+EYE07,Blink timing,study,PSN511-registration/ocular-sources.md,"Closing 76 ms, closed 58 ms and reopening 438 ms are reference intervals",No verified blink control follows from these numbers
+GRM01,Guide generation,construction,PSN511-registration/strand_gen.py,Seed 511 and triangle-local frames sampled from skin,Seed alone cannot recreate the pool without the original topology
+GRM02,Regional grooming,construction,PSN511-registration/groom.py,"Amount %, Coarse hairs %, Length and Diameter with attachment driven by skin","No demonstrated ageing, scalp growth or treatment history"
+GRM03,Hair inventory,snapshot,PSN511-registration/strand-data/regions.json,281986 candidates and 204380 active curves across 22 regions,Three beard regions start hidden
+GRM04,Attachment suite,study,PSN511-registration/hair_validate.py,REST and POSE checks at multiple frames,Recheck against current input hashes before using earlier results
+FX01,Undead walk,branch,PSN511-undead/scripts/perform.py,Separate fantasy gait offsets on retargeted motion,Creative performance outside the baseline
+FX02,Weathering,branch,PSN511-undead/scripts/patina.py,Bone patina material work,No biological decomposition simulation
+FX03,Assembly film,branch,PSN511-assembly-film/README.md,Five scene passes over 480 frames at 30 fps with fat ramp from frames 312 to 456,The staged visibility sequence is a presentation effect
+FX04,Compositing,branch,PSN511-assembly-film/composite.py,"Postprocess passes, lighting sweeps and privacy treatment",A finished frame does not transfer its effects to editable geometry
