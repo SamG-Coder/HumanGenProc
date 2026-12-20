@@ -400,7 +400,7 @@ fn change(key: String, start: Option<Start>) {
                 &mut e.body,
                 &mut e.inventory,
                 &key,
-                &delta?,
+                delta?,
                 start.as_ref().map(|s| s.recipe.as_ref()),
             )?;
             if let Some(s) = &start {

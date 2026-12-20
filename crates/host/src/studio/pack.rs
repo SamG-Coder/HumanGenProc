@@ -88,14 +88,33 @@ fn decode(data: Uint8Array, size: usize) -> Result<Vec<u8>, String> {
     human_capture_codec::decode(&encoded, size)
 }
 
-pub(super) async fn changes(signal: &AbortSignal, key: &str) -> Result<Vec<u8>, String> {
+pub(super) async fn changes(
+    signal: &AbortSignal,
+    key: &str,
+) -> Result<states::Composition, String> {
     check(signal)?;
     crate::design::fat_percent(key)?;
     if key.is_empty() {
-        return Ok(Vec::new());
+        return Ok(states::Composition::Captured(Vec::new()));
     }
     let size = states::state_bytes(key).ok_or("Unknown body composition")? as usize;
-    binary(signal, &format!("{key}.bin"), size).await
+    let data = fetch(
+        signal,
+        &format!("{key}.bin"),
+        size + human_capture_codec::OVERHEAD + states::RECIPE_MAGIC.len(),
+    )
+    .await?;
+    let encoded = data.to_vec();
+    drop(data);
+    if let Some(payload) = encoded.strip_prefix(states::RECIPE_MAGIC) {
+        Ok(states::Composition::Generated(human_capture_codec::decode(
+            payload, size,
+        )?))
+    } else {
+        Ok(states::Composition::Captured(human_capture_codec::decode(
+            &encoded, size,
+        )?))
+    }
 }
 
 pub(super) async fn open(
@@ -125,8 +144,7 @@ pub(super) async fn open(
     drop(edit);
     let beard = binary(signal, "beard/guides.bin", beard::SIZE).await?;
     let delta = changes(signal, key).await?;
-    let (sparse, guides) = presets.stage(key, &delta, &beard)?;
-    drop(delta);
+    let (sparse, guides) = presets.stage_composition(key, delta, &beard)?;
     progress("Preparing the WebGPU viewport", 0.25);
     let mut renderer = Renderer::web_baked(canvas, sparse, manifest).await?;
     presets.release();

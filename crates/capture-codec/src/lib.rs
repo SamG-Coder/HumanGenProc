@@ -35,6 +35,8 @@ pub enum Kind {
     Position,
     /// Four-byte indices, polygon IDs or other scalar words.
     Index32,
+    /// Three independent signed corrections to predicted XYZ bit patterns.
+    Correction,
 }
 
 /// A byte range of complete records. The start may be unaligned.
@@ -55,13 +57,14 @@ const POSITION: u8 = 3;
 const WORD: u8 = 4;
 const CURVE: u8 = 5;
 const QUADS: u8 = 6;
+const CORRECTION: u8 = 7;
 
 fn stride(transform: u8) -> Result<usize, String> {
     match transform {
         BYTES => Ok(1),
         HIGH_WATER | QUADS => Ok(2),
         WORD => Ok(4),
-        POSITION | CURVE => Ok(12),
+        POSITION | CURVE | CORRECTION => Ok(12),
         VERTEX => Ok(24),
         _ => Err("Unknown capture transform".into()),
     }
@@ -147,7 +150,7 @@ fn unpack_quads(input: &[u8], output: &mut [u8]) {
 
 // Integrate signed differences in the ring of u32 bit patterns. No float
 // operations are performed, even for signed zero, infinities or NaN payloads.
-fn unpack_words<const N: usize, const SECOND: bool>(input: &[u8], output: &mut [u8]) {
+fn unpack_words<const N: usize, const ORDER: u8>(input: &[u8], output: &mut [u8]) {
     let count = output.len() / N;
     for (lane, src) in input.chunks_exact(count * 4).enumerate() {
         let (lo, upper) = src.split_at(count);
@@ -159,12 +162,16 @@ fn unpack_words<const N: usize, const SECOND: bool>(input: &[u8], output: &mut [
         for (i, out) in output.as_chunks_mut::<N>().0.iter_mut().enumerate() {
             let code = u32::from_le_bytes([lo[i], mid[i], hi[i], top[i]]);
             let diff = (code >> 1) ^ 0u32.wrapping_sub(code & 1);
-            delta = if SECOND {
+            delta = if ORDER == 2 {
                 delta.wrapping_add(diff)
             } else {
                 diff
             };
-            prev = prev.wrapping_add(delta);
+            prev = if ORDER == 0 {
+                delta
+            } else {
+                prev.wrapping_add(delta)
+            };
             out[offset..offset + 4].copy_from_slice(&prev.to_le_bytes());
         }
     }
@@ -172,7 +179,7 @@ fn unpack_words<const N: usize, const SECOND: bool>(input: &[u8], output: &mut [
 
 fn unpack_vertex(input: &[u8], output: &mut [u8]) {
     let (positions, attributes) = input.split_at(input.len() / 2);
-    unpack_words::<24, false>(positions, output);
+    unpack_words::<24, 1>(positions, output);
     let count = output.len() / 24;
     for (lane, src) in attributes.chunks_exact(count).enumerate() {
         let mut prev = 0u8;
@@ -232,9 +239,10 @@ pub fn decode(input: &[u8], expected_size: usize) -> Result<Vec<u8>, String> {
                 HIGH_WATER => unpack_indices(data, dest),
                 QUADS => unpack_quads(data, dest),
                 VERTEX => unpack_vertex(data, dest),
-                WORD => unpack_words::<4, false>(data, dest),
-                POSITION => unpack_words::<12, false>(data, dest),
-                CURVE => unpack_words::<12, true>(data, dest),
+                WORD => unpack_words::<4, 1>(data, dest),
+                POSITION => unpack_words::<12, 1>(data, dest),
+                CURVE => unpack_words::<12, 2>(data, dest),
+                CORRECTION => unpack_words::<12, 0>(data, dest),
                 _ => unreachable!(),
             }
         }

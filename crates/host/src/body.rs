@@ -52,10 +52,12 @@ impl Body {
     pub(super) fn preset<T>(
         &mut self,
         key: &str,
-        changes: &[u8],
+        changes: human_assembly::states::Composition,
         prepare: impl FnOnce(f64) -> Result<(T, Groom), String>,
     ) -> Result<(T, GroomReport), String> {
-        let (patch, mut guides) = self.presets.stage(key, changes, &self.beard_pack)?;
+        let (patch, mut guides) = self
+            .presets
+            .stage_composition(key, changes, &self.beard_pack)?;
         let mut applied = vec![Region::default(); guides.len()];
         let result = prepare(maximum_beard(&guides)).and_then(|(candidate, groom)| {
             let report = if groom.enabled || groom.trimmed() != 0 {

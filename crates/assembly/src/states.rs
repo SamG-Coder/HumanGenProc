@@ -3,7 +3,9 @@
 
 use super::{Assembly, SKIN, triplet};
 
+mod guide_replay;
 mod preview;
+mod surface_replay;
 pub use preview::{Preview, preview, preview_reader};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
@@ -165,6 +167,16 @@ fn decode(body: &Assembly, entry: &Entry, bytes: &[u8]) -> Result<Positions, Str
 /// and all hair positions. A pose or an eye capture cannot use this path.
 pub(super) const PRESET_IDS: &[usize] = &[57, 1000, 1001, 1652];
 
+/// A legacy transport contains every evaluated XYZ. Newer streams describe
+/// changes to the rest surfaces and small corrections to the generated groom.
+pub enum Composition {
+    Captured(Vec<u8>),
+    Generated(Vec<u8>),
+}
+
+/// Version of the surface and attachment equations, independent of compression.
+pub const RECIPE_MAGIC: &[u8; 8] = b"HGPRCP01";
+
 pub struct Presets {
     scratch: Assembly,
     /// Only populated while a non-rest preset is staged. The original
@@ -310,6 +322,78 @@ impl Presets {
         self.scratch.tissue_attributes = uploaded.tissue_attributes.take();
     }
 
+    // Encode from the outside in. Guide corrections depend on the final
+    // skin, so decoding must reconstruct the skin before touching the groom.
+    fn transform_recipe(
+        &mut self,
+        key: &str,
+        bytes: &mut [u8],
+        encode: bool,
+    ) -> Result<(), String> {
+        self.release();
+        let entry = table()
+            .get(key)
+            .filter(|e| e.meshes == PRESET_IDS && e.bytes == bytes.len())
+            .ok_or("Invalid composition recipe layout")?;
+        let percent = key
+            .strip_prefix("fat/")
+            .and_then(|s| s.parse::<u8>().ok())
+            .filter(|p| (13..=32).contains(p))
+            .ok_or("Unknown composition recipe")?;
+        if encode && format!("{:x}", Sha256::digest(&*bytes)) != entry.sha256 {
+            return Err("Unrecognised source composition".into());
+        }
+        let body = &self.scratch;
+        let mut end = 0;
+        for &id in PRESET_IDS {
+            let count = body
+                .meshes
+                .get(id)
+                .ok_or("Missing recipe mesh")?
+                .vertices
+                .len();
+            if count == 0 || count > (bytes.len() - end) / 12 {
+                return Err("Invalid composition surface lengths".into());
+            }
+            end += count * 12;
+        }
+        let skin = &body.meshes[*PRESET_IDS.last().unwrap()];
+        if skin.name != SKIN {
+            return Err("Missing composition skin".into());
+        }
+        let (surfaces, guides) = bytes.split_at_mut(end);
+        let first = end - skin.vertices.len() * 12;
+        if encode {
+            guide_replay::transform(body, &surfaces[first..], guides, true)?;
+            surface_replay::transform(body, surfaces, true, percent)
+        } else {
+            surface_replay::transform(body, surfaces, false, percent)?;
+            guide_replay::transform(body, &surfaces[first..], guides, false)
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn encode_recipe(&mut self, key: &str, capture: &mut [u8]) -> Result<(), String> {
+        self.transform_recipe(key, capture, true)
+    }
+
+    /// Reconstruct in a disposable input buffer. The original SHA-256 and
+    /// attachment checks in stage() run before any change to the visible body.
+    pub fn stage_composition(
+        &mut self,
+        key: &str,
+        input: Composition,
+        beard: &[u8],
+    ) -> Result<(&Assembly, Vec<super::Hair>), String> {
+        match input {
+            Composition::Captured(bytes) => self.stage(key, &bytes, beard),
+            Composition::Generated(mut recipe) => {
+                self.transform_recipe(key, &mut recipe, false)?;
+                self.stage(key, &recipe, beard)
+            }
+        }
+    }
+
     /// Stage into private scratch. Returned guides include the optional
     /// beard banks. The GPU update receives the original dormant banks.
     pub fn stage(
@@ -349,6 +433,45 @@ impl Presets {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "requires private assembly and states"]
+    fn composition_recipes_regenerate_every_capture_and_recover_after_corruption() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.local");
+        let body = crate::load_reader(
+            &std::fs::read_to_string(root.join("assembly/manifest.json")).unwrap(),
+            std::fs::File::open(root.join("assembly/data.bin")).unwrap(),
+        )
+        .unwrap();
+        let mut presets = Presets::capture(&body).unwrap();
+        drop(body);
+        for percent in 13..=32 {
+            let key = format!("fat/{percent}");
+            let mut input = std::fs::read(root.join(format!("{key}.bin"))).unwrap();
+            presets.encode_recipe(&key, &mut input).unwrap();
+            if percent == 14 {
+                assert!(
+                    presets
+                        .stage_composition("eyes/down", Composition::Generated(input.clone()), &[])
+                        .is_err()
+                );
+                let mut changed = input.clone();
+                *changed.last_mut().unwrap() ^= 1;
+                assert!(
+                    presets
+                        .stage_composition(&key, Composition::Generated(changed), &[])
+                        .is_err()
+                );
+                assert!(presets.scratch.state_key.is_none());
+            }
+            let (body, _) = presets
+                .stage_composition(&key, Composition::Generated(input), &[])
+                .unwrap();
+            assert_eq!(body.state_key(), Some(key.as_str()));
+        }
+        presets.release();
+        assert!(presets.scratch.state_key.is_none());
+    }
 
     #[test]
     #[ignore = "requires private assembly and states"]

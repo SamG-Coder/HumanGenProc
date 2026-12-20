@@ -38,7 +38,7 @@ fn pack_quads(source: &[u8], planes: &mut [u8]) {
     }
 }
 
-fn pack_words<const N: usize, const SECOND: bool>(source: &[u8], planes: &mut [u8]) {
+fn pack_words<const N: usize, const ORDER: u8>(source: &[u8], planes: &mut [u8]) {
     let count = source.len() / N;
     for (lane, dst) in planes.chunks_exact_mut(count * 4).enumerate() {
         let mut prev = 0u32;
@@ -46,8 +46,12 @@ fn pack_words<const N: usize, const SECOND: bool>(source: &[u8], planes: &mut [u
         let offset = lane * 4;
         for (i, row) in source.as_chunks::<N>().0.iter().enumerate() {
             let word = u32::from_le_bytes(row[offset..offset + 4].try_into().unwrap());
-            let step = word.wrapping_sub(prev);
-            let diff = if SECOND {
+            let step = if ORDER == 0 {
+                word
+            } else {
+                word.wrapping_sub(prev)
+            };
+            let diff = if ORDER == 2 {
                 step.wrapping_sub(delta)
             } else {
                 step
@@ -67,7 +71,7 @@ fn pack_words<const N: usize, const SECOND: bool>(source: &[u8], planes: &mut [u
 
 fn pack_vertex(source: &[u8], planes: &mut [u8]) {
     let (positions, attributes) = planes.split_at_mut(source.len() / 2);
-    pack_words::<24, false>(source, positions);
+    pack_words::<24, 1>(source, positions);
     for (lane, dst) in attributes.chunks_exact_mut(source.len() / 24).enumerate() {
         let mut prev = 0u8;
         for (row, out) in source.as_chunks::<24>().0.iter().zip(dst) {
@@ -113,9 +117,10 @@ fn block(src: &[u8], tag: u8) -> Vec<u8> {
     let mut planes = vec![0; src.len()];
     match tag {
         VERTEX => pack_vertex(src, &mut planes),
-        POSITION => pack_words::<12, false>(src, &mut planes),
-        CURVE => pack_words::<12, true>(src, &mut planes),
-        WORD => pack_words::<4, false>(src, &mut planes),
+        POSITION => pack_words::<12, 1>(src, &mut planes),
+        CURVE => pack_words::<12, 2>(src, &mut planes),
+        CORRECTION => pack_words::<12, 0>(src, &mut planes),
+        WORD => pack_words::<4, 1>(src, &mut planes),
         HIGH_WATER => pack_indices(src, &mut planes),
         QUADS => pack_quads(src, &mut planes),
         _ => unreachable!(),
@@ -171,6 +176,7 @@ pub fn encode(raw: &[u8], layout: &[Segment]) -> Result<Vec<u8>, String> {
             Kind::Index16 => HIGH_WATER,
             Kind::Position => POSITION,
             Kind::Index32 => WORD,
+            Kind::Correction => CORRECTION,
         };
         let end = seg
             .offset

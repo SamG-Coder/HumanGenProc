@@ -130,23 +130,34 @@ fn bake(source: &mut Source, output: &Path, audit: bool) -> Result<()> {
         pack.write_all(&compressed(&beard, &[])?)?;
     }
     presets.stage("", &[], &beard)?;
+    let mut recipe_bytes = 0;
     for percent in 13..=32 {
         let key = format!("fat/{percent}");
         let name = format!("{key}.bin");
         let bytes = read(source, &name, 32 << 20)?;
-        // Exercise the actual edit path, including guide anchors, before packaging.
-        presets.stage(&key, &bytes, &beard)?;
         pack.start_file(name, options)?;
-        let layout = [Segment {
-            offset: 0,
-            len: bytes.len(),
-            kind: Kind::Position,
-        }];
         if audit {
+            presets.stage(&key, &bytes, &beard)?;
             pack.write_all(&bytes)?;
         } else {
-            pack.write_all(&compressed(&bytes, &layout)?)?;
+            let mut recipe = bytes;
+            presets.encode_recipe(&key, &mut recipe)?;
+            let layout = [Segment {
+                offset: 0,
+                len: recipe.len(),
+                kind: Kind::Correction,
+            }];
+            let encoded = compressed(&recipe, &layout)?;
+            // Re-run the browser reconstruction and the independent hash and
+            // attachment checks against this exact body before publishing.
+            presets.stage_composition(&key, states::Composition::Generated(recipe), &beard)?;
+            pack.write_all(states::RECIPE_MAGIC)?;
+            pack.write_all(&encoded)?;
+            recipe_bytes += states::RECIPE_MAGIC.len() + encoded.len();
         }
+    }
+    if !audit {
+        println!("20 composition recipes: {recipe_bytes} bytes");
     }
     pack.finish()?;
     drop(presets);

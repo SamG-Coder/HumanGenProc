@@ -27,6 +27,7 @@ fn mixed_unaligned_ranges_preserve_all_bits() {
         (Kind::Vertex, 24),
         (Kind::Index16, 2),
         (Kind::Position, 12),
+        (Kind::Correction, 12),
         (Kind::Index32, 4),
     ] {
         let offset = raw.len();

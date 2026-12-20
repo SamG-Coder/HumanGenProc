@@ -49,7 +49,7 @@ impl Design {
         body: &mut Body,
         inventory: &mut Value,
         key: &str,
-        changes: &[u8],
+        changes: human_assembly::states::Composition,
         start: Option<Option<&Recipe>>,
     ) -> Result<(), String> {
         let previous_max = self.beard_max;
