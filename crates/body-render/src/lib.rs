@@ -10,6 +10,46 @@ const DEPTH: Format = Format::Depth32Float;
 const LINEAR: Format = Format::Rgba16Float;
 const SAMPLES: u32 = 4;
 
+/// Geometry source for a verified assembly. Both choices retain every hair guide.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Lod {
+    #[default]
+    Full,
+    Viewport,
+}
+
+impl Lod {
+    // The private manifests pin one topology per source across all captured poses.
+    fn topology(self) -> (usize, usize, usize) {
+        match self {
+            Self::Full => (12_471_853, 24_886_457, human_assembly::quality::SURFACES),
+            Self::Viewport => (6_730_790, 13_408_377, 0),
+        }
+    }
+
+    fn validate(self, body: &Assembly) -> Result<(), String> {
+        let mut counts = (0, 0, 0);
+        for mesh in &body.meshes {
+            counts.0 += mesh.vertices.len();
+            counts.1 += mesh.triangles.len();
+            counts.2 += usize::from(mesh.vertices.len() != mesh.original_vertices);
+        }
+        if counts != self.topology() {
+            return Err(format!(
+                "Expected {self:?} topology {:?}, received {counts:?}",
+                self.topology()
+            ));
+        }
+        if body.skin_attributes.is_none()
+            || body.tissue_attributes.is_none()
+            || (self == Self::Full && body.render_tissue_attributes.is_none())
+        {
+            return Err(format!("Missing sampled materials for {self:?}"));
+        }
+        Ok(())
+    }
+}
+
 struct Targets {
     color: gpu::TextureView,
     resolved: gpu::TextureView,
@@ -99,6 +139,29 @@ impl Renderer {
     #[cfg(target_arch = "wasm32")]
     pub async fn web(canvas: web_sys::HtmlCanvasElement, body: &Assembly) -> Result<Self, String> {
         Self::create(canvas.width(), canvas.height(), body, canvas).await
+    }
+
+    /// Check the caller's chosen geometry and material streams before upload.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub async fn native_with_lod(
+        width: u32,
+        height: u32,
+        body: &Assembly,
+        lod: Lod,
+    ) -> Result<Self, String> {
+        lod.validate(body)?;
+        Self::native(width, height, body).await
+    }
+
+    /// Choose the assembly before uploading. Switching levels requires reloading it.
+    #[cfg(target_arch = "wasm32")]
+    pub async fn web_with_lod(
+        canvas: web_sys::HtmlCanvasElement,
+        body: &Assembly,
+        lod: Lod,
+    ) -> Result<Self, String> {
+        lod.validate(body)?;
+        Self::web(canvas, body).await
     }
 
     async fn create(
@@ -511,6 +574,74 @@ fn camera(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lod_default_and_subdivision_delta() {
+        assert_eq!(Lod::default(), Lod::Full);
+        let (v, t, upgrades) = Lod::Full.topology();
+        let (base_v, base_t, base_upgrades) = Lod::Viewport.topology();
+        assert_eq!(
+            (v - base_v, t - base_t, upgrades - base_upgrades),
+            (5_741_063, 11_478_080, 457)
+        );
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    #[ignore = "requires private Blender assembly, material samples and wgpu"]
+    fn lod_geometry_and_guard() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.local");
+        let mut body = human_assembly::load_reader(
+            &std::fs::read_to_string(dir.join("assembly/manifest.json")).unwrap(),
+            std::fs::File::open(dir.join("assembly/data.bin")).unwrap(),
+        )
+        .unwrap();
+        assert!(Lod::Viewport.validate(&body).is_err());
+        body.skin_attributes = Some(std::fs::read(dir.join("skin/attributes.bin")).unwrap());
+        body.tissue_attributes = Some(std::fs::read(dir.join("tissue/attributes.bin")).unwrap());
+        let mut sizes = Vec::new();
+        for lod in [Lod::Viewport, Lod::Full] {
+            if lod == Lod::Full {
+                human_assembly::quality::apply_reader(
+                    &mut body,
+                    &std::fs::read_to_string(dir.join("quality_mesh/render.json")).unwrap(),
+                    std::fs::File::open(dir.join("quality_mesh/render.bin")).unwrap(),
+                    None,
+                )
+                .unwrap();
+                assert!(lod.validate(&body).is_err());
+                body.render_tissue_attributes =
+                    Some(std::fs::read(dir.join("tissue/render.bin")).unwrap());
+                assert!(Lod::Viewport.validate(&body).is_err());
+            } else {
+                assert!(Lod::Full.validate(&body).is_err());
+            }
+            let mut gpu =
+                pollster::block_on(Renderer::native_with_lod(480, 800, &body, lod)).unwrap();
+            let mut triangles = [0usize; 3];
+            for page in &gpu.pages {
+                triangles[match page.bit {
+                    0 => 0,
+                    HAIR => 1,
+                    _ => 2,
+                }] += page.count as usize / 3;
+            }
+            assert_eq!(triangles, [12, 2 * (1_433_542 - 204_380), lod.topology().1]);
+            println!("{lod:?} {} geometry bytes", gpu.geometry_bytes());
+            sizes.push(gpu.geometry_bytes());
+            for mask in [0, ALL] {
+                gpu.draw(0., 0., 1., mask).unwrap();
+                let pixels = gpu.read_rgba().unwrap();
+                for y in 427..439 {
+                    for x in 241..252 {
+                        let offset = 4 * (y * 480 + x);
+                        assert_eq!(&pixels[offset..offset + 4], &[89, 89, 89, 255]);
+                    }
+                }
+            }
+        }
+        assert!(sizes[0] < sizes[1]);
+    }
 
     #[test]
     fn sorted_layer_bits_are_disjoint() {
