@@ -1,3 +1,8 @@
 [workspace]
 resolver = "3"
-members = ["crates/*", "apps/desktop"]
+members = [
+    "crates/model", "crates/host", "crates/render",
+    "crates/assembly", "crates/body-render",
+    "apps/desktop", "apps/compare", "apps/body-desktop",
+]
+exclude = ["crates/skin", "crates/resistance"]

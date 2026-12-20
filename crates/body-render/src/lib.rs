@@ -1,0 +1,460 @@
+//! Full pinned rest assembly, with mandatory opaque privacy coverage.
+mod pages;
+use glam::Vec3;
+use gpu::{BufferUsages as Usage, TextureFormat as Format};
+use human_assembly::Assembly;
+pub use pages::{ALL, HAIR, layer_names};
+use wgpu as gpu;
+
+const DEPTH: Format = Format::Depth24Plus;
+const SAMPLES: u32 = 4;
+
+struct Targets {
+    color: gpu::TextureView,
+    depth: gpu::TextureView,
+    #[cfg(not(target_arch = "wasm32"))]
+    output: gpu::Texture,
+}
+
+fn size(width: u32, height: u32) -> gpu::Extent3d {
+    gpu::Extent3d {
+        width,
+        height,
+        depth_or_array_layers: 1,
+    }
+}
+
+fn dimensions(width: u32, height: u32) -> Result<(), String> {
+    if width == 0 || height == 0 || width > 8192 || height > 8192 || width * height > 9_000_000 {
+        return Err("Invalid M1 viewport dimensions".into());
+    }
+    Ok(())
+}
+
+impl Targets {
+    fn new(device: &gpu::Device, w: u32, h: u32, format: Format) -> Self {
+        let make = |format, sample_count, usage| {
+            device.create_texture(&gpu::TextureDescriptor {
+                label: Some("body viewport"),
+                size: size(w, h),
+                mip_level_count: 1,
+                sample_count,
+                dimension: gpu::TextureDimension::D2,
+                format,
+                usage,
+                view_formats: &[],
+            })
+        };
+        let render = gpu::TextureUsages::RENDER_ATTACHMENT;
+        Self {
+            color: make(format, SAMPLES, render).create_view(&Default::default()),
+            depth: make(DEPTH, SAMPLES, render).create_view(&Default::default()),
+            #[cfg(not(target_arch = "wasm32"))]
+            output: make(format, 1, render | gpu::TextureUsages::COPY_SRC),
+        }
+    }
+}
+
+struct Pipeline {
+    pipeline: gpu::RenderPipeline,
+    group: gpu::BindGroup,
+}
+
+pub struct Renderer {
+    device: gpu::Device,
+    queue: gpu::Queue,
+    surfaces: Pipeline,
+    fibres: Pipeline,
+    pages: Vec<pages::Page>,
+    camera: gpu::Buffer,
+    targets: Targets,
+    format: Format,
+    width: u32,
+    height: u32,
+    #[cfg(target_arch = "wasm32")]
+    canvas: web_sys::HtmlCanvasElement,
+    #[cfg(target_arch = "wasm32")]
+    surface: gpu::Surface<'static>,
+    #[cfg(target_arch = "wasm32")]
+    config: gpu::SurfaceConfiguration,
+}
+
+impl Renderer {
+    #[cfg(not(target_arch = "wasm32"))]
+    pub async fn native(width: u32, height: u32, body: &Assembly) -> Result<Self, String> {
+        Self::create(width, height, body).await
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    pub async fn web(canvas: web_sys::HtmlCanvasElement, body: &Assembly) -> Result<Self, String> {
+        Self::create(canvas.width(), canvas.height(), body, canvas).await
+    }
+
+    async fn create(
+        width: u32,
+        height: u32,
+        body: &Assembly,
+        #[cfg(target_arch = "wasm32")] canvas: web_sys::HtmlCanvasElement,
+    ) -> Result<Self, String> {
+        dimensions(width, height)?;
+
+        let instance = gpu::Instance::new(gpu::InstanceDescriptor::new_without_display_handle());
+        #[cfg(target_arch = "wasm32")]
+        let surface = instance
+            .create_surface(gpu::SurfaceTarget::Canvas(canvas.clone()))
+            .map_err(|e| e.to_string())?;
+        let adapter = instance
+            .request_adapter(&gpu::RequestAdapterOptions {
+                #[cfg(target_arch = "wasm32")]
+                compatible_surface: Some(&surface),
+                ..Default::default()
+            })
+            .await
+            .map_err(|e| e.to_string())?;
+        let (device, queue) = adapter
+            .request_device(&Default::default())
+            .await
+            .map_err(|e| e.to_string())?;
+        #[cfg(target_arch = "wasm32")]
+        let config = surface
+            .get_default_config(&adapter, width, height)
+            .ok_or("No WebGPU surface format")?;
+        #[cfg(target_arch = "wasm32")]
+        let format = {
+            surface.configure(&device, &config);
+            config.format
+        };
+        #[cfg(not(target_arch = "wasm32"))]
+        let format = Format::Rgba8UnormSrgb;
+        let shader = device.create_shader_module(gpu::include_wgsl!("body.wgsl"));
+        let camera = device.create_buffer(&gpu::BufferDescriptor {
+            label: Some("camera"),
+            size: 64,
+            usage: Usage::UNIFORM | Usage::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let make = |topology: gpu::PrimitiveTopology| -> Pipeline {
+            let descriptor = gpu::RenderPipelineDescriptor {
+                label: Some("body"),
+                layout: None,
+                vertex: gpu::VertexState {
+                    module: &shader,
+                    entry_point: Some("vs"),
+                    compilation_options: Default::default(),
+                    buffers: &[Some(gpu::VertexBufferLayout {
+                        array_stride: 20,
+                        step_mode: gpu::VertexStepMode::Vertex,
+                        attributes: &gpu::vertex_attr_array![0=>Float32x3,1=>Snorm8x4,2=>Unorm8x4],
+                    })],
+                },
+                primitive: gpu::PrimitiveState {
+                    topology,
+                    ..Default::default()
+                },
+                depth_stencil: Some(gpu::DepthStencilState {
+                    format: DEPTH,
+                    depth_write_enabled: Some(true),
+                    depth_compare: Some(gpu::CompareFunction::Less),
+                    stencil: Default::default(),
+                    bias: Default::default(),
+                }),
+                multisample: gpu::MultisampleState {
+                    count: SAMPLES,
+                    ..Default::default()
+                },
+                fragment: Some(gpu::FragmentState {
+                    module: &shader,
+                    entry_point: Some("fs"),
+                    compilation_options: Default::default(),
+                    targets: &[Some(format.into())],
+                }),
+                multiview_mask: None,
+                cache: None,
+            };
+            let pipeline = device.create_render_pipeline(&descriptor);
+            let group = device.create_bind_group(&gpu::BindGroupDescriptor {
+                label: None,
+                layout: &pipeline.get_bind_group_layout(0),
+                entries: &[gpu::BindGroupEntry {
+                    binding: 0,
+                    resource: camera.as_entire_binding(),
+                }],
+            });
+            Pipeline { pipeline, group }
+        };
+        let surfaces = make(gpu::PrimitiveTopology::TriangleList);
+        let fibres = make(gpu::PrimitiveTopology::LineList);
+        let pages = pages::upload(&device, body)?;
+        let targets = Targets::new(&device, width, height, format);
+        Ok(Self {
+            device,
+            queue,
+            surfaces,
+            fibres,
+            pages,
+            camera,
+            targets,
+            format,
+            width,
+            height,
+            #[cfg(target_arch = "wasm32")]
+            canvas,
+            #[cfg(target_arch = "wasm32")]
+            surface,
+            #[cfg(target_arch = "wasm32")]
+            config,
+        })
+    }
+
+    pub fn geometry_bytes(&self) -> u64 {
+        self.pages
+            .iter()
+            .map(|p| p.vertex.size() + p.index.size())
+            .sum()
+    }
+
+    pub fn draw(&mut self, yaw: f32, pitch: f32, zoom: f32, mask: u32) -> Result<(), String> {
+        if !yaw.is_finite() || !pitch.is_finite() || !(0.01..=100.).contains(&zoom) {
+            return Err("Invalid camera".into());
+        }
+        #[cfg(target_arch = "wasm32")]
+        let frame = {
+            let (w, h) = (self.canvas.width(), self.canvas.height());
+            if (w, h) != (self.width, self.height) {
+                dimensions(w, h)?;
+                self.width = w;
+                self.height = h;
+                self.config.width = w;
+                self.config.height = h;
+                self.surface.configure(&self.device, &self.config);
+                self.targets = Targets::new(&self.device, w, h, self.format);
+            }
+            match self.surface.get_current_texture() {
+                gpu::CurrentSurfaceTexture::Success(t)
+                | gpu::CurrentSurfaceTexture::Suboptimal(t) => t,
+                other => return Err(format!("Cannot acquire WebGPU surface: {other:?}")),
+            }
+        };
+        #[cfg(target_arch = "wasm32")]
+        let output = frame.texture.create_view(&Default::default());
+        #[cfg(not(target_arch = "wasm32"))]
+        let output = self.targets.output.create_view(&Default::default());
+        let srgb = self.format.is_srgb();
+        let camera = camera(
+            yaw,
+            pitch,
+            zoom,
+            self.width as f32 / self.height as f32,
+            !srgb,
+        );
+        self.queue
+            .write_buffer(&self.camera, 0, bytemuck::bytes_of(&camera));
+
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        {
+            let [r, g, b] = if srgb {
+                [0.004, 0.009, 0.014]
+            } else {
+                [0.051, 0.093, 0.123]
+            };
+            let mut pass = encoder.begin_render_pass(&gpu::RenderPassDescriptor {
+                label: Some("body preview"),
+                color_attachments: &[Some(gpu::RenderPassColorAttachment {
+                    view: &self.targets.color,
+                    resolve_target: Some(&output),
+                    depth_slice: None,
+                    ops: gpu::Operations {
+                        load: gpu::LoadOp::Clear(gpu::Color { r, g, b, a: 1. }),
+                        store: gpu::StoreOp::Discard,
+                    },
+                })],
+                depth_stencil_attachment: Some(gpu::RenderPassDepthStencilAttachment {
+                    view: &self.targets.depth,
+                    depth_ops: Some(gpu::Operations {
+                        load: gpu::LoadOp::Clear(1.),
+                        store: gpu::StoreOp::Discard,
+                    }),
+                    stencil_ops: None,
+                }),
+                ..Default::default()
+            });
+            // Cover first. Draw surfaces and fibres only after the depth
+            // buffer has the opaque guard. No independent toggle exists.
+            for (pipeline, hair) in [(&self.surfaces, false), (&self.fibres, true)] {
+                pass.set_pipeline(&pipeline.pipeline);
+                pass.set_bind_group(0, &pipeline.group, &[]);
+                for page in self.pages.iter().rev() {
+                    if (page.bit == HAIR) != hair || (page.bit != 0 && mask & page.bit == 0) {
+                        continue;
+                    }
+                    pass.set_vertex_buffer(0, page.vertex.slice(..));
+                    pass.set_index_buffer(page.index.slice(..), gpu::IndexFormat::Uint32);
+                    pass.draw_indexed(0..page.count, 0, 0..1);
+                }
+            }
+        }
+        self.queue.submit([encoder.finish()]);
+        #[cfg(target_arch = "wasm32")]
+        self.queue.present(frame);
+        Ok(())
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn read_rgba(&self) -> Result<Vec<u8>, String> {
+        let row = self.width * 4;
+        let stride = row.next_multiple_of(gpu::COPY_BYTES_PER_ROW_ALIGNMENT);
+        let bytes = self.device.create_buffer(&gpu::BufferDescriptor {
+            label: Some("readback"),
+            size: u64::from(stride) * u64::from(self.height),
+            usage: Usage::COPY_DST | Usage::MAP_READ,
+            mapped_at_creation: false,
+        });
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        encoder.copy_texture_to_buffer(
+            self.targets.output.as_image_copy(),
+            gpu::TexelCopyBufferInfo {
+                buffer: &bytes,
+                layout: gpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(stride),
+                    rows_per_image: None,
+                },
+            },
+            size(self.width, self.height),
+        );
+        self.queue.submit([encoder.finish()]);
+        let (tx, rx) = std::sync::mpsc::channel();
+        bytes
+            .slice(..)
+            .map_async(gpu::MapMode::Read, move |result| {
+                let _ = tx.send(result);
+            });
+        self.device
+            .poll(gpu::PollType::wait_indefinitely())
+            .map_err(|e| e.to_string())?;
+        rx.recv()
+            .map_err(|e| e.to_string())?
+            .map_err(|e| e.to_string())?;
+        let mapped = bytes
+            .slice(..)
+            .get_mapped_range()
+            .map_err(|e| e.to_string())?;
+        Ok(mapped
+            .chunks_exact(stride as usize)
+            .flat_map(|r| r[..row as usize].iter().copied())
+            .collect())
+    }
+}
+
+fn camera(yaw: f32, pitch: f32, zoom: f32, aspect: f32, encode: bool) -> [[f32; 4]; 4] {
+    let (sy, cy) = yaw.sin_cos();
+    let (sp, cp) = pitch.sin_cos();
+    let eye = Vec3::new(sy * cp, sp, cy * cp);
+    let right = Vec3::new(cy, 0., -sy);
+    let up = eye.cross(right);
+    let scale = zoom * 0.99 * (aspect / 0.54).min(1.);
+    [
+        right.extend(scale / aspect).to_array(),
+        up.extend(scale).to_array(),
+        eye.extend(0.4).to_array(),
+        [0., 0.865, 0., if encode { 1. } else { 0. }],
+    ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sorted_layer_bits_are_disjoint() {
+        assert_eq!(HAIR, 1 << 25);
+        assert_eq!(ALL.count_ones(), 26);
+        assert_eq!(ALL & HAIR, HAIR);
+    }
+
+    #[test]
+    fn framing_contains_standing_body() {
+        for pitch in [0., -0.1, 0.1] {
+            let view = camera(0., pitch, 1., 0.6, false);
+            for x in [-0.38, 0.38] {
+                for y in [-0.05, 1.78] {
+                    for z in [-0.25, 0.25] {
+                        for [a, b, c, scale] in &view[..3] {
+                            assert!((scale * (a * x + b * (y - 0.865) + c * z)).abs() < 1.);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    #[ignore = "requires the private Blender assembly and a wgpu adapter"]
+    fn rendered_coverage() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.local/assembly");
+        let manifest = std::fs::read_to_string(dir.join("manifest.json")).unwrap();
+        let body = human_assembly::load_reader(
+            &manifest,
+            std::fs::File::open(dir.join("data.bin")).unwrap(),
+        )
+        .unwrap();
+        let mut gpu = pollster::block_on(Renderer::native(480, 800, &body)).unwrap();
+        assert!(
+            gpu.pages
+                .iter()
+                .all(|p| p.index.size() + p.vertex.size() <= 32 << 20)
+        );
+        assert_eq!(gpu.pages.iter().map(|p| p.bit).fold(0, |a, b| a | b), ALL);
+        assert_eq!(
+            gpu.pages
+                .iter()
+                .filter(|p| p.bit != 0 && p.bit != HAIR)
+                .map(|p| p.count / 3)
+                .sum::<u32>(),
+            13_408_377
+        );
+        assert_eq!(
+            gpu.pages
+                .iter()
+                .filter(|p| p.bit == HAIR)
+                .map(|p| p.count / 2)
+                .sum::<u32>(),
+            1_433_542 - 204_380
+        );
+        println!(
+            "{} geometry bytes, {} pages",
+            gpu.geometry_bytes(),
+            gpu.pages.len()
+        );
+        let mut front = None;
+        for (yaw, pitch, mask) in [
+            (0., 0., ALL),
+            (std::f32::consts::FRAC_PI_2, 0., ALL),
+            (std::f32::consts::PI, 0., ALL),
+            (0., 0., 0),
+            (0., 0., HAIR),
+            (0., 0., (1 << 11) - 1),
+            (0., 0., ALL),
+        ] {
+            gpu.draw(yaw, pitch, 1., mask).unwrap();
+            let pixels = gpu.read_rgba().unwrap();
+            for y in 328..495 {
+                for x in 169..311 {
+                    let offset = 4 * (y * 480 + x);
+                    assert_eq!(
+                        &pixels[offset..offset + 4],
+                        &[0, 90, 255, 255],
+                        "coverage at {x},{y} yaw {yaw}"
+                    );
+                }
+            }
+            if yaw == 0. && mask == ALL {
+                if let Some(prev) = &front {
+                    assert!(prev == &pixels);
+                }
+                front = Some(pixels);
+            }
+        }
+    }
+}

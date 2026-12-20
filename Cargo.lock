@@ -916,6 +916,47 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e17592d60ebacc7d5e169f4663c5f84f9161cc90328abcfe8456f41e4dfcb284"
 
 [[package]]
+name = "human-assembly"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
+name = "human-body-desktop"
+version = "0.1.0"
+dependencies = [
+ "eframe",
+ "human-assembly",
+ "human-body-render",
+ "pollster 0.4.0",
+]
+
+[[package]]
+name = "human-body-render"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "glam",
+ "human-assembly",
+ "pollster 1.0.3",
+ "wasm-bindgen",
+ "web-sys",
+ "wgpu",
+]
+
+[[package]]
+name = "human-compare"
+version = "0.1.0"
+dependencies = [
+ "human-assembly",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
 name = "human-desktop"
 version = "0.1.0"
 dependencies = [
