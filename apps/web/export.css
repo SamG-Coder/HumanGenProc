@@ -1,0 +1,19 @@
+#exportMenu { position: relative }
+#exportMenu > button { background: var(--accent); color: white; border-color: transparent }
+#exportMenu > button:hover, #exportMenu > button[aria-expanded=true] { background: #08523f; color: white }
+#exportFiles {
+  position: absolute;
+  top: calc(100% + 6px);
+  z-index: 20;
+  width: min(246px, 100vw - 16px);
+  max-height: 70dvh;
+  overflow: auto;
+  padding: 6px;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 8px 28px #1c382524;
+}
+#exportFiles button { width: 100%; justify-content: space-between; border-color: transparent; min-height: 38px }
+#exportFiles small { color: var(--accent); font-weight: 650; letter-spacing: .04em }
+#exportFiles p:not(:empty) { padding: 6px 10px }
