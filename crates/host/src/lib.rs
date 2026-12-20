@@ -1,7 +1,9 @@
-//! Shared input boundary. M1 accepts exactly one isolated local asset.
+//! Shared input boundary. The full assembly and isolated crop use independent pins.
 use human_model::Patch;
 use sha2::{Digest, Sha256};
 
+#[cfg(target_arch = "wasm32")]
+mod body;
 #[cfg(target_arch = "wasm32")]
 mod web;
 

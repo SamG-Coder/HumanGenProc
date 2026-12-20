@@ -142,6 +142,6 @@ if __name__ == "__main__":
         flags = ["--enable-features=WebMCPTesting", "--enable-blink-features=WebMCP,WebMCPTesting"]
         browser = pw.chromium.launch(channel=args.channel, headless=True, args=flags if args.tools else [])
         url = f"http://127.0.0.1:{httpd.server_port}/"
-        exercise(browser, url + ("?reference" if args.reference else ""), args.reference, args.capture, args.tools)
+        exercise(browser, url + "groom.html" + ("?reference" if args.reference else ""), args.reference, args.capture, args.tools)
         browser.close()
         httpd.shutdown()

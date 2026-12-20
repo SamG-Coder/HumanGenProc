@@ -972,8 +972,11 @@ dependencies = [
 name = "human-host"
 version = "0.1.0"
 dependencies = [
+ "human-assembly",
+ "human-body-render",
  "human-model",
  "human-render",
+ "js-sys",
  "png",
  "pollster 1.0.3",
  "serde_json",

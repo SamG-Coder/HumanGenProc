@@ -2,115 +2,111 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="color-scheme" content="dark">
-  <title>HumanGenProc · Groom studio</title>
+  <title>HumanGenProc · Anatomy studio</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="./studio.css">
-  <script type="module" src="./studio.js"></script>
+  <link rel="stylesheet" href="./assembly.css">
+  <script type="module" src="./assembly.js"></script>
 </head>
 <body>
   <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
     <symbol id="mark" viewBox="0 0 32 32">
       <path d="M3 23C4 12 8 7 12 4M6 28C8 12 15 6 20 3M12 29C14 14 20 9 28 6M19 28C20 19 25 14 30 12"/>
     </symbol>
-    <symbol id="return" viewBox="0 0 24 24"><path d="m9 5-6 6 6 6M3 11h11a6 6 0 0 1 6 6v1"/></symbol>
-    <symbol id="lockIcon" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3M12 15v2"/></symbol>
-    <symbol id="split" viewBox="0 0 24 24"><path d="M12 2v20M8 5H3v14h5M16 5h5v14h-5"/></symbol>
-    <symbol id="reset" viewBox="0 0 24 24"><path d="M9 4H4v5M15 4h5v5M20 15v5h-5M4 15v5h5"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="padlock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="12" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3M12 15v2"/></symbol>
+    <symbol id="restore" viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 1 6M4 4v6h6"/></symbol>
   </svg>
   <main id="gate">
     <form id="entry" autocomplete="off">
       <div class="brand"><svg><use href="#mark"/></svg>HumanGenProc</div>
-      <svg id="filaments" viewBox="0 0 420 132" aria-hidden="true" preserveAspectRatio="none">
-        <defs>
-          <linearGradient id="fibre"><stop stop-color="#7cd3dd" stop-opacity="0"/><stop offset=".48" stop-color="#83f8cf"/><stop offset="1" stop-color="#7583e6" stop-opacity=".1"/></linearGradient>
-        </defs>
-      </svg>
-      <div class="eyebrow">Groom studio</div>
-      <h1>Age confirmation</h1>
-      <p>This adult character workspace opens an isolated chin and beard study. No date of birth is stored.</p>
-      <label class="consent"><input type="checkbox" id="age" required> I confirm I am older than 18</label>
-      <div class="actions">
-        <button type="button" id="leave">Leave</button>
-        <button id="continue" class="accent" disabled>Continue</button>
+      <div class="print" aria-hidden="true">
+        <svg viewBox="0 0 440 130" id="contours" preserveAspectRatio="xMidYMid slice"></svg>
       </div>
-      <div id="entryStatus" role="status"></div>
+      <div class="label">Local workspace</div>
+      <h1>Anatomy studio</h1>
+      <p>Explore the complete adult male reconstruction. This study contains anatomical detail and requires a local Blender assembly.</p>
+      <label class="consent"><input id="age" type="checkbox" required>I confirm I am older than 18</label>
+      <div class="row">
+        <button id="leave" type="button">Leave</button>
+        <button class="primary" id="continue" disabled>Continue</button>
+      </div>
+      <progress id="progress" aria-label="Loading the complete assembly" hidden></progress>
+      <div role="status" id="entryStatus"></div>
     </form>
   </main>
   <main id="studio" hidden>
     <header>
       <div class="brand"><svg><use href="#mark"/></svg>HumanGenProc</div>
-      <span class="crumb">Groom studio</span>
-      <button id="undo" disabled title="Undo trim (Ctrl / Cmd + Z)"><svg><use href="#return"/></svg>Undo</button>
-      <button id="lock" title="End session and discard changes"><svg><use href="#lockIcon"/></svg>Lock</button>
+      <span>Anatomy studio</span>
+      <button id="lock"><svg><use href="#padlock"/></svg>Lock</button>
     </header>
     <aside>
-      <div class="eyebrow">Preset library</div>
-      <div id="presets" class="stack">
-        <button data-mm="0.5">Shadow<span>0.5 mm</span></button>
-        <button data-mm="1.5">Stubble<span>1.5 mm</span></button>
-        <button data-mm="3">Short<span>3 mm</span></button>
-      </div>
-      <section id="source">
-        <div class="eyebrow">Source</div>
-        <h3 id="asset"></h3>
-        <p id="assetNote"></p>
-      </section>
-    </aside>
-    <section id="stage" aria-label="Groom viewport">
-      <div class="viewBar">
-        <strong id="viewState"></strong>
-        <button id="compare" aria-pressed="false"><svg><use href="#split"/></svg>Original</button>
-        <button id="home" aria-label="Reset camera" title="Reset camera (Home)"><svg><use href="#reset"/></svg></button>
-      </div>
-      <div class="frame">
-        <canvas id="viewport" tabindex="0" width="1200" height="900" aria-label="Chin patch. Arrow keys orbit, plus and minus zoom, Home resets."></canvas>
-      </div>
-      <div class="viewBar hint">
-        <span>Drag to orbit · Scroll to zoom</span>
-        <button id="minus" aria-label="Zoom out">−</button>
-        <output id="zoom">100%</output>
-        <button id="plus" aria-label="Zoom in">+</button>
-      </div>
-    </section>
-    <section id="inspector">
-      <div class="eyebrow">Beard &nbsp; / &nbsp; Trim</div>
-      <h2>Jaw &amp; chin</h2>
-      <div class="row">
-        <label for="length">Length cap</label>
-        <div class="field"><input type="number" id="length" value="3" min="0" max="50" step="any" required>mm</div>
-      </div>
-      <input type="range" aria-label="Trim length in millimetres" id="trim" min="0" max="10" step=".1" value="3">
-      <div class="row scale"><span>0</span><span id="rangeMax">10 mm</span></div>
-      <p>Shorter strands keep their length. Preview changes before applying.</p>
-      <button id="preview">Preview trim</button>
-      <div class="actions">
-        <button id="cancel" disabled>Cancel</button>
-        <button id="apply" class="accent" disabled>Apply trim</button>
-      </div>
-      <div id="message" role="status"></div>
+      <div class="label">Study 511</div>
+      <h2>Adult male</h2>
+      <label for="state" class="stateLabel">Blender state</label>
+      <select id="state"></select>
+      <p>One evaluated state at a time.</p>
       <section>
-        <div class="eyebrow" id="metricsLabel">Current groom</div>
+        <h3>Visibility presets</h3>
+        <div id="presets">
+          <button id="all">Full assembly</button>
+          <button id="skeleton">Skeleton</button>
+          <button id="muscles">Bones &amp; muscles</button>
+          <button id="organs">Organs</button>
+          <button id="skin">Skin &amp; hair</button>
+        </div>
+      </section>
+      <section>
+        <h3>Loaded geometry</h3>
         <dl>
-          <dt>Strands</dt><dd id="count"></dd>
-          <dt>Mean length</dt><dd id="mean"></dd>
-          <dt>Longest</dt><dd id="longest"></dd>
-          <dt>To shorten</dt><dd id="changed"></dd>
+          <dt>Meshes</dt><dd id="meshes"></dd>
+          <dt>Vertices</dt><dd id="vertices"></dd>
+          <dt>Triangles</dt><dd id="triangles"></dd>
+          <dt>Hair regions</dt><dd id="regions"></dd>
+          <dt>Active strands</dt><dd id="strands"></dd>
+          <dt>Guide points</dt><dd id="points"></dd>
         </dl>
       </section>
+      <section>
+        <h3>Source</h3>
+        <p>Groom.blend · Reconstructed anatomy and comparative tissues. Colours identify structures.</p>
+      </section>
+    </aside>
+    <div id="stage">
+      <div class="bar">
+        <div class="row" id="angles">
+          <button id="front">Front</button><button id="side">Side</button><button id="back">Back</button>
+        </div>
+        <button id="reset" aria-label="Reset camera" title="Reset camera (Home)"><svg><use href="#restore"/></svg></button>
+      </div>
+      <canvas tabindex="0" id="viewport" width="1100" height="1200" aria-label="Full assembly. Use arrow keys to orbit, plus and minus to zoom, Home to reset."></canvas>
+      <div class="bar">
+        <select id="focus" aria-label="Camera focus">
+          <option value="full">Full body</option>
+          <option value="head">Head / eyes</option>
+          <option value="torso">Torso</option>
+          <option value="legs">Legs / feet</option>
+        </select>
+        <span class="hint">Drag to orbit · Scroll to zoom</span>
+        <div class="row">
+          <button id="minus" aria-label="Zoom out">−</button>
+          <output id="zoom" aria-label="Zoom"></output>
+          <button id="plus" aria-label="Zoom in">+</button>
+        </div>
+      </div>
+    </div>
+    <section id="inspector">
+      <div class="row"><h2>Layers</h2><span id="visible"></span></div>
+      <p>Visibility only. All layers stay loaded.</p>
+      <div id="layers"></div>
+      <div id="notice" role="status"></div>
     </section>
     <footer>
-      <span id="backend">WebGPU</span><span id="agent">WebMCP pending</span><span id="revision"></span>
+      <span>WebGPU</span>
+      <span id="agent">WebMCP pending</span>
+      <span>Opaque cover</span>
     </footer>
   </main>
-  <dialog id="approval">
-    <form method="dialog">
-      <div class="eyebrow">WebMCP · Jaw &amp; chin</div>
-      <h2>Apply proposed trim?</h2>
-      <p id="details"></p>
-      <div class="actions"><button value="decline" autofocus>Decline</button><button class="accent" value="apply">Apply trim</button></div>
-    </form>
-  </dialog>
 </body>
 </html>
