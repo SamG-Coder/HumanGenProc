@@ -14,3 +14,7 @@
 *.bam
 *.cram
 __pycache__/
+/apps/web/pkg/
+/apps/web/local/
+*.wasm
+*.pyc
