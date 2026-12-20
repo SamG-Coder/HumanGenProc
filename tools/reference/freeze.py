@@ -203,9 +203,12 @@ def check(scene, expected, regions, out):
 
 
 def main(source, out):
-    out.mkdir(parents=True, exist_ok=False)
     paths = [source / "Groom.blend", source / "hair-eyes.json", source / "strand-data/regions.json"]
     hashes = {p.name: digest(p) for p in paths}
+    baseline = json.loads(Path(__file__).with_name("baseline.json").read_bytes())
+    if hashes != baseline["inputs"]:
+        raise ValueError("Unexpected study inputs. Stop before opening Blender data.")
+    out.mkdir(parents=True, exist_ok=False)
     bpy.ops.wm.open_mainfile(filepath=str(paths[0]), use_scripts=False)
     print(bl_animation.subdivision_budget(), flush=True)
     result = check(bpy.context.scene, json.loads(paths[1].read_bytes()),

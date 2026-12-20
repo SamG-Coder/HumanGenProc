@@ -85,6 +85,35 @@ def rows(path, columns):
     return result
 
 
+def provenance(public, folder):
+    records = rows(ROOT / "research/provenance.csv", ["source", "class", "role", "limit", "sha256"])
+    seen = set()
+    for row in records:
+        name, expected = row["source"], row["sha256"]
+        if not re.fullmatch(r"PSN511(?:-[a-zA-Z0-9-]+)?(?:/[a-zA-Z0-9_ -]+)+\.[a-z]+", name):
+            raise ValueError("Unsafe provenance path")
+        if name.casefold() in seen or not re.fullmatch("[0-9a-f]{64}", expected):
+            raise ValueError("Duplicate source or invalid fingerprint")
+        seen.add(name.casefold())
+        if public.setdefault(name, expected) != expected:
+            raise ValueError(f"Conflicting fingerprints for {name}")
+        if folder is not None:
+            root = folder.resolve(strict=True)
+            path = (root / name).resolve(strict=True)
+            if not path.is_relative_to(root) or not path.is_file():
+                raise ValueError("Unsafe source location")
+            # Treat images, arrays and scenes as opaque bytes. Never import builders.
+            kind = KINDS.get(path.suffix, "scene")
+            digest, status = inspect_source(path, kind)
+            if digest != expected:
+                raise ValueError(f"Source changed: {name}")
+            if status not in (BINARY, "no-text-hit"):
+                print(name, status)
+    if len(seen) != 82:
+        raise ValueError("Review coverage before changing the provenance register")
+    print(len(seen), "provenance records checked")
+
+
 def check(folder=None, record=False):
     if record and folder is None:
         raise ValueError("Recording requires original study inputs")
@@ -95,6 +124,8 @@ def check(folder=None, record=False):
     pins = json.loads((ROOT / "tools/reference/baseline.json").read_bytes())["inputs"]
     public.update({"PSN511-registration/Groom.blend": pins["Groom.blend"],
                    "PSN511-registration/strand-data/regions.json": pins["regions.json"]})
+    public["PSN511-registration/hair-eyes.json"] = pins["hair-eyes.json"]
+    provenance(public, folder)
     ledger = [] if record else rows(LEDGER, COLUMNS)
     if not record and len(ledger) != len(features):
         raise ValueError("Unmapped register entries")
