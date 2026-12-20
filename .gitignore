@@ -1,0 +1,16 @@
+/target/
+/dist/
+/node_modules/
+.local/
+.env*
+*.blend*
+*.npz
+*.gltf
+*.glb
+*.fbx
+*.dcm
+*.vcf
+*.fastq*
+*.bam
+*.cram
+__pycache__/
