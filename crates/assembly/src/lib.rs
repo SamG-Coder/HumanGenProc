@@ -19,7 +19,20 @@ pub struct Assembly {
     pub meshes: Vec<Mesh>,
     pub hair: Vec<Hair>,
     state_key: Option<&'static str>,
+    retessellated: Vec<usize>,
     quality_applied: bool,
+}
+
+impl Assembly {
+    /// Whether this pose changes render-resolution triangle indices for this mesh.
+    pub fn retessellated(&self, id: usize) -> bool {
+        self.retessellated.binary_search(&id).is_ok()
+    }
+
+    /// The capture applied to this assembly. None denotes the 12% rest shape.
+    pub fn state_key(&self) -> Option<&'static str> {
+        self.state_key
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -290,6 +303,7 @@ fn decode(m: Manifest, reader: impl Read) -> Result<Assembly, String> {
         meshes,
         hair,
         state_key: None,
+        retessellated: Vec::new(),
         quality_applied: false,
         tissue_attributes: None,
         render_tissue_attributes: None,

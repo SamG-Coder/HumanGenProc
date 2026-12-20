@@ -2,6 +2,9 @@
 //! so two files must never be overlaid on the same imported assembly.
 
 use super::{Assembly, SKIN, triplet};
+
+mod preview;
+pub use preview::{Preview, preview, preview_reader};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, sync::OnceLock};
@@ -37,7 +40,8 @@ pub fn apply(body: &mut Assembly, key: &str, bytes: &[u8]) -> Result<(), String>
     replace(body, key, entry, bytes)
 }
 
-pub(crate) fn changed(key: &str) -> Option<&'static [usize]> {
+/// Ordered mesh IDs whose positions differ from the verified rest body.
+pub fn changed(key: &str) -> Option<&'static [usize]> {
     table().get(key).map(|e| e.meshes.as_slice())
 }
 
@@ -50,6 +54,26 @@ fn replace(
     if body.state_key.is_some() || body.quality_applied {
         return Err("A state requires a freshly loaded assembly".into());
     }
+    let Positions {
+        meshes: replacements,
+        groom,
+    } = decode(body, entry, bytes)?;
+    for (&i, vertices) in entry.meshes.iter().zip(replacements) {
+        body.meshes[i].vertices = vertices;
+    }
+    for (region, positions) in body.hair.iter_mut().zip(groom) {
+        region.positions = positions;
+    }
+    body.state_key = Some(key);
+    Ok(())
+}
+
+struct Positions {
+    meshes: Vec<Vec<[f32; 3]>>,
+    groom: Vec<Vec<[f32; 3]>>,
+}
+
+fn decode(body: &Assembly, entry: &Entry, bytes: &[u8]) -> Result<Positions, String> {
     if bytes.len() != entry.bytes || format!("{:x}", Sha256::digest(bytes)) != entry.sha256 {
         return Err("Unrecognised state payload".into());
     }
@@ -58,11 +82,22 @@ fn replace(
     }
     // All allocations and checks precede the first change to the visible assembly.
     let mut source = bytes;
-    let mut read = |n: usize| -> Result<Vec<[f32; 3]>, String> {
+    let mut read = |n: usize, superseded: bool| -> Result<Vec<[f32; 3]>, String> {
         let (data, rest) = source
             .split_at_checked(n * 12)
             .ok_or("Incomplete position stream")?;
         source = rest;
+        // Motion streams also include base positions for meshes upgraded
+        // to render detail. Check them without allocating discarded arrays.
+        if superseded {
+            if !data
+                .chunks_exact(4)
+                .all(|b| f32::from_le_bytes(b.try_into().unwrap()).abs() < 5.)
+            {
+                return Err("Invalid state coordinate".into());
+            }
+            return Ok(Vec::new());
+        }
         let points: Vec<_> = data
             .chunks_exact(12)
             .map(|b| triplet(b.try_into().unwrap()).map(f32::from_bits))
@@ -75,7 +110,7 @@ fn replace(
     let mut replacements = Vec::with_capacity(entry.meshes.len());
     for &index in &entry.meshes {
         let mesh = body.meshes.get(index).ok_or("Missing state mesh")?;
-        replacements.push(read(mesh.vertices.len())?);
+        replacements.push(read(mesh.original_vertices, !mesh.normals.is_empty())?);
     }
     let sk = body
         .meshes
@@ -88,7 +123,7 @@ fn replace(
     };
     let mut groom = Vec::with_capacity(body.hair.len());
     for region in &body.hair {
-        let positions = read(region.positions.len())?;
+        let positions = read(region.positions.len(), false)?;
         if region.points < 2
             || region.anchors.len() != region.weights.len()
             || region.anchors.len().checked_mul(region.points) != Some(positions.len())
@@ -117,14 +152,10 @@ fn replace(
     if !source.is_empty() {
         return Err("Trailing state positions".into());
     }
-    for (&i, vertices) in entry.meshes.iter().zip(replacements) {
-        body.meshes[i].vertices = vertices;
-    }
-    for (region, positions) in body.hair.iter_mut().zip(groom) {
-        region.positions = positions;
-    }
-    body.state_key = Some(key);
-    Ok(())
+    Ok(Positions {
+        meshes: replacements,
+        groom,
+    })
 }
 
 /// Every rest composition snapshot completely replaces these four surfaces
@@ -175,6 +206,7 @@ impl Presets {
                 tissue_attributes: None,
                 render_tissue_attributes: None,
                 state_key: None,
+                retessellated: Vec::new(),
                 quality_applied: false,
             },
             rest_meshes: PRESET_IDS
@@ -183,6 +215,49 @@ impl Presets {
                 .collect(),
             rest_guides: base.hair.iter().map(|g| g.positions.clone()).collect(),
         })
+    }
+
+    /// Retain the verified surface samples in the rest template as well as
+    /// the sparse composition workspace. No render-only samples are needed
+    /// here because composition changes only viewport-resolution surfaces.
+    pub fn copy_samples(&mut self, uploaded: &Assembly) {
+        self.scratch
+            .skin_attributes
+            .clone_from(&uploaded.skin_attributes);
+        self.scratch
+            .tissue_attributes
+            .clone_from(&uploaded.tissue_attributes);
+    }
+
+    /// Return a just-uploaded composition to its verified rest template.
+    /// Call before activating the dormant beard banks, at either detail level.
+    pub fn restore_base(&self, base: &mut Assembly) -> Result<(), String> {
+        let Some(key) = base.state_key else {
+            return Ok(());
+        };
+        if !key.starts_with("fat/")
+            || changed(key) != Some(PRESET_IDS)
+            || base.meshes.len() != self.scratch.meshes.len()
+            || PRESET_IDS.iter().zip(&self.rest_meshes).any(|(&i, rest)| {
+                base.meshes[i].vertices.len() != rest.len() || !base.meshes[i].normals.is_empty()
+            })
+            || base.hair.len() != self.rest_guides.len()
+            || base
+                .hair
+                .iter()
+                .zip(&self.rest_guides)
+                .any(|(g, rest)| g.positions.len() != rest.len())
+        {
+            return Err("Expected an original rest composition".into());
+        }
+        for (&i, rest) in PRESET_IDS.iter().zip(&self.rest_meshes) {
+            base.meshes[i].vertices.copy_from_slice(rest);
+        }
+        for (g, rest) in base.hair.iter_mut().zip(&self.rest_guides) {
+            g.positions.copy_from_slice(rest);
+        }
+        base.state_key = None;
+        Ok(())
     }
 
     /// Transfer the verified base samples after the initial GPU upload.
@@ -333,6 +408,7 @@ mod tests {
                 weights: vec![[1., 0., 0.]],
             }],
             state_key: None,
+            retessellated: Vec::new(),
             quality_applied: false,
             tissue_attributes: None,
             render_tissue_attributes: None,

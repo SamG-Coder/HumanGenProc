@@ -130,14 +130,37 @@ fn validate_normals(normals: &[[f32; 3]]) -> Result<(), String> {
     Ok(())
 }
 
+pub(super) struct Diagonals {
+    pub(super) id: usize,
+    rows: Vec<(usize, [u32; 3])>,
+}
+
+impl Diagonals {
+    pub(super) fn fits(&self, mesh: &super::Mesh) -> bool {
+        // The reader checked strict ordering, so the last row is the largest.
+        self.rows
+            .last()
+            .is_some_and(|(i, _)| *i < mesh.triangles.len())
+    }
+
+    /// Swap instead of copying the full triangle array. The same operation
+    /// restores the original diagonals at the end of a preview.
+    pub(super) fn swap(&mut self, mesh: &mut super::Mesh) {
+        for (i, tri) in &mut self.rows {
+            std::mem::swap(&mut mesh.triangles[*i], tri);
+        }
+    }
+}
+
 /// Blender can change a quad's diagonal under deformation while preserving its
 /// polygon ID. Each sparse record identifies the triangle row to replace.
-fn retessellate(
+fn diagonals(
     s: &mut Streams<impl Read>,
     bytes: usize,
     changed: &[usize],
-    surfaces: &mut [(usize, super::Mesh)],
-) -> Result<(), String> {
+    dimensions: impl Fn(usize) -> Option<(usize, usize)>,
+) -> Result<Vec<Diagonals>, String> {
+    let mut changes = Vec::new();
     let mut previous = None;
     while s.offset < bytes {
         let header = s.field(2, u32::from_le_bytes)?;
@@ -147,12 +170,8 @@ fn retessellate(
             return Err("Unexpected tessellation target".into());
         }
         previous = Some(id);
-        let position = surfaces
-            .binary_search_by_key(&id, |p| p.0)
-            .map_err(|_| "Missing tessellation target")?;
-        let mesh = &mut surfaces[position].1;
-        if count == 0 || count > mesh.triangles.len() || count > bytes.saturating_sub(s.offset) / 16
-        {
+        let (vertices, triangles) = dimensions(id).ok_or("Missing tessellation target")?;
+        if count == 0 || count > triangles || count > bytes.saturating_sub(s.offset) / 16 {
             return Err("Invalid tessellation count".into());
         }
         let rows = s.field(count, |b: [u8; 16]| {
@@ -161,17 +180,87 @@ fn retessellate(
             (i, tri)
         })?;
         let mut last = None;
-        for (i, tri) in rows {
-            if last.is_some_and(|prev| prev >= i)
-                || tri.iter().any(|&v| v as usize >= mesh.vertices.len())
-            {
+        for &(i, tri) in &rows {
+            if last.is_some_and(|prev| prev >= i) || tri.iter().any(|&v| v as usize >= vertices) {
                 return Err("Invalid tessellation row".into());
             }
-            *mesh.triangles.get_mut(i).ok_or("Missing triangle")? = tri;
+            if i >= triangles {
+                return Err("Missing triangle".into());
+            }
             last = Some(i);
         }
+        changes.push(Diagonals { id, rows });
     }
-    Ok(())
+    Ok(changes)
+}
+
+fn retessellate(
+    s: &mut Streams<impl Read>,
+    bytes: usize,
+    changed: &[usize],
+    surfaces: &mut [(usize, super::Mesh)],
+) -> Result<Vec<usize>, String> {
+    let find = |id| surfaces.binary_search_by_key(&id, |p| p.0).ok();
+    let patches = diagonals(s, bytes, changed, |id| {
+        let mesh = &surfaces[find(id)?].1;
+        Some((mesh.vertices.len(), mesh.triangles.len()))
+    })?;
+    let mut ids = Vec::with_capacity(patches.len());
+    for mut patch in patches {
+        let index = surfaces
+            .binary_search_by_key(&patch.id, |p| p.0)
+            .expect("checked mesh");
+        patch.swap(&mut surfaces[index].1);
+        ids.push(patch.id);
+    }
+    Ok(ids)
+}
+
+fn read_surface(
+    stream: &mut Streams<impl Read>,
+    count: usize,
+    vertices: &mut Vec<[f32; 3]>,
+    normals: &mut Vec<[f32; 3]>,
+) -> Result<(), String> {
+    *vertices = stream.field(count, |b| triplet(b).map(f32::from_bits))?;
+    if !vertices.iter().flatten().all(|v| v.abs() < 5.) {
+        return Err("Invalid posed positions".into());
+    }
+    *normals = stream.field(count, |b| triplet(b).map(f32::from_bits))?;
+    validate_normals(normals)
+}
+
+/// Decode only the changing portions of a previously verified render topology.
+pub(super) fn preview(
+    base: &Assembly,
+    key: &str,
+    changed: &[usize],
+    input: impl Read,
+    vertices: &mut [Vec<[f32; 3]>],
+    normals: &mut [Vec<[f32; 3]>],
+) -> Result<Vec<Diagonals>, String> {
+    let (bytes, hash) = pose_pin(key).ok_or("Unknown pose capture")?;
+    let mut s = stream(input);
+    for (i, &id) in changed.iter().enumerate() {
+        let mesh = &base.meshes[id];
+        if !mesh.normals.is_empty() {
+            read_surface(
+                &mut s,
+                mesh.vertices.len(),
+                &mut vertices[i],
+                &mut normals[i],
+            )?;
+        }
+    }
+    let patches = diagonals(&mut s, bytes, changed, |id| {
+        let mesh = base.meshes.get(id)?;
+        (!mesh.normals.is_empty()).then_some((mesh.vertices.len(), mesh.triangles.len()))
+    })?;
+    if s.offset != bytes {
+        return Err("Incomplete render state".into());
+    }
+    finish(s, hash)?;
+    Ok(patches)
 }
 
 fn import(
@@ -232,12 +321,7 @@ fn import(
             let Some((s, _)) = supplemental.as_mut() else {
                 continue;
             };
-            mesh.vertices = s.field(count, |b| triplet(b).map(f32::from_bits))?;
-            if !mesh.vertices.iter().flatten().all(|v| v.abs() < 5.) {
-                return Err("Invalid posed positions".into());
-            }
-            mesh.normals = s.field(count, |b| triplet(b).map(f32::from_bits))?;
-            validate_normals(&mesh.normals)?;
+            read_surface(s, count, &mut mesh.vertices, &mut mesh.normals)?;
         }
         mesh.original_vertices = base.original_vertices;
         mesh.original_slots = base.original_slots;
@@ -246,11 +330,12 @@ fn import(
     }
     finish(reader, &m.data_sha256)?;
     if let Some((mut s, (len, hash))) = supplemental {
-        retessellate(&mut s, len, changed, &mut replacements)?;
+        let changed_ids = retessellate(&mut s, len, changed, &mut replacements)?;
         if s.offset != len {
             return Err("Incomplete render state".into());
         }
         finish(s, hash)?;
+        body.retessellated = changed_ids;
     }
     let n = replacements.len();
     for (i, mesh) in replacements {
@@ -366,6 +451,7 @@ mod tests {
                 materials: vec![Some("surface".into())],
             },
         )];
+        let original = surfaces[0].1.triangles.clone();
         let patch = [7u32, 2, 0, 0, 1, 3, 1, 1, 2, 3];
         for (field, value) in [(0, 9), (1, 3), (2, 3), (5, 4), (6, 0)] {
             let mut bad = patch;
@@ -374,9 +460,22 @@ mod tests {
             assert!(
                 retessellate(&mut stream(&bytes[..]), bytes.len(), &[7], &mut surfaces).is_err()
             );
+            assert_eq!(surfaces[0].1.triangles, original);
         }
         let bytes: Vec<_> = patch.into_iter().flat_map(u32::to_le_bytes).collect();
-        retessellate(&mut stream(&bytes[..]), bytes.len(), &[7], &mut surfaces).unwrap();
+        let mut edits = diagonals(&mut stream(&bytes[..]), bytes.len(), &[7], |id| {
+            (id == 7).then_some((4, 2))
+        })
+        .unwrap();
+        assert_eq!(edits.len(), 1);
+        assert!(edits[0].fits(&surfaces[0].1));
+        edits[0].swap(&mut surfaces[0].1);
+        assert_eq!(surfaces[0].1.triangles, [[0, 1, 3], [1, 2, 3]]);
+        edits[0].swap(&mut surfaces[0].1);
+        assert_eq!(surfaces[0].1.triangles, original);
+
+        let ids = retessellate(&mut stream(&bytes[..]), bytes.len(), &[7], &mut surfaces).unwrap();
+        assert_eq!(ids, [7]);
         assert_eq!(surfaces[0].1.triangles, [[0, 1, 3], [1, 2, 3]]);
     }
 }
