@@ -1,0 +1,32 @@
+{
+  "blender": "5.4.0 Alpha",
+  "fat_percent": 12.0,
+  "frame": 240,
+  "helper_types": {
+    "ARMATURE": 1,
+    "CAMERA": 1,
+    "EMPTY": 5,
+    "LIGHT": 5,
+    "MESH": 2
+  },
+  "inputs": {
+    "Groom.blend": "1fb2fa41a069888b3f5f429379d7bd1f6a44af9ea51fe9ce07330ed692ed4730",
+    "hair-eyes.json": "27c8c93f52b4c44ec5c562071e1f314d830ec58d80b1fdbb727445d972f360bc",
+    "regions.json": "ba77a8ac9dd6dd3168a3732755ee56527ee572ce44dce206a0eb561a063fa7be"
+  },
+  "inventory": {
+    "active": 204380,
+    "candidate_points": 1978084,
+    "candidates": 281986,
+    "meshes": 2164,
+    "points": 1433542,
+    "polygons": 11302331,
+    "vertices": 6730790
+  },
+  "issue_count": 0,
+  "layers": 25,
+  "mapping_sha256": "c6f13bff77d6dbba2c9859ed502d0503975dd90d07a5352a463cc60ae705ce4b",
+  "max_root_error_mm": 0.0,
+  "pose": "REST",
+  "regions": 22
+}
