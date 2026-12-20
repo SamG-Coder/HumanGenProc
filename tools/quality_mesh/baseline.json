@@ -1,0 +1,260 @@
+{
+  "data_sha256": "4ba221e117d64994670607a144bf96a9d1e326d083e67b2cfd5a520da60f27eb",
+  "layers": {
+    "Arm and forearm": {
+      "POINT": 6,
+      "base_triangles": 529480,
+      "base_vertices": 264752,
+      "bump_material_objects": 0,
+      "displaced_material_objects": 0,
+      "objects": 6,
+      "uv_objects": 0
+    },
+    "Cranium": {
+      "POINT": 1,
+      "base_triangles": 1065152,
+      "base_vertices": 532482,
+      "bump_material_objects": 0,
+      "displaced_material_objects": 0,
+      "objects": 1,
+      "uv_objects": 0
+    },
+    "Dentition": {
+      "POINT": 32,
+      "base_triangles": 691594,
+      "base_vertices": 345861,
+      "bump_material_objects": 0,
+      "displaced_material_objects": 0,
+      "objects": 32,
+      "uv_objects": 0
+    },
+    "Face": {
+      "POINT": 1,
+      "base_triangles": 216130,
+      "base_vertices": 108041,
+      "bump_material_objects": 0,
+      "displaced_material_objects": 0,
+      "objects": 1,
+      "uv_objects": 0
+    },
+    "Foot": {
+      "POINT": 52,
+      "base_triangles": 1348640,
+      "base_vertices": 674424,
+      "bump_material_objects": 0,
+      "displaced_material_objects": 0,
+      "objects": 52,
+      "uv_objects": 0
+    },
+    "Hand": {
+      "POINT": 54,
+      "base_triangles": 493056,
+      "base_vertices": 246636,
+      "bump_material_objects": 0,
+      "displaced_material_objects": 0,
+      "objects": 54,
+      "uv_objects": 0
+    },
+    "Hyoid bone": {
+      "POINT": 1,
+      "base_triangles": 44006,
+      "base_vertices": 22005,
+      "bump_material_objects": 0,
+      "displaced_material_objects": 0,
+      "objects": 1,
+      "uv_objects": 0
+    },
+    "Middle ear": {
+      "POINT": 6,
+      "base_triangles": 210000,
+      "base_vertices": 105008,
+      "bump_material_objects": 0,
+      "displaced_material_objects": 0,
+      "objects": 6,
+      "uv_objects": 0
+    },
+    "Pelvic girdle": {
+      "POINT": 2,
+      "base_triangles": 197364,
+      "base_vertices": 98682,
+      "bump_material_objects": 0,
+      "displaced_material_objects": 0,
+      "objects": 2,
+      "uv_objects": 0
+    },
+    "Shoulder girdle": {
+      "POINT": 4,
+      "base_triangles": 524036,
+      "base_vertices": 262026,
+      "bump_material_objects": 0,
+      "displaced_material_objects": 0,
+      "objects": 4,
+      "uv_objects": 0
+    },
+    "Spine": {
+      "POINT": 26,
+      "base_triangles": 1412452,
+      "base_vertices": 706168,
+      "bump_material_objects": 0,
+      "displaced_material_objects": 0,
+      "objects": 26,
+      "uv_objects": 0
+    },
+    "T01   Cartilage": {
+      "POINT": 31,
+      "base_triangles": 26912,
+      "base_vertices": 13514,
+      "bump_material_objects": 31,
+      "displaced_material_objects": 0,
+      "objects": 31,
+      "uv_objects": 0
+    },
+    "T02   Adipose": {
+      "CORNER": 1,
+      "base_triangles": 532372,
+      "base_vertices": 266198,
+      "bump_material_objects": 1,
+      "displaced_material_objects": 0,
+      "objects": 1,
+      "uv_objects": 0
+    },
+    "T03   Joint tissues": {
+      "POINT": 409,
+      "base_triangles": 159930,
+      "base_vertices": 85778,
+      "bump_material_objects": 409,
+      "displaced_material_objects": 0,
+      "objects": 409,
+      "uv_objects": 0
+    },
+    "T04   Muscles and tendons": {
+      "POINT": 615,
+      "added_polygons": 3990732,
+      "added_triangles": 9976830,
+      "added_vertices": 4988610,
+      "base_triangles": 2131902,
+      "base_vertices": 1067517,
+      "bump_material_objects": 615,
+      "displaced_material_objects": 0,
+      "objects": 615,
+      "subdivided": 374,
+      "uv_objects": 0,
+      "zero_normals": 8
+    },
+    "T05   Heart and vessels": {
+      "POINT": 127,
+      "added_polygons": 53698,
+      "added_triangles": 134245,
+      "added_vertices": 67416,
+      "base_triangles": 402208,
+      "base_vertices": 204167,
+      "bump_material_objects": 127,
+      "displaced_material_objects": 0,
+      "objects": 127,
+      "subdivided": 8,
+      "uv_objects": 0,
+      "zero_normals": 0
+    },
+    "T06   Lymphatic": {
+      "POINT": 157,
+      "base_triangles": 125008,
+      "base_vertices": 63810,
+      "bump_material_objects": 157,
+      "displaced_material_objects": 0,
+      "objects": 157,
+      "uv_objects": 0
+    },
+    "T07   Neural and sensory": {
+      "POINT": 445,
+      "base_triangles": 1122052,
+      "base_vertices": 568169,
+      "bump_material_objects": 425,
+      "displaced_material_objects": 0,
+      "objects": 445,
+      "uv_objects": 0
+    },
+    "T08   Viscera": {
+      "POINT": 100,
+      "added_polygons": 546802,
+      "added_triangles": 1367005,
+      "added_vertices": 685037,
+      "base_triangles": 281634,
+      "base_vertices": 142927,
+      "bump_material_objects": 100,
+      "displaced_material_objects": 0,
+      "objects": 100,
+      "subdivided": 75,
+      "uv_objects": 0,
+      "zero_normals": 0
+    },
+    "T09   Skin": {
+      "CORNER": 1,
+      "base_triangles": 268845,
+      "base_vertices": 134709,
+      "bump_material_objects": 1,
+      "displaced_material_objects": 0,
+      "objects": 1,
+      "uv_objects": 0
+    },
+    "T10   Fascia and coverings": {
+      "POINT": 56,
+      "base_triangles": 152338,
+      "base_vertices": 80201,
+      "bump_material_objects": 56,
+      "displaced_material_objects": 0,
+      "objects": 56,
+      "uv_objects": 0
+    },
+    "T11   Ocular lining estimates": {
+      "POINT": 2,
+      "base_triangles": 12096,
+      "base_vertices": 6552,
+      "bump_material_objects": 0,
+      "displaced_material_objects": 0,
+      "objects": 2,
+      "uv_objects": 0
+    },
+    "T12   Bulbar surface estimates": {
+      "POINT": 2,
+      "base_triangles": 49152,
+      "base_vertices": 25088,
+      "bump_material_objects": 0,
+      "displaced_material_objects": 0,
+      "objects": 2,
+      "uv_objects": 0
+    },
+    "Thigh knee and leg": {
+      "POINT": 8,
+      "base_triangles": 829190,
+      "base_vertices": 414611,
+      "bump_material_objects": 0,
+      "displaced_material_objects": 0,
+      "objects": 8,
+      "uv_objects": 0
+    },
+    "Thorax": {
+      "POINT": 25,
+      "base_triangles": 582828,
+      "base_vertices": 291464,
+      "bump_material_objects": 0,
+      "displaced_material_objects": 0,
+      "objects": 25,
+      "uv_objects": 0
+    }
+  },
+  "manifest_sha256": "6d0e0d009800787c6d808f80dd470d1eb17a773ffae17541c8e96198f36e7eb5",
+  "size": 413304408,
+  "total": {
+    "CORNER": 2,
+    "POINT": 2162,
+    "added_polygons": 4591232,
+    "added_triangles": 11478080,
+    "added_vertices": 5741063,
+    "base_triangles": 13408377,
+    "base_vertices": 6730790,
+    "bump_material_objects": 1922,
+    "objects": 2164,
+    "subdivided": 457,
+    "zero_normals": 8
+  }
+}
