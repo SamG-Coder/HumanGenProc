@@ -1,0 +1,374 @@
+{
+  "keys": [
+    "Look left",
+    "Look up",
+    "Converge"
+  ],
+  "ranges": {
+    "Look left": [
+      -55.0,
+      55.0
+    ],
+    "Look up": [
+      -60.0,
+      48.0
+    ],
+    "Converge": [
+      0.0,
+      12.0
+    ]
+  },
+  "audit": {
+    "converge": {
+      "root_error_mm": 0.0,
+      "frame": 351,
+      "control": [
+        0.0,
+        0.0,
+        5.0
+      ],
+      "angles": {
+        "L": [
+          0.0,
+          0.0,
+          -4.99999985454646
+        ],
+        "R": [
+          0.0,
+          0.0,
+          4.99999985454646
+        ]
+      },
+      "maximum_mm": {
+        "Anterior chamber of eyeball.l": 0.9613916277885437,
+        "Anterior chamber of eyeball.r": 0.9610610008239746,
+        "Anterior segment of eyeball.l": 0.9289013743400574,
+        "Anterior segment of eyeball.r": 0.9279780387878418,
+        "Bulbar conjunctiva estimate.l": 1.1644906997680664,
+        "Bulbar conjunctiva estimate.r": 1.1833659410476685,
+        "Cornea.l": 1.0406889915466309,
+        "Cornea.r": 1.0403670072555542,
+        "Inferior oblique muscle.l": 1.0887161493301392,
+        "Inferior oblique muscle.r": 1.0889936685562134,
+        "Inferior rectus muscle.l": 0.8584239482879639,
+        "Inferior rectus muscle.r": 0.8576605916023254,
+        "Iris.l": 0.8606213927268982,
+        "Iris.r": 0.8595008254051208,
+        "Lateral rectus muscle.l": 1.0594539642333984,
+        "Lateral rectus muscle.r": 1.060319423675537,
+        "Lens.l": 0.7126140594482422,
+        "Lens.r": 0.7119306325912476,
+        "Marginal conjunctiva estimate.l": 0.7610880136489868,
+        "Marginal conjunctiva estimate.r": 0.806781530380249,
+        "Medial rectus muscle.l": 1.0643333196640015,
+        "Medial rectus muscle.r": 1.064085841178894,
+        "Posterior segment of eyeball.l": 0.965424656867981,
+        "Posterior segment of eyeball.r": 0.9670122861862183,
+        "Retina.l": 0.8838488459587097,
+        "Retina.r": 0.967879593372345,
+        "Sclera.l": 1.0559759140014648,
+        "Sclera.r": 1.057716727256775,
+        "Superior oblique muscle.l": 0.9893730282783508,
+        "Superior oblique muscle.r": 0.989315927028656,
+        "Superior rectus muscle.l": 0.7496247887611389,
+        "Superior rectus muscle.r": 0.7493414878845215,
+        "Vitreous body.l": 0.8276463150978088,
+        "Vitreous body.r": 0.8264878988265991,
+        "Zonular fibres.l": 0.5973745584487915,
+        "Zonular fibres.r": 4.699630260467529
+      },
+      "hair_mm": {},
+      "retriangulated": []
+    },
+    "left": {
+      "root_error_mm": 0.0,
+      "frame": 256,
+      "control": [
+        23.0,
+        0.0,
+        0.0
+      ],
+      "angles": {
+        "L": [
+          0.0,
+          0.0,
+          22.999999501668448
+        ],
+        "R": [
+          0.0,
+          0.0,
+          22.999999501668448
+        ]
+      },
+      "maximum_mm": {
+        "Anterior chamber of eyeball.l": 4.3941650390625,
+        "Anterior chamber of eyeball.r": 4.392658233642578,
+        "Anterior segment of eyeball.l": 4.245667934417725,
+        "Anterior segment of eyeball.r": 4.241427898406982,
+        "Bulbar conjunctiva estimate.l": 5.297347545623779,
+        "Bulbar conjunctiva estimate.r": 5.343110084533691,
+        "Cornea.l": 4.75660514831543,
+        "Cornea.r": 4.755126476287842,
+        "Inferior oblique muscle.l": 4.976232051849365,
+        "Inferior oblique muscle.r": 4.977489471435547,
+        "Inferior rectus muscle.l": 3.942413806915283,
+        "Inferior rectus muscle.r": 3.9388999938964844,
+        "Iris.l": 3.9335715770721436,
+        "Iris.r": 3.928471088409424,
+        "Lateral rectus muscle.l": 4.844126224517822,
+        "Lateral rectus muscle.r": 4.848086833953857,
+        "Lens.l": 3.257094383239746,
+        "Lens.r": 3.253978967666626,
+        "Marginal conjunctiva estimate.l": 1.5163525342941284,
+        "Marginal conjunctiva estimate.r": 1.4881162643432617,
+        "Medial rectus muscle.l": 4.867917060852051,
+        "Medial rectus muscle.r": 4.866792678833008,
+        "Posterior segment of eyeball.l": 4.412609100341797,
+        "Posterior segment of eyeball.r": 4.41986083984375,
+        "Retina.l": 4.039743900299072,
+        "Retina.r": 4.423810005187988,
+        "Sclera.l": 4.826484203338623,
+        "Sclera.r": 4.834425926208496,
+        "Superior oblique muscle.l": 4.522129535675049,
+        "Superior oblique muscle.r": 4.521859169006348,
+        "Superior rectus muscle.l": 3.442962408065796,
+        "Superior rectus muscle.r": 3.4418604373931885,
+        "Vitreous body.l": 3.7828874588012695,
+        "Vitreous body.r": 3.777583599090576,
+        "Zonular fibres.l": 2.730363607406616,
+        "Zonular fibres.r": 21.480247497558594
+      },
+      "hair_mm": {},
+      "retriangulated": [
+        "Bulbar conjunctiva estimate.l",
+        "Bulbar conjunctiva estimate.r",
+        "Marginal conjunctiva estimate.l"
+      ]
+    },
+    "right": {
+      "root_error_mm": 0.0,
+      "frame": 273,
+      "control": [
+        -24.0,
+        0.0,
+        0.0
+      ],
+      "angles": {
+        "L": [
+          0.0,
+          0.0,
+          -24.000000667860846
+        ],
+        "R": [
+          0.0,
+          0.0,
+          -24.000000667860846
+        ]
+      },
+      "maximum_mm": {
+        "Anterior chamber of eyeball.l": 4.582472801208496,
+        "Anterior chamber of eyeball.r": 4.580908298492432,
+        "Anterior segment of eyeball.l": 4.427606105804443,
+        "Anterior segment of eyeball.r": 4.4231858253479,
+        "Bulbar conjunctiva estimate.l": 5.574323654174805,
+        "Bulbar conjunctiva estimate.r": 5.5227508544921875,
+        "Cornea.l": 4.960445880889893,
+        "Cornea.r": 4.9589033126831055,
+        "Inferior oblique muscle.l": 5.189495086669922,
+        "Inferior oblique muscle.r": 5.1908087730407715,
+        "Inferior rectus muscle.l": 4.113208770751953,
+        "Inferior rectus muscle.r": 4.1095404624938965,
+        "Iris.l": 4.102143287658691,
+        "Iris.r": 4.096825122833252,
+        "Lateral rectus muscle.l": 5.051888942718506,
+        "Lateral rectus muscle.r": 5.0560150146484375,
+        "Lens.l": 3.3966758251190186,
+        "Lens.r": 3.3934247493743896,
+        "Marginal conjunctiva estimate.l": 1.4340195655822754,
+        "Marginal conjunctiva estimate.r": 1.5230361223220825,
+        "Medial rectus muscle.l": 5.076841831207275,
+        "Medial rectus muscle.r": 5.075668811798096,
+        "Posterior segment of eyeball.l": 4.60170316696167,
+        "Posterior segment of eyeball.r": 4.609276294708252,
+        "Retina.l": 4.212862014770508,
+        "Retina.r": 4.613386154174805,
+        "Sclera.l": 5.0333147048950195,
+        "Sclera.r": 5.041601657867432,
+        "Superior oblique muscle.l": 4.715928554534912,
+        "Superior oblique muscle.r": 4.715641498565674,
+        "Superior rectus muscle.l": 3.5921759605407715,
+        "Superior rectus muscle.r": 3.5910258293151855,
+        "Vitreous body.l": 3.944992780685425,
+        "Vitreous body.r": 3.9394779205322266,
+        "Zonular fibres.l": 2.847374677658081,
+        "Zonular fibres.r": 22.400774002075195
+      },
+      "hair_mm": {},
+      "retriangulated": [
+        "Bulbar conjunctiva estimate.l"
+      ]
+    },
+    "up": {
+      "root_error_mm": 0.0,
+      "frame": 291,
+      "control": [
+        0.0,
+        16.0,
+        0.0
+      ],
+      "angles": {
+        "L": [
+          -15.999999876058132,
+          0.0,
+          0.0
+        ],
+        "R": [
+          -15.999999876058132,
+          0.0,
+          0.0
+        ]
+      },
+      "maximum_mm": {
+        "Adipose   |   Subcutaneous envelope": 0.7880535125732422,
+        "Anterior chamber of eyeball.l": 3.0776782035827637,
+        "Anterior chamber of eyeball.r": 3.0776777267456055,
+        "Anterior segment of eyeball.l": 2.878730297088623,
+        "Anterior segment of eyeball.r": 2.879672050476074,
+        "Bulbar conjunctiva estimate.l": 3.5666491985321045,
+        "Bulbar conjunctiva estimate.r": 3.569020986557007,
+        "Cornea.l": 3.330901861190796,
+        "Cornea.r": 3.330901622772217,
+        "Inferior oblique muscle.l": 3.081317663192749,
+        "Inferior oblique muscle.r": 3.0799131393432617,
+        "Inferior rectus muscle.l": 3.366999626159668,
+        "Inferior rectus muscle.r": 3.3688600063323975,
+        "Inferior tarsus.l": 1.2074061632156372,
+        "Inferior tarsus.r": 1.2068308591842651,
+        "Iris.l": 2.75370192527771,
+        "Iris.r": 2.7539401054382324,
+        "Lateral rectus muscle.l": 2.8148856163024902,
+        "Lateral rectus muscle.r": 2.8126988410949707,
+        "Lens.l": 2.291449546813965,
+        "Lens.r": 2.2917537689208984,
+        "Levator palpebrae superioris.l": 1.5814887285232544,
+        "Levator palpebrae superioris.r": 1.582128643989563,
+        "Marginal conjunctiva estimate.l": 2.252443790435791,
+        "Marginal conjunctiva estimate.r": 2.2521328926086426,
+        "Medial rectus muscle.l": 2.237823486328125,
+        "Medial rectus muscle.r": 2.239506483078003,
+        "Palpebral part of orbicularis oculi.l": 2.2473626136779785,
+        "Palpebral part of orbicularis oculi.r": 2.2478435039520264,
+        "Posterior segment of eyeball.l": 3.0851056575775146,
+        "Posterior segment of eyeball.r": 3.0857748985290527,
+        "Retina.l": 2.814962148666382,
+        "Retina.r": 3.088599443435669,
+        "Sclera.l": 3.386368989944458,
+        "Sclera.r": 3.3869099617004395,
+        "Skin   |   Outer surface": 2.59665846824646,
+        "Superior oblique muscle.l": 3.5063986778259277,
+        "Superior oblique muscle.r": 3.508108615875244,
+        "Superior rectus muscle.l": 3.2329695224761963,
+        "Superior rectus muscle.r": 3.235349416732788,
+        "Superior tarsus.l": 1.6598551273345947,
+        "Superior tarsus.r": 1.6617995500564575,
+        "Vitreous body.l": 2.595294237136841,
+        "Vitreous body.r": 2.5960750579833984,
+        "Zonular fibres.l": 1.9062509536743164,
+        "Zonular fibres.r": 1.8845341205596924
+      },
+      "hair_mm": {
+        "Fine facial hair": 1.0343132019042969,
+        "Lower lashes L": 2.159616470336914,
+        "Lower lashes R": 2.133866310119629,
+        "Upper lashes L": 4.303974151611328,
+        "Upper lashes R": 4.2450175285339355
+      },
+      "retriangulated": [
+        "Bulbar conjunctiva estimate.l",
+        "Marginal conjunctiva estimate.l",
+        "Marginal conjunctiva estimate.r"
+      ]
+    },
+    "down": {
+      "root_error_mm": 0.0,
+      "frame": 310,
+      "control": [
+        0.0,
+        -21.0,
+        0.0
+      ],
+      "angles": {
+        "L": [
+          21.00000058437824,
+          0.0,
+          0.0
+        ],
+        "R": [
+          21.00000058437824,
+          0.0,
+          0.0
+        ]
+      },
+      "maximum_mm": {
+        "Adipose   |   Subcutaneous envelope": 0.9303554892539978,
+        "Anterior chamber of eyeball.l": 4.0298662185668945,
+        "Anterior chamber of eyeball.r": 4.029763698577881,
+        "Anterior segment of eyeball.l": 3.7693591117858887,
+        "Anterior segment of eyeball.r": 3.77052640914917,
+        "Bulbar conjunctiva estimate.l": 4.676084518432617,
+        "Bulbar conjunctiva estimate.r": 4.678496360778809,
+        "Cornea.l": 4.361528396606445,
+        "Cornea.r": 4.361528396606445,
+        "Inferior oblique muscle.l": 4.036240100860596,
+        "Inferior oblique muscle.r": 4.034405708312988,
+        "Inferior rectus muscle.l": 4.409758567810059,
+        "Inferior rectus muscle.r": 4.412198066711426,
+        "Inferior tarsus.l": 1.5842676162719727,
+        "Inferior tarsus.r": 1.5835062265396118,
+        "Iris.l": 3.6057024002075195,
+        "Iris.r": 3.6061055660247803,
+        "Lateral rectus muscle.l": 3.6919748783111572,
+        "Lateral rectus muscle.r": 3.6890981197357178,
+        "Lens.l": 3.000645637512207,
+        "Lens.r": 3.0007505416870117,
+        "Levator palpebrae superioris.l": 2.07466983795166,
+        "Levator palpebrae superioris.r": 2.0755467414855957,
+        "Marginal conjunctiva estimate.l": 2.9458603858947754,
+        "Marginal conjunctiva estimate.r": 2.943955421447754,
+        "Medial rectus muscle.l": 2.9303722381591797,
+        "Medial rectus muscle.r": 2.932508945465088,
+        "Palpebral part of orbicularis oculi.l": 2.9467217922210693,
+        "Palpebral part of orbicularis oculi.r": 2.947385549545288,
+        "Posterior segment of eyeball.l": 4.039701461791992,
+        "Posterior segment of eyeball.r": 4.040536403656006,
+        "Retina.l": 3.685908555984497,
+        "Retina.r": 4.044250965118408,
+        "Sclera.l": 4.434029579162598,
+        "Sclera.r": 4.434957027435303,
+        "Skin   |   Outer surface": 3.404644250869751,
+        "Superior oblique muscle.l": 4.591609477996826,
+        "Superior oblique muscle.r": 4.593916893005371,
+        "Superior rectus muscle.l": 4.234604835510254,
+        "Superior rectus muscle.r": 4.237727642059326,
+        "Superior tarsus.l": 2.177391529083252,
+        "Superior tarsus.r": 2.179948091506958,
+        "Vitreous body.l": 3.3982255458831787,
+        "Vitreous body.r": 3.399264097213745,
+        "Zonular fibres.l": 2.4961185455322266,
+        "Zonular fibres.r": 2.467707633972168
+      },
+      "hair_mm": {
+        "Fine facial hair": 1.3584349155426025,
+        "Lower lashes L": 2.8332931995391846,
+        "Lower lashes R": 2.80012583732605,
+        "Upper lashes L": 5.642568588256836,
+        "Upper lashes R": 5.565101623535156
+      },
+      "retriangulated": [
+        "Bulbar conjunctiva estimate.l",
+        "Bulbar conjunctiva estimate.r",
+        "Marginal conjunctiva estimate.l"
+      ]
+    }
+  }
+}
