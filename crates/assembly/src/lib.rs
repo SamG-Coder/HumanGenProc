@@ -1,6 +1,7 @@
 //! Read-only import of the frame-240 assembly. All returned distances are metres.
 //! Geometry remains private. Hand a verified assembly only to a protected viewport.
 
+pub mod beard;
 pub mod quality;
 pub mod states;
 
@@ -38,7 +39,7 @@ pub struct Mesh {
     pub materials: Vec<Option<String>>,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Hair {
     pub name: String,
     /// Points per strand. Positions and radii are strand-major.
