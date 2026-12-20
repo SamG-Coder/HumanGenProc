@@ -12,3 +12,13 @@ jobs:
           persist-credentials: false
       - run: python3 scripts/check.py
       - run: python3 -m unittest discover -s scripts
+      - run: python3 scripts/evidence_guard.py
+      - name: Verify public Blender summaries and regression fixtures
+        run: |
+          for verifier in tools/*/verify.py; do python3 "$verifier"; done
+          for suite in assembly blender eyes fat mapping motion quality_mesh render_states rig; do
+            python3 -m unittest discover -s "tools/$suite"
+          done
+      - run: node --test tests/agent.test.mjs tests/assembly-agent.test.mjs
+      - run: cargo fmt --all --check
+      - run: cargo test --locked -p human-model -p human-assembly -p human-skin -p human-resistance -p human-compare
