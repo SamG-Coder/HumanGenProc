@@ -1,6 +1,7 @@
 """Loopback-only studio. The complete Blender pack requires explicit local access."""
 import argparse
 import json
+import re
 import shutil
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -46,6 +47,9 @@ class StudioHandler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", content + ("; charset=utf-8" if content.startswith("text/") else ""))
         self.send_header("Content-Length", str(path.stat().st_size))
+        if route == "/local/manifest.json":
+            self.send_header("X-Assembly-States", ",".join(self.server.keys))
+            self.send_header("X-Assembly-Extras", ",".join(self.server.extras))
         self.send_header("Cache-Control", "no-store")
         self.send_header("Cross-Origin-Resource-Policy", "same-origin")
         self.send_header("X-Content-Type-Options", "nosniff")
@@ -64,11 +68,27 @@ def server(port, reference):
     httpd = ThreadingHTTPServer(("127.0.0.1", port), StudioHandler)
     httpd.reference = reference
     httpd.assets = {}
+    httpd.keys = []
+    httpd.extras = []
     if reference:
+        def extra(name):
+            path = ROOT / ".local" / name
+            if path.is_file():
+                httpd.extras.append(name)
+                httpd.assets["/local/" + name] = path
+        for name in ("skin/attributes.bin", "tissue/attributes.bin", "tissue/render.bin",
+                     "quality_mesh/render.json", "quality_mesh/render.bin"):
+            extra(name)
         for name in ("manifest.json", "data.bin"):
             httpd.assets["/local/" + name] = ROOT / ".local/assembly" / name
-        for key in json.loads((ROOT / "crates/assembly/src/states.json").read_bytes()):
-            httpd.assets[f"/local/{key}.bin"] = ROOT / ".local" / f"{key}.bin"
+        for key, spec in json.loads((ROOT / "crates/assembly/src/states.json").read_bytes()).items():
+            if not re.fullmatch(r"fat/(?:1[3-9]|2[0-9]|3[0-2])|motion/(?:1|18|35)|eyes/(?:converge|left|right|up|down)", key):
+                raise ValueError("Invalid assembly state")
+            path = ROOT / ".local" / f"{key}.bin"
+            if path.is_file() and path.stat().st_size == spec["bytes"]:
+                httpd.assets[f"/local/{key}.bin"] = path
+                httpd.keys.append(key)
+                extra(f"render_states/{key}.bin")
     return httpd
 
 
@@ -78,6 +98,5 @@ if __name__ == "__main__":
     parser.add_argument("--port", type=int, default=8347)
     args = parser.parse_args()
     with server(args.port, args.reference) as httpd:
-        suffix = ""
-        print(f"http://127.0.0.1:{httpd.server_port}/{suffix}", flush=True)
+        print(f"http://127.0.0.1:{httpd.server_port}/", flush=True)
         httpd.serve_forever()

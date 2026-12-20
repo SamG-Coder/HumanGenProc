@@ -3,8 +3,8 @@ import { beforeEach, test } from 'node:test';
 import { registerAssemblyAgent } from '../apps/web/assembly-agent.js';
 
 const base = { v: 1, project: 'assembly' };
-const all = { yaw: 0, pitch: 0, zoom: 1, mask: 67108863 };
-const command = { ...base, yaw: Math.PI, pitch: -1.5, zoom: 16, mask: 1 };
+const all = { focus: 'full', yaw: 0, pitch: 0, zoom: 1, mask: 67108863 };
+const command = { ...base, yaw: Math.PI, pitch: -1.5, zoom: 16, mask: 1, focus: 'head' };
 let lock, tools, options, view, calls;
 
 beforeEach(() => {
@@ -56,6 +56,7 @@ test('inspection exposes independent scalar snapshots, mask bits and no raw buff
   const result = await inspect.execute(base);
   assert.deepEqual(result.view, all);
   assert.equal(result.hairBit, 25);
+  assert.equal(result.state, 'rest');
   assert.equal(result.layers.length, 25);
   assert.deepEqual(result.layers[24], { bit: 24, name: 'layer 24', meshes: 2, vertices: 6, triangles: 2 });
   assert.equal(result.path, undefined);
@@ -67,9 +68,10 @@ test('inspection exposes independent scalar snapshots, mask bits and no raw buff
 test('absolute view command updates the manual UI and echoes its state', async () => {
   await registerAssemblyAgent(options);
   const edit = tools.get('human_view_set');
-  assert.deepEqual(await edit.execute(command), { ok: true, view: { yaw: Math.PI, pitch: -1.5, zoom: 16, mask: 1 } });
+  assert.deepEqual(await edit.execute(command), { ok: true, view: { yaw: Math.PI, pitch: -1.5, zoom: 16, mask: 1, focus: 'head' } });
   assert.deepEqual((await tools.get('human_inspect').execute(base)).view, view);
-  assert.ok((await edit.execute({ ...base, ...all })).ok);
+  const result = await edit.execute({ ...base, yaw: 0, pitch: 0, zoom: 1, mask: all.mask });
+  assert.deepEqual(result.view, all);
   assert.equal(calls, 2);
 });
 
@@ -77,7 +79,7 @@ test('invalid controls, hidden geometry requests and aborted requests never reac
   await registerAssemblyAgent(options);
   const edit = tools.get('human_view_set');
   for (const diff of [{ yaw: NaN }, { pitch: 1.51 }, { yaw: -4 }, { mask: 0 }, { mask: 67108864 },
-    { mask: 1.1 }, { zoom: 0.49 }, { zoom: 16.1 }, { zoom: Infinity }, { zoom: '1' }, { cover: false }, { project: 'chin' }]) {
+    { mask: 1.1 }, { zoom: 0.49 }, { zoom: 16.1 }, { focus: 'legs' }, { focus: 'unknown' }, { zoom: Infinity }, { zoom: '1' }, { cover: false }, { project: 'chin' }]) {
     assert.equal((await edit.execute({ ...command, ...diff })).ok, false);
   }
   assert.equal((await edit.execute(command, { signal: AbortSignal.abort() })).error.code, 'CANCELLED');

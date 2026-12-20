@@ -72,13 +72,15 @@ async function loadBody(signal, key) {
   const wasm = await import('./pkg/human_host.js');
   await wasm.default();
   signal.throwIfAborted();
-  const keys = JSON.parse(wasm.Body.keys());
+  const responseInfo = await fetchLocal('manifest.json', signal);
+  const installed = new Set((responseInfo.headers.get('X-Assembly-States') || '').split(','));
+  const keys = JSON.parse(wasm.Body.keys()).filter(k => installed.has(k));
   if (!Array.isArray(keys) || !keys.every(k => /^[a-zA-Z0-9_-]+\/[a-zA-Z0-9_-]+$/.test(k)) ||
       (key && !keys.includes(key))) throw new Error('Unknown Blender state.');
   el('state').replaceChildren(...['', ...keys].map(k => new Option(stateLabel(k), k)));
   el('state').value = key;
   progress('Reading the assembly manifestâ€¦', .12);
-  const manifest = await (await fetchLocal('manifest.json', signal)).text();
+  const manifest = await responseInfo.text();
   const response = await fetchLocal('data.bin', signal);
   const size = Number(response.headers.get('Content-Length'));
   if (!Number.isSafeInteger(size) || size < 1 || size > 512 * 1024 * 1024) {
@@ -110,7 +112,27 @@ async function loadBody(signal, key) {
   progress('Verifying all layers and building GPU buffersâ€¦', .8);
   await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   signal.throwIfAborted();
-  return wasm.Body.open(canvas, manifest, bytes, key, override);
+  const extras = new Set((responseInfo.headers.get('X-Assembly-Extras') || '').split(','));
+  async function readExtra(name) {
+    if (!extras.has(name)) return new Uint8Array(0);
+    const r = await fetchLocal(name, signal);
+    const n = Number(r.headers.get('Content-Length'));
+    if (!Number.isSafeInteger(n) || n <= 0 || n > 512 * 1024 * 1024) throw new Error('Invalid detail stream.');
+    const payload = new Uint8Array(await r.arrayBuffer());
+    if (payload.length !== n) throw new Error('Truncated detail stream.');
+    return payload;
+  }
+  progress('Loading Blender render surfaces and materials…', .84);
+  const renderInfo = new TextDecoder().decode(await readExtra('quality_mesh/render.json'));
+  const geometry = await readExtra('quality_mesh/render.bin');
+  if (Boolean(renderInfo) !== Boolean(geometry.length)) throw new Error('Missing render detail pair.');
+  const pose = key && renderInfo ? await readExtra('render_states/' + key + '.bin') : new Uint8Array(0);
+  const skin = await readExtra('skin/attributes.bin');
+  const tissues = await readExtra('tissue/attributes.bin');
+  const high = await readExtra('tissue/render.bin');
+  signal.throwIfAborted();
+  progress('Checking topology, shading and coverage…', .94);
+  return wasm.Body.open(canvas, manifest, bytes, key, override, renderInfo, geometry, pose, skin, tissues, high);
 }
 
 el('age').addEventListener('change', () => { el('continue').disabled = !el('age').checked; });
@@ -148,11 +170,17 @@ function start(body, signal, initial) {
   const inventory = JSON.parse(body.inventory());
   const {layers, strands} = inventory;
   const total = key => layers.reduce((sum, row) => sum + row[key], 0);
-  if (layers.length !== 25 || total('meshes') !== 2164 || total('vertices') !== 6730790 ||
-      total('triangles') !== 13408377 || inventory.regions !== 22 || strands !== 204380 ||
+  if (layers.length !== 25 || total('meshes') !== 2164 || total('vertices') < 6730790 ||
+      total('triangles') < 13408377 || (inventory.upgraded === 457 &&
+      (total('vertices') !== 12471853 || total('triangles') !== 24886457)) || inventory.regions !== 22 || strands !== 204380 ||
       inventory.points !== 1433542) throw new Error('The loaded assembly differs from the pinned Blender inventory.');
   for (const key of ['meshes', 'vertices', 'triangles']) el(key).textContent = format(total(key));
   for (const key of ['regions', 'strands', 'points']) el(key).textContent = format(inventory[key]);
+  el('resolution').textContent = inventory.upgraded + ' / 457';
+  el('materials').textContent = (inventory.sampledSkin && inventory.sampledTissues
+    ? 'Sampled skin and tissue colours. Approximate real-time shading.'
+    : 'Diagnostic materials in use. Some local samples are missing.');
+  if (inventory.upgraded < 457) el('materials').textContent += ' Some surfaces use viewport detail.';
   const entries = layers.map(({name, meshes}, i) => ({
     name: name.replace(/\s+/g, ' ').replace(/^T\d\d /, ''),
     type: name.match(/^T\d\d/)?.[0] ?? 'bone',
@@ -293,7 +321,7 @@ function start(body, signal, initial) {
   el('agent').textContent = 'WebMCP pending';
   import('./assembly-agent.js')
     .then(({registerAssemblyAgent}) => signal.aborted ? null : registerAssemblyAgent({
-      signal, inventory, getView: () => ({...view}), setView,
+      signal, inventory, state: el('state').value || 'rest', getView: () => ({...view}), setView,
     }))
     .then(agent => {
       if (!signal.aborted) el('agent').textContent = agent.available ? 'WebMCP ready' : 'WebMCP unavailable';

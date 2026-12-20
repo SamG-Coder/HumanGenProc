@@ -26,7 +26,10 @@ def exercise(page, url, tools, states):
         if not page.is_visible("#studio"):
             raise RuntimeError([page.inner_text("#entryStatus"), failures])
         assert page.inner_text("#meshes") == "2,164"
-        assert page.inner_text("#triangles") == "13,408,377"
+        assert page.inner_text("#triangles") == "24,886,457"
+        assert page.inner_text("#vertices") == "12,471,853"
+        assert page.inner_text("#resolution") == "457 / 457"
+        assert "Sampled skin" in page.inner_text("#materials")
         assert page.inner_text("#strands") == "204,380"
 
     def screenshot(name):
@@ -38,6 +41,17 @@ def exercise(page, url, tools, states):
     print("First frame", page.inner_text("#visible"), flush=True)
     assert "26 / 26" in page.inner_text("#visible")
     snapshots = [screenshot("all")]
+    # Preserve the actual WebGPU raster size for the Cycles comparison.
+    directory = ROOT / ".local/appearance"
+    directory.mkdir(exist_ok=True)
+    page.set_viewport_size({"width": 2000,"height": 1580})
+    page.locator("#viewport").evaluate("el => {el.style.width='1100px';el.style.height='1200px';el.style.placeSelf='center';const r=el.getBoundingClientRect();el.style.translate=(Math.round(r.x)-r.x)+'px '+(Math.round(r.y)-r.y)+'px'}")
+    for preset, name in (("full", "body"), ("head", "head")):
+        page.select_option("#focus", preset)
+        page.locator("#viewport").screenshot(path=directory / f"web-{name}.png")
+    page.click("#reset")
+    page.locator("#viewport").evaluate("el=>el.removeAttribute('style')")
+    page.set_viewport_size({"width": 1536,"height": 980})
     for name in ("skeleton", "muscles", "organs", "skin", "side", "back"):
         page.click("#"+name)
         snapshots.append(screenshot(name))
