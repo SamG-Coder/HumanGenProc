@@ -919,6 +919,7 @@ checksum = "e17592d60ebacc7d5e169f4663c5f84f9161cc90328abcfe8456f41e4dfcb284"
 name = "human-assembly"
 version = "0.1.0"
 dependencies = [
+ "bytemuck",
  "serde",
  "serde_json",
  "sha2",
@@ -945,6 +946,9 @@ dependencies = [
  "human-assembly",
  "human-skin",
  "pollster 1.0.3",
+ "serde",
+ "serde_json",
+ "sha2",
  "wasm-bindgen",
  "web-sys",
  "wgpu",

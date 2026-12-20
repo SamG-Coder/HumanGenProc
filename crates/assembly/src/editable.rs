@@ -1,0 +1,287 @@
+//! Fixed-revision composition pack. Keep the entire layer inventory but only
+//! store the four changing meshes, dormant groom, skin and their tissue samples.
+//! The renderer owns the other layers as separate, immutable GPU pages.
+//!
+//! Wire layout: magic, pinned JSON inventory, mesh and hair arrays in inventory
+//! order, skin bytes, packed tissue bytes. Array offsets start after the JSON.
+//! Positions and radii are canonical metres. Every word is little-endian f32
+//! or u32. The inventory uses JSON integers, never platform-sized binary fields.
+use crate::{Assembly, Hair, HairEntry, Mesh, MeshEntry, states::PRESET_IDS};
+use bytemuck::cast_slice;
+use sha2::{Digest, Sha256};
+use std::io::{Read, Write};
+
+const MAGIC: &[u8; 8] = b"HGPEDIT1";
+const INVENTORY: usize = 379_453;
+const INVENTORY_SHA: &str = "f2b0836de1a88512f4f503c22e6cfc5703f4a30fd2c922089f0ef680cddd983f";
+const SKIN_BYTES: usize = 5_927_196;
+const TISSUE_BYTES: usize = 4_426_413;
+pub const SIZE: usize = 59_703_130;
+pub const SHA256: &str = "b059bd0d28d525a44de706077ea63337ea8ffbf6e09ef94f084ca8859573c1ef";
+
+/// Compact tissue offsets count only the meshes with resident CPU geometry.
+pub fn is_sparse(body: &Assembly) -> bool {
+    body.sparse_tissues
+}
+
+fn check_inventory(bytes: &[u8]) -> Result<(), String> {
+    if bytes.len() != INVENTORY || format!("{:x}", Sha256::digest(bytes)) != INVENTORY_SHA {
+        return Err("Unrecognised editable mesh or guide inventory".into());
+    }
+    Ok(())
+}
+
+fn check_digest(digest: Sha256) -> Result<(), String> {
+    let actual = format!("{:x}", digest.finalize());
+    if actual != SHA256 {
+        return Err(format!("Unrecognised editable body digest {actual}"));
+    }
+    Ok(())
+}
+
+fn inventory(body: &Assembly) -> Result<Vec<u8>, String> {
+    let mut offset = 0;
+    let mut meshes = Vec::with_capacity(body.meshes.len());
+    for (id, m) in body.meshes.iter().enumerate() {
+        if m.original_vertices != m.vertices.len()
+            || m.original_triangles != m.triangles.len()
+            || m.polygon_indices.len() != m.triangles.len()
+            || m.original_slots != m.materials.len()
+            || !m.normals.is_empty()
+        {
+            return Err("Expected complete viewport geometry at rest".into());
+        }
+        meshes.push(MeshEntry {
+            name: m.name.clone(),
+            layer: m.layer.clone(),
+            vertices: m.original_vertices,
+            triangles: m.original_triangles,
+            polygons: m.material_slots.len(),
+            materials: m.materials.clone(),
+            offset,
+        });
+        if PRESET_IDS.contains(&id) {
+            offset +=
+                12 * m.original_vertices + 16 * m.original_triangles + 4 * m.material_slots.len();
+        }
+    }
+    let mut hair = Vec::with_capacity(body.hair.len());
+    for g in &body.hair {
+        let strands = g.anchors.len();
+        if strands != g.weights.len()
+            || g.radii.len() != g.positions.len()
+            || strands.checked_mul(g.points) != Some(g.positions.len())
+        {
+            return Err("Invalid editable guide layout".into());
+        }
+        hair.push(HairEntry {
+            name: g.name.clone(),
+            strands,
+            points: g.points,
+            offset,
+        });
+        offset += 16 * g.positions.len() + 24 * strands;
+    }
+    let bytes = serde_json::to_vec(&(meshes, hair)).map_err(|e| e.to_string())?;
+    check_inventory(&bytes)?;
+    Ok(bytes)
+}
+
+enum Field {
+    Triple,
+    Word,
+}
+
+/// Keep the compressor's byte offsets and the writer's actual field order
+/// coupled. Compression is lossless, including radii and barycentric weights.
+fn arrays(body: &Assembly) -> impl Iterator<Item = (&[u8], Field)> {
+    let meshes = PRESET_IDS
+        .iter()
+        .filter_map(|&id| body.meshes.get(id))
+        .flat_map(|m| {
+            [
+                (cast_slice(&m.vertices), Field::Triple),
+                (cast_slice(&m.triangles), Field::Word),
+                (cast_slice(&m.polygon_indices), Field::Word),
+                (cast_slice(&m.material_slots), Field::Word),
+            ]
+        });
+    meshes.chain(body.hair.iter().flat_map(|g| {
+        [
+            (cast_slice(&g.positions), Field::Triple),
+            (cast_slice(&g.radii), Field::Word),
+            (cast_slice(&g.anchors), Field::Word),
+            (cast_slice(&g.weights), Field::Triple),
+        ]
+    }))
+}
+
+/// Non-empty compression spans for the same unposed template passed to bake.
+/// Tuples are absolute byte offset, byte length and whether data is f32
+/// triples (positions or weights) or single 32-bit words (indices or radii).
+pub fn layout(body: &Assembly) -> Vec<(usize, usize, bool)> {
+    let mut offset = MAGIC.len() + INVENTORY;
+    let mut ranges = Vec::new();
+    for (bytes, field) in arrays(body) {
+        if !bytes.is_empty() {
+            ranges.push((offset, bytes.len(), matches!(field, Field::Triple)));
+        }
+        offset += bytes.len();
+    }
+    ranges
+}
+
+/// Bake from the original verified rest assembly, before any activation,
+/// composition changes or render upgrades. Discard the output on error.
+pub fn bake(body: &Assembly, mut out: impl Write) -> Result<(), String> {
+    if body.state_key.is_some()
+        || body.quality_applied
+        || is_sparse(body)
+        || body.meshes.len() != 2164
+        || body.hair.len() != 22
+    {
+        return Err("An editable bake requires the full 12% rest assembly".into());
+    }
+    let skin = body
+        .skin_attributes
+        .as_deref()
+        .filter(|s| s.len() == SKIN_BYTES)
+        .ok_or("Missing skin samples")?;
+    let tissue = body
+        .tissue_attributes
+        .as_deref()
+        .filter(|t| t.len() == 26_697_567)
+        .ok_or("Missing tissue samples")?;
+    let mut digest = Sha256::new();
+    let mut write = |bytes: &[u8]| -> Result<(), String> {
+        out.write_all(bytes).map_err(|e| e.to_string())?;
+        digest.update(bytes);
+        Ok(())
+    };
+    write(MAGIC)?;
+    write(&inventory(body)?)?;
+    for (bytes, _) in arrays(body) {
+        #[cfg(target_endian = "little")]
+        write(bytes)?;
+        #[cfg(target_endian = "big")]
+        for word in bytes.chunks_exact(4) {
+            write(&u32::from_ne_bytes(word.try_into().unwrap()).to_le_bytes())?;
+        }
+    }
+    write(skin)?;
+    let mut offset = 0;
+    for (id, m) in body.meshes.iter().enumerate() {
+        let end = offset + 3 * m.original_vertices * m.original_slots;
+        if PRESET_IDS.contains(&id) {
+            write(&tissue[offset..end])?;
+        }
+        offset = end;
+    }
+    check_digest(digest)
+}
+
+struct Input<R> {
+    source: R,
+    digest: Sha256,
+}
+
+impl<R: Read> Input<R> {
+    fn read(&mut self, data: &mut [u8]) -> Result<(), String> {
+        self.source
+            .read_exact(data)
+            .map_err(|e| format!("Editable stream: {e}"))?;
+        self.digest.update(&*data);
+        Ok(())
+    }
+
+    fn bytes(&mut self, count: usize) -> Result<Vec<u8>, String> {
+        let mut data = vec![0; count];
+        self.read(&mut data)?;
+        Ok(data)
+    }
+
+    fn words<T: bytemuck::Pod>(&mut self, count: usize) -> Result<Vec<T>, String> {
+        // The 2,160 static meshes only need their inventory entries.
+        if count == 0 {
+            return Ok(Vec::new());
+        }
+        let mut values = vec![T::zeroed(); count];
+        let bytes = bytemuck::cast_slice_mut(&mut values);
+        self.read(bytes)?;
+        #[cfg(target_endian = "big")]
+        for word in bytes.chunks_exact_mut(4) {
+            word.reverse();
+        }
+        Ok(values)
+    }
+}
+
+/// Read directly into the final arrays. The inventory digest authenticates
+/// every count before allocation. The complete byte digest pins the verified
+/// topology, material references, skin anchors, radii and coordinates before
+/// exposing any decoded arrays to the caller.
+pub fn load(input: impl Read) -> Result<Assembly, String> {
+    let mut s = Input {
+        source: input,
+        digest: Sha256::new(),
+    };
+    let mut magic = [0; 8];
+    s.read(&mut magic)?;
+    if magic != *MAGIC {
+        return Err("Invalid editable body header".into());
+    }
+    let bytes = s.bytes(INVENTORY)?;
+    check_inventory(&bytes)?;
+    let (entries, banks): (Vec<MeshEntry>, Vec<HairEntry>) =
+        serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+    drop(bytes);
+    let mut meshes = Vec::with_capacity(entries.len());
+    for (id, e) in entries.into_iter().enumerate() {
+        let resident = PRESET_IDS.contains(&id);
+        meshes.push(Mesh {
+            name: e.name,
+            layer: e.layer,
+            original_vertices: e.vertices,
+            original_slots: e.materials.len(),
+            original_triangles: e.triangles,
+            materials: e.materials,
+            normals: Vec::new(),
+            vertices: s.words(if resident { e.vertices } else { 0 })?,
+            triangles: s.words(if resident { e.triangles } else { 0 })?,
+            polygon_indices: s.words(if resident { e.triangles } else { 0 })?,
+            material_slots: s.words(if resident { e.polygons } else { 0 })?,
+        });
+    }
+    let mut hair = Vec::with_capacity(banks.len());
+    for g in banks {
+        let count = g.strands * g.points;
+        hair.push(Hair {
+            name: g.name,
+            points: g.points,
+            positions: s.words(count)?,
+            radii: s.words(count)?,
+            anchors: s.words(g.strands)?,
+            weights: s.words(g.strands)?,
+        });
+    }
+    let skin_attributes = Some(s.bytes(SKIN_BYTES)?);
+    let tissue_attributes = Some(s.bytes(TISSUE_BYTES)?);
+    if s.source.read(&mut [0]).map_err(|e| e.to_string())? != 0 {
+        return Err("Trailing editable data".into());
+    }
+    check_digest(s.digest)?;
+    Ok(Assembly {
+        meshes,
+        hair,
+        skin_attributes,
+        tissue_attributes,
+        render_tissue_attributes: None,
+        quality_applied: false,
+        retessellated: Vec::new(),
+        state_key: None,
+        sparse_tissues: true,
+    })
+}
+
+#[cfg(test)]
+mod tests;

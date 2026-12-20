@@ -1,0 +1,167 @@
+use super::*;
+use crate::states::{self, Presets};
+use std::fs::{File, read, read_to_string};
+use std::time::{Duration, Instant};
+
+#[test]
+fn rejects_unknown_and_truncated_packs() {
+    assert!(load(&b"xxxxxxxx"[..]).is_err());
+    assert!(load(MAGIC.as_slice()).is_err());
+    let mut fake = MAGIC.to_vec();
+    fake.resize(MAGIC.len() + INVENTORY, b'9');
+    assert!(load(fake.as_slice()).is_err());
+}
+
+fn same_guide_banks(a: &[Hair], b: &[Hair]) {
+    assert_eq!(a.len(), 22);
+    assert_eq!(a.len(), b.len());
+    for (a, b) in a.iter().zip(b) {
+        assert_eq!(a.name, b.name);
+        assert_eq!(a.points, b.points);
+        assert!(a.anchors == b.anchors);
+        assert!(cast_slice::<_, u8>(&a.positions) == cast_slice::<_, u8>(&b.positions));
+        assert!(cast_slice::<_, u8>(&a.radii) == cast_slice::<_, u8>(&b.radii));
+        assert!(cast_slice::<_, u8>(&a.weights) == cast_slice::<_, u8>(&b.weights));
+    }
+}
+
+fn same_editable_geometry(sparse: &Assembly, full: &Assembly) {
+    assert!(is_sparse(sparse));
+    assert_eq!(sparse.state_key(), full.state_key());
+    assert_eq!(sparse.meshes.len(), full.meshes.len());
+    for (id, (m, source)) in sparse.meshes.iter().zip(&full.meshes).enumerate() {
+        assert_eq!(m.name, source.name);
+        assert_eq!(m.layer, source.layer);
+        assert_eq!(m.original_slots, source.original_slots);
+        assert_eq!(m.original_vertices, source.original_vertices);
+        assert_eq!(m.original_triangles, source.original_triangles);
+        assert!(m.normals.is_empty());
+        if PRESET_IDS.contains(&id) {
+            assert_eq!(m.materials, source.materials);
+            assert!(cast_slice::<_, u8>(&m.vertices) == cast_slice::<_, u8>(&source.vertices));
+            assert!(m.triangles == source.triangles);
+            assert!(m.polygon_indices == source.polygon_indices);
+            assert!(m.material_slots == source.material_slots);
+        } else {
+            assert!(m.vertices.is_empty() && m.triangles.is_empty());
+            assert!(m.polygon_indices.is_empty() && m.material_slots.is_empty());
+        }
+    }
+    same_guide_banks(&sparse.hair, &full.hair);
+}
+
+fn same_samples(sparse: &Assembly, full: &Assembly) {
+    assert!(sparse.skin_attributes == full.skin_attributes);
+    let full_samples = full.tissue_attributes.as_deref().unwrap();
+    let mut compact = sparse.tissue_attributes.as_deref().unwrap();
+    let mut start = 0;
+    for (id, m) in full.meshes.iter().enumerate() {
+        let bytes = 3 * m.original_vertices * m.original_slots;
+        if PRESET_IDS.contains(&id) {
+            assert!(compact[..bytes] == full_samples[start..start + bytes]);
+            compact = &compact[bytes..];
+        }
+        start += bytes;
+    }
+    assert!(compact.is_empty());
+    assert_eq!(start, full_samples.len());
+}
+
+#[test]
+#[ignore = "requires private assembly, sampled materials, state captures and beard banks"]
+fn editable_matches_full_assembly() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.local");
+    let m = read_to_string(dir.join("assembly/manifest.json")).unwrap();
+    let start = Instant::now();
+    let fresh =
+        || crate::load_reader(&m, File::open(dir.join("assembly/data.bin")).unwrap()).unwrap();
+    let mut source = fresh();
+    source.skin_attributes = Some(read(dir.join("skin/attributes.bin")).unwrap());
+    source.tissue_attributes = Some(read(dir.join("tissue/attributes.bin")).unwrap());
+    println!("source + samples {:?}", start.elapsed());
+    let start = Instant::now();
+    let mut packed = Vec::with_capacity(SIZE);
+    bake(&source, &mut packed).unwrap();
+    assert_eq!(packed.len(), SIZE);
+    println!("editable bake {}, {:?}", packed.len(), start.elapsed());
+    let fields = layout(&source);
+    assert_eq!(fields.len(), (PRESET_IDS.len() + 19) * 4);
+    let mut next = MAGIC.len() + INVENTORY;
+    for (i, &(offset, bytes, triple)) in fields.iter().enumerate() {
+        assert_eq!(offset, next);
+        assert!(bytes > 0);
+        assert_eq!(bytes % if triple { 12 } else { 4 }, 0);
+        assert_eq!(
+            triple,
+            i % 4 == 0 || (i >= PRESET_IDS.len() * 4 && i % 4 == 3)
+        );
+        next += bytes;
+    }
+    assert_eq!(next + SKIN_BYTES + TISSUE_BYTES, SIZE);
+    let start = Instant::now();
+    let sparse = load(packed.as_slice()).unwrap();
+    println!("editable load {:?}", start.elapsed());
+    assert_eq!(layout(&sparse), fields);
+    same_editable_geometry(&sparse, &source);
+    same_samples(&sparse, &source);
+    assert!(bake(&sparse, std::io::sink()).is_err());
+    for id in [MAGIC.len(), MAGIC.len() + INVENTORY, SIZE / 2, SIZE - 1] {
+        packed[id] ^= 1;
+        assert!(load(packed.as_slice()).is_err());
+        packed[id] ^= 1;
+    }
+    assert!(load(&packed[..SIZE - 1]).is_err());
+    assert!(load(packed.as_slice().chain([0u8].as_slice())).is_err());
+    let beard = read(dir.join("beard/guides.bin")).unwrap();
+    {
+        let mut copy = load(packed.as_slice()).unwrap();
+        let mut presets = Presets::capture(&copy).unwrap();
+        presets.take_samples(&mut copy);
+        let (patch, _) = presets
+            .stage("fat/18", &read(dir.join("fat/18.bin")).unwrap(), &[])
+            .unwrap();
+        same_samples(patch, &source);
+        assert!(is_sparse(patch));
+        let (rest, _) = presets.stage("", &[], &[]).unwrap();
+        same_editable_geometry(rest, &source);
+    }
+    drop(packed);
+    let rest_vertices = sparse.meshes[PRESET_IDS[0]].vertices.as_ptr();
+    let rest_guides = sparse.hair[0].positions.as_ptr();
+    let mut presets = Presets::from_editable(sparse).unwrap();
+    let mut times = vec![];
+    for percent in 12..=32 {
+        let mut cold = fresh();
+        let (key, bytes) = if percent == 12 {
+            (String::new(), Vec::new())
+        } else {
+            let key = format!("fat/{percent}");
+            let bytes = read(dir.join(format!("{key}.bin"))).unwrap();
+            states::apply(&mut cold, &key, &bytes).unwrap();
+            (key, bytes)
+        };
+        let start = Instant::now();
+        let (patch, guides) = presets.stage(&key, &bytes, &beard).unwrap();
+        times.push(start.elapsed());
+        same_editable_geometry(patch, &cold);
+        same_samples(patch, &source);
+        crate::beard::activate(&mut cold, &beard).unwrap();
+        same_guide_banks(&guides, &cold.hair);
+        presets.release();
+    }
+    let mut bad = read(dir.join("fat/19.bin")).unwrap();
+    assert!(presets.stage("fat/19", &bad, &beard[..1]).is_err());
+    bad[100] ^= 1;
+    assert!(presets.stage("fat/19", &bad, &beard).is_err());
+    let (rest, _) = presets.stage("", &[], &[]).unwrap();
+    assert_eq!(rest_vertices, rest.meshes[PRESET_IDS[0]].vertices.as_ptr());
+    assert_eq!(rest_guides, rest.hair[0].positions.as_ptr());
+    same_editable_geometry(rest, &source);
+    times.sort();
+    println!(
+        "21 compositions with beard, median {:?}, max {:?}, total {:?}",
+        times[10],
+        times[20],
+        times.iter().sum::<Duration>()
+    );
+}

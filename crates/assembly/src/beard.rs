@@ -54,9 +54,18 @@ fn decode(bytes: &[u8]) -> Result<Vec<groom::Pool>, String> {
 
 /// Fill all three dormant beard banks at 100% amount and their saved coarse settings.
 pub fn activate(body: &mut Assembly, bytes: &[u8]) -> Result<(), String> {
+    activate_guides(&body.meshes, &mut body.hair, bytes)
+}
+
+/// The editor activates only its working guides, keeping the original
+/// dormant banks and their backing allocations untouched.
+pub(super) fn activate_guides(
+    meshes: &[super::Mesh],
+    guides: &mut [Hair],
+    bytes: &[u8],
+) -> Result<(), String> {
     let pools = decode(bytes)?;
-    let skin = body
-        .meshes
+    let skin = meshes
         .iter()
         .find(|m| m.name == SKIN)
         .ok_or("Missing skin surface")?;
@@ -64,12 +73,11 @@ pub fn activate(body: &mut Assembly, bytes: &[u8]) -> Result<(), String> {
     let mm: Vec<_> = skin.vertices.iter().map(|p| p.map(|x| x * 1000.)).collect();
     let mut staged = Vec::with_capacity(BANKS.len());
     for ((name, count, coarse), pool) in BANKS.into_iter().zip(pools) {
-        let index = body
-            .hair
+        let index = guides
             .iter()
             .position(|h| h.name == name)
             .ok_or_else(|| format!("Missing beard region {name}"))?;
-        let original = &body.hair[index];
+        let original = &guides[index];
         if original.points != pool.points
             || !original.positions.is_empty()
             || !original.radii.is_empty()
@@ -107,7 +115,7 @@ pub fn activate(body: &mut Assembly, bytes: &[u8]) -> Result<(), String> {
         ));
     }
     for (index, bank) in staged {
-        body.hair[index] = bank;
+        guides[index] = bank;
     }
     Ok(())
 }

@@ -2,6 +2,7 @@
 //! Geometry remains private. Hand a verified assembly only to a protected viewport.
 
 pub mod beard;
+pub mod editable;
 pub mod quality;
 pub mod states;
 
@@ -18,6 +19,7 @@ pub struct Assembly {
     pub render_tissue_attributes: Option<Vec<u8>>,
     pub meshes: Vec<Mesh>,
     pub hair: Vec<Hair>,
+    sparse_tissues: bool,
     state_key: Option<&'static str>,
     retessellated: Vec<usize>,
     quality_applied: bool,
@@ -76,7 +78,7 @@ struct Manifest {
     hair: Vec<HairEntry>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 struct MeshEntry {
     name: String,
@@ -88,7 +90,7 @@ struct MeshEntry {
     offset: usize,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 struct HairEntry {
     name: String,
@@ -300,6 +302,7 @@ fn decode(m: Manifest, reader: impl Read) -> Result<Assembly, String> {
     }
     Ok(Assembly {
         skin_attributes: None,
+        sparse_tissues: false,
         meshes,
         hair,
         state_key: None,

@@ -3,7 +3,9 @@ mod pages;
 use glam::Vec3;
 use gpu::{BufferUsages as Usage, TextureFormat as Format};
 use human_assembly::Assembly;
-pub use pages::{ALL, HAIR, layer_names};
+#[cfg(not(target_arch = "wasm32"))]
+pub use pages::bake::bake_static;
+pub use pages::{ALL, HAIR, bake::BakeManifest, layer_names};
 use wgpu as gpu;
 
 const DEPTH: Format = Format::Depth32Float;
@@ -113,6 +115,7 @@ pub struct Renderer {
     finish: gpu::RenderPipeline,
     bounds: [[f32; 3]; 2],
     pages: Vec<pages::Page>,
+    loading: Option<pages::bake::Stream>,
     camera: gpu::Buffer,
     targets: Targets,
     format: Format,
@@ -129,12 +132,12 @@ pub struct Renderer {
 impl Renderer {
     #[cfg(not(target_arch = "wasm32"))]
     pub async fn native(width: u32, height: u32, body: &Assembly) -> Result<Self, String> {
-        Self::create(width, height, body).await
+        Self::create(width, height, body, None).await
     }
 
     #[cfg(target_arch = "wasm32")]
     pub async fn web(canvas: web_sys::HtmlCanvasElement, body: &Assembly) -> Result<Self, String> {
-        Self::create(canvas.width(), canvas.height(), body, canvas).await
+        Self::create(canvas.width(), canvas.height(), body, None, canvas).await
     }
 
     /// Check the caller's chosen geometry and material streams before upload.
@@ -160,13 +163,43 @@ impl Renderer {
         Self::web(canvas, body).await
     }
 
+    /// Upload only editable geometry. Static pages must be streamed and
+    /// verified in full before drawing or changing the model.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub async fn native_baked(
+        width: u32,
+        height: u32,
+        body: &Assembly,
+        manifest: BakeManifest,
+    ) -> Result<Self, String> {
+        Self::create(width, height, body, Some(manifest)).await
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    pub async fn web_baked(
+        canvas: web_sys::HtmlCanvasElement,
+        body: &Assembly,
+        manifest: BakeManifest,
+    ) -> Result<Self, String> {
+        Self::create(
+            canvas.width(),
+            canvas.height(),
+            body,
+            Some(manifest),
+            canvas,
+        )
+        .await
+    }
+
     async fn create(
         width: u32,
         height: u32,
         body: &Assembly,
+        manifest: Option<BakeManifest>,
         #[cfg(target_arch = "wasm32")] canvas: web_sys::HtmlCanvasElement,
     ) -> Result<Self, String> {
         dimensions(width, height)?;
+        let loading = manifest.map(|m| m.begin(body)).transpose()?;
 
         let instance = gpu::Instance::new(gpu::InstanceDescriptor::new_without_display_handle());
         #[cfg(target_arch = "wasm32")]
@@ -283,7 +316,11 @@ impl Renderer {
         };
         let finish = screen_pipeline("finish", format);
         let bounds = pages::privacy_bounds(body)?;
-        let pages = pages::upload(&device, body)?;
+        let pages = if loading.is_some() {
+            pages::build_pages(&device, body, Some(&[]))?
+        } else {
+            pages::upload(&device, body)?
+        };
         let targets = Targets::new(&device, width, height, format);
         Ok(Self {
             device,
@@ -293,6 +330,7 @@ impl Renderer {
             finish,
             bounds,
             pages,
+            loading,
             camera,
             targets,
             format,
@@ -312,6 +350,7 @@ impl Renderer {
     pub fn with_pose(mut self, body: &Assembly, lod: Lod) -> Result<Self, String> {
         lod.validate(body)?;
         self.bounds = pages::privacy_bounds(body)?;
+        self.loading = None;
         self.pages.clear();
         self.pages = pages::upload(&self.device, body)?;
         Ok(self)
@@ -320,7 +359,11 @@ impl Renderer {
     pub fn geometry_bytes(&self) -> u64 {
         self.pages
             .iter()
-            .map(|p| p.vertex.size() + p.index.size())
+            .map(|p| {
+                p.baked
+                    .as_ref()
+                    .map_or_else(|| p.vertex.size() + p.index.size(), |s| s.end - s.start)
+            })
             .sum()
     }
 
@@ -369,6 +412,7 @@ impl Renderer {
         pan: [f32; 2],
         scale: f32,
     ) -> Result<(), String> {
+        self.require_ready()?;
         if !pan.iter().all(|v| (-100.0..=100.0).contains(v))
             || !yaw.is_finite()
             || !pitch.is_finite()
@@ -460,8 +504,19 @@ impl Renderer {
                     {
                         continue;
                     }
-                    pass.set_vertex_buffer(0, page.vertex.slice(..));
-                    pass.set_index_buffer(page.index.slice(..), gpu::IndexFormat::Uint32);
+                    if let Some(slice) = &page.baked {
+                        if !slice.visible(&camera) {
+                            continue;
+                        }
+                        pass.set_vertex_buffer(0, page.vertex.slice(slice.start..slice.indices));
+                        pass.set_index_buffer(
+                            page.index.slice(slice.indices..slice.end),
+                            page.index_format,
+                        );
+                    } else {
+                        pass.set_vertex_buffer(0, page.vertex.slice(..));
+                        pass.set_index_buffer(page.index.slice(..), page.index_format);
+                    }
                     pass.draw_indexed(0..page.count, 0, 0..1);
                 }
             }

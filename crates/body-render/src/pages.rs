@@ -1,3 +1,4 @@
+pub(super) mod bake;
 mod fibres;
 mod ocular;
 mod shorts;
@@ -24,8 +25,10 @@ pub fn layer_names(body: &Assembly) -> Vec<String> {
 #[derive(Clone)]
 pub struct Page {
     fibre: Option<(usize, usize)>,
+    pub baked: Option<bake::Slice>,
     pub vertex: gpu::Buffer,
     pub index: gpu::Buffer,
+    pub index_format: gpu::IndexFormat,
     pub count: u32,
     pub bit: u32,
     pub transparent: bool,
@@ -75,6 +78,12 @@ impl Batch {
         if self.indices.is_empty() {
             return;
         }
+        out.push(self.upload(device, bit, false));
+        self.vertices.clear();
+        self.indices.clear();
+    }
+
+    fn upload(&self, device: &gpu::Device, bit: u32, transparent: bool) -> Page {
         let upload = |usage, contents: &[u8]| {
             device.create_buffer_init(&gpu::util::BufferInitDescriptor {
                 label: Some("Assembly page"),
@@ -82,40 +91,44 @@ impl Batch {
                 contents,
             })
         };
-        out.push(Page {
+        // Ribbon chunks have independent, local index domains. Keep the
+        // original u32 path for any future groom with more points per strand.
+        let (index, index_format) = if bit == HAIR && self.vertices.len() <= (1 << 16) {
+            let compact: Vec<u16> = self
+                .indices
+                .iter()
+                .map(|&i| u16::try_from(i).expect("valid local ribbon index"))
+                .collect();
+            (
+                upload(gpu::BufferUsages::INDEX, bytemuck::cast_slice(&compact)),
+                gpu::IndexFormat::Uint16,
+            )
+        } else {
+            (
+                upload(
+                    gpu::BufferUsages::INDEX,
+                    bytemuck::cast_slice(&self.indices),
+                ),
+                gpu::IndexFormat::Uint32,
+            )
+        };
+        Page {
             fibre: None,
+            baked: None,
             vertex: upload(
                 gpu::BufferUsages::VERTEX,
                 bytemuck::cast_slice(&self.vertices),
             ),
-            index: upload(
-                gpu::BufferUsages::INDEX,
-                bytemuck::cast_slice(&self.indices),
-            ),
+            index,
+            index_format,
             count: self.indices.len() as u32,
             bit,
-            transparent: false,
-        });
-        self.vertices.clear();
-        self.indices.clear();
+            transparent,
+        }
     }
 
-    fn append(
-        &mut self,
-        device: &gpu::Device,
-        out: &mut Vec<Page>,
-        bit: u32,
-        vertices: usize,
-        indices: usize,
-    ) -> Result<u32, String> {
-        let size = vertices * size_of::<[u32; 6]>() + indices * 4;
-        if size > LIMIT {
-            return Err("Object exceeds a 32 MiB page".into());
-        }
-        if self.vertices.len() * size_of::<[u32; 6]>() + self.indices.len() * 4 + size > LIMIT {
-            self.flush(device, out, bit);
-        }
-        Ok(self.vertices.len() as u32)
+    fn size(&self) -> usize {
+        self.vertices.len() * size_of::<[u32; 6]>() + self.indices.len() * 4
     }
 }
 
@@ -129,6 +142,7 @@ impl crate::Renderer {
     /// moving meshes. Build the whole replacement before publishing either
     /// the new guard or its corresponding anatomy.
     pub fn replace_preset(&mut self, body: &Assembly) -> Result<(), String> {
+        self.require_ready()?;
         let bounds = privacy_bounds(body)?;
         let pages = build_pages(&self.device, body, Some(&self.pages))?;
         self.pages = pages;
@@ -143,11 +157,17 @@ fn preset_layer(name: &str) -> bool {
     matches!(name.split_whitespace().next(), Some("T02" | "T09" | "T11"))
 }
 
-fn build_pages(
+pub(super) fn build_pages(
     device: &gpu::Device,
     body: &Assembly,
     resident: Option<&[Page]>,
 ) -> Result<Vec<Page>, String> {
+    if resident.is_none() && human_assembly::editable::is_sparse(body) {
+        return Err("Editable geometry requires a complete static upload".into());
+    }
+    if resident.is_some() && body.state_key().is_some_and(|key| !key.starts_with("fat/")) {
+        return Err("Static anatomy requires a rest composition".into());
+    }
     let names = layer_names(body);
     if names.len() != 25 || body.meshes.len() != 2164 || body.hair.len() != 22 {
         return Err("Expected the complete Blender assembly".into());
@@ -155,11 +175,56 @@ fn build_pages(
     let [lo, hi] = privacy_bounds(body)?;
     let mut pages = vec![];
     let mut batch = Batch::default();
+    surfaces(
+        body,
+        &names,
+        resident.is_some(),
+        |bit, transparent, part| {
+            pages.push(part.upload(device, bit, transparent));
+            Ok(())
+        },
+    )?;
+    if let Some(existing) = resident {
+        for (k, _) in names
+            .iter()
+            .enumerate()
+            .filter(|(_, name)| !preset_layer(name))
+        {
+            let bit = 1 << k;
+            pages.extend(existing.iter().filter(|p| p.bit == bit).cloned());
+        }
+        pages.sort_by_key(|page| page.bit);
+    }
+    fibres::upload(device, &body.hair, &mut pages, &mut batch)?;
+    // Keep the fitted garment independent of every layer toggle.
+    shorts::build(&mut batch, body, lo, hi)?;
+    batch.flush(device, &mut pages, 0);
+    Ok(pages)
+}
+
+// The cold renderer and native baker must visit exactly the same material
+// seams, page boundaries and translucent draws. Borrow one batch at a time.
+fn surfaces(
+    body: &Assembly,
+    names: &[String],
+    editable_only: bool,
+    mut emit: impl FnMut(u32, bool, &Batch) -> Result<(), String>,
+) -> Result<(), String> {
+    let mut batch = Batch::default();
+    let mut flush = |batch: &mut Batch, bit: u32, transparent: bool| -> Result<(), String> {
+        if !batch.indices.is_empty() {
+            emit(bit, transparent, batch)?;
+            batch.vertices.clear();
+            batch.indices.clear();
+        }
+        Ok(())
+    };
     let skin = body
         .skin_attributes
         .as_deref()
         .map(skin_palette)
         .transpose()?;
+    let compact = human_assembly::editable::is_sparse(body);
     let mut total = 0;
     let mut render_total = 0;
     let bases: Vec<_> = body
@@ -167,7 +232,9 @@ fn build_pages(
         .iter()
         .map(|m| {
             let offset = total;
-            total += 3 * m.original_vertices * m.original_slots;
+            if !compact || !m.vertices.is_empty() {
+                total += 3 * m.original_vertices * m.original_slots;
+            }
             if !m.vertices.is_empty() && m.original_vertices != m.vertices.len() {
                 let start = render_total;
                 render_total += 3 * m.vertices.len() * m.materials.len();
@@ -194,10 +261,7 @@ fn build_pages(
     }
     for (k, name) in names.iter().enumerate() {
         let bit = 1 << k;
-        if let Some(existing) = resident
-            && !preset_layer(name)
-        {
-            pages.extend(existing.iter().filter(|p| p.bit == bit).cloned());
+        if editable_only && !preset_layer(name) {
             continue;
         }
         for (id, mesh) in body
@@ -206,7 +270,7 @@ fn build_pages(
             .enumerate()
             .filter(|(_, m)| &m.layer == name)
         {
-            if resident.is_some()
+            if editable_only
                 && (mesh.vertices.len() != mesh.original_vertices
                     || mesh.triangles.len() != mesh.original_triangles)
             {
@@ -221,7 +285,7 @@ fn build_pages(
             let transparent = palette
                 .is_some_and(|colours| colours.first().is_some_and(|(c, _)| matches!(c[3], 2 | 5)));
             if transparent {
-                batch.flush(device, &mut pages, bit);
+                flush(&mut batch, bit, false)?;
             }
             let (offset, upgraded) = bases[id];
             let attrs = if upgraded {
@@ -232,34 +296,26 @@ fn build_pages(
                     .filter(|_| mesh.original_slots == mesh.materials.len())
             };
             let part = prepare(mesh, palette, attrs, offset)?;
-            let first_page = pages.len();
             for chunk in partition(part, LIMIT) {
-                let base = batch.append(
-                    device,
-                    &mut pages,
-                    bit,
-                    chunk.vertices.len(),
-                    chunk.indices.len(),
-                )?;
+                if chunk.size() > LIMIT {
+                    return Err("Object exceeds a 32 MiB page".into());
+                }
+                if batch.size() + chunk.size() > LIMIT {
+                    flush(&mut batch, bit, transparent)?;
+                }
+                let base = batch.vertices.len() as u32;
                 batch.vertices.extend(chunk.vertices);
                 batch
                     .indices
                     .extend(chunk.indices.into_iter().map(|i| base + i));
             }
             if transparent {
-                batch.flush(device, &mut pages, bit);
-                for page in &mut pages[first_page..] {
-                    page.transparent = true;
-                }
+                flush(&mut batch, bit, true)?;
             }
         }
-        batch.flush(device, &mut pages, bit);
+        flush(&mut batch, bit, false)?;
     }
-    fibres::upload(device, &body.hair, &mut pages, &mut batch)?;
-    // Keep the fitted garment independent of every layer toggle.
-    shorts::build(&mut batch, body, lo, hi)?;
-    batch.flush(device, &mut pages, 0);
-    Ok(pages)
+    Ok(())
 }
 
 pub(super) fn privacy_bounds(body: &Assembly) -> Result<[[f32; 3]; 2], String> {
@@ -426,10 +482,14 @@ fn prepare(
 // Split large tessellated objects at triangle boundaries. Never truncate an index
 // buffer or recompute a normal at a page seam.
 fn partition(part: Batch, limit: usize) -> Vec<Batch> {
-    let vertex_bytes = size_of::<[u32; 6]>();
-    if part.vertices.len() * vertex_bytes + part.indices.len() * 4 <= limit {
+    if part.size() <= limit {
         return vec![part];
     }
+    split_corners(&part, limit, usize::MAX)
+}
+
+fn split_corners(part: &Batch, limit: usize, max_vertices: usize) -> Vec<Batch> {
+    let vertex_bytes = size_of::<[u32; 6]>();
     let mut chunks = Vec::new();
     let mut chunk = Batch::default();
     let mut local = vec![u32::MAX; part.vertices.len()];
@@ -439,7 +499,9 @@ fn partition(part: Batch, limit: usize) -> Vec<Batch> {
             .iter()
             .filter(|&&id| local[id as usize] == u32::MAX)
             .count();
-        if (chunk.vertices.len() + extra) * vertex_bytes + (chunk.indices.len() + 3) * 4 > limit {
+        if chunk.vertices.len() + extra > max_vertices
+            || (chunk.vertices.len() + extra) * vertex_bytes + (chunk.indices.len() + 3) * 4 > limit
+        {
             chunks.push(std::mem::take(&mut chunk));
             for i in touched.drain(..) {
                 local[i] = u32::MAX;

@@ -6,6 +6,7 @@ use human_assembly::Hair;
 
 const POOLS: &str = include_str!("../../../../research/hair.csv");
 const MAX_RADIUS_M: f32 = 0.00025;
+pub(super) const CHUNK_GUIDES: usize = 4096;
 
 fn pigment(name: &str) -> Result<f32, String> {
     // The reviewed registry has unquoted region names and melanin in column seven.
@@ -134,8 +135,8 @@ fn build(
             .bytes()
             .fold(0u32, |s, c| s.wrapping_mul(31).wrapping_add(c.into()));
         let count = h.positions.len() / h.points;
-        for start in (0..count).step_by(4096) {
-            let end = (start + 4096).min(count);
+        for start in (0..count).step_by(CHUNK_GUIDES) {
+            let end = (start + CHUNK_GUIDES).min(count);
             // Original append reserves full guides but only charges emitted bytes.
             let worst = (end - start)
                 * (2 * h.points * size_of::<[u32; 6]>() + 6 * (h.points - 1) * size_of::<u32>());
@@ -165,7 +166,9 @@ fn build(
             }
             if let Some(page) = pages.get_mut(before) {
                 page.fibre = key;
-                used += (page.vertex.size() + page.index.size()) as usize;
+                // Keep the original logical u32 page breaks. Counting the new
+                // u16 buffer size here would reorder blended primitives.
+                used += page.vertex.size() as usize + page.count as usize * size_of::<u32>();
             }
         }
     }
@@ -183,6 +186,7 @@ impl crate::Renderer {
     /// Supply the complete groom in the original region order. Include every
     /// modified region in dirty, including banks becoming dormant or active.
     pub fn replace_groom_regions(&mut self, hair: &[Hair], dirty: &[&str]) -> Result<(), String> {
+        self.require_ready()?;
         let mut changed = Vec::new();
         build(
             &self.device,

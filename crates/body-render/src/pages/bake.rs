@@ -1,0 +1,323 @@
+//! Device-ready static surfaces. The manifest is pinned by the host, then
+//! each file is independently authenticated before allocating a GPU buffer.
+//! The editable skin, fat, ocular lining, ribbons and garment remain live.
+use super::{Page, layer_names, preset_layer};
+use crate::{Lod, Renderer};
+use glam::Vec3;
+use human_assembly::Assembly;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use wgpu::{self as gpu, util::DeviceExt};
+
+#[cfg(not(target_arch = "wasm32"))]
+mod writer;
+#[cfg(not(target_arch = "wasm32"))]
+pub use writer::bake_static;
+
+const MAX_CHUNK: usize = 16 * 1024 * 1024;
+const MAX_VERTICES: usize = 1 << 16;
+const VERSION: u32 = 1;
+
+fn name(lod: Lod) -> &'static str {
+    match lod {
+        Lod::Full => "full",
+        Lod::Viewport => "viewport",
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct Inventory {
+    layers: Vec<Layer>,
+    regions: usize,
+    strands: usize,
+    points: usize,
+    geometry_bytes: u64,
+    upgraded: usize,
+    sampled_skin: bool,
+    sampled_tissues: bool,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Layer {
+    name: String,
+    meshes: usize,
+    vertices: usize,
+    triangles: usize,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Draw {
+    layer: usize,
+    transparent: bool,
+    vertices: usize,
+    triangles: usize,
+    bounds: [[f32; 3]; 2],
+}
+
+impl Draw {
+    fn size(&self) -> usize {
+        // Each page is packed vertices followed by u16 triangle indices.
+        // A final unused halfword keeps the next draw four-byte aligned.
+        self.vertices * 24 + (self.triangles * 6).next_multiple_of(4)
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Chunk {
+    bytes: usize,
+    sha256: String,
+    pages: Vec<Draw>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Document {
+    version: u32,
+    lod: String,
+    inventory: Inventory,
+    chunks: Vec<Chunk>,
+}
+
+/// A checked description of a specific source detail level. Callers pin the
+/// exact JSON bytes separately. Never deserialize an unpinned asset pack.
+pub struct BakeManifest(Document);
+
+impl BakeManifest {
+    pub fn parse(raw: &str, lod: Lod) -> Result<Self, String> {
+        if raw.len() > 512 * 1024 {
+            return Err("Oversized static manifest".into());
+        }
+        let doc: Document = serde_json::from_str(raw).map_err(|e| e.to_string())?;
+        let inventory = &doc.inventory;
+        let (vertices, triangles, upgraded) = lod.topology();
+        if doc.version != VERSION
+            || doc.lod != name(lod)
+            || !inventory.sampled_skin
+            || !inventory.sampled_tissues
+            || inventory.upgraded != upgraded
+            || inventory.regions != 22
+            || inventory.strands != 204_380
+            || inventory.points != 1_433_542
+            || inventory.layers.len() != 25
+            || !(1..=128).contains(&doc.chunks.len())
+        {
+            return Err("Wrong static geometry revision or inventory".into());
+        }
+        let layers = &inventory.layers;
+        let mut totals = [0u64; 3];
+        let mut remaining = [0usize; 25];
+        for (i, layer) in layers.iter().enumerate() {
+            if layer.name.is_empty()
+                || (i > 0 && layer.name <= layers[i - 1].name)
+                || !(1..=2164).contains(&layer.meshes)
+                || !(1..=vertices).contains(&layer.vertices)
+                || !(1..=triangles).contains(&layer.triangles)
+            {
+                return Err("Invalid layer inventory".into());
+            }
+            totals[0] += layer.meshes as u64;
+            totals[1] += layer.vertices as u64;
+            totals[2] += layer.triangles as u64;
+            if !preset_layer(&layer.name) {
+                remaining[i] = layer.triangles;
+            }
+        }
+        if totals != [2164, vertices as u64, triangles as u64] {
+            return Err("Inconsistent static topology".into());
+        }
+        let mut previous = 0;
+        let mut static_bytes = 0;
+        for chunk in &doc.chunks {
+            if !(1..=MAX_CHUNK).contains(&chunk.bytes)
+                || chunk.pages.is_empty()
+                || chunk.sha256.len() != 64
+                || !chunk.sha256.bytes().all(|b| b.is_ascii_hexdigit())
+            {
+                return Err("Malformed static chunk".into());
+            }
+            let mut bytes = chunk.bytes;
+            for p in &chunk.pages {
+                if p.layer >= layers.len()
+                    || p.layer < previous
+                    || !(1..=MAX_VERTICES).contains(&p.vertices)
+                    || !(1..=MAX_CHUNK / 6).contains(&p.triangles)
+                    || (0..3).any(|i| p.bounds[0][i] > p.bounds[1][i])
+                    || p.bounds.iter().flatten().any(|v| !(-5.0..=5.0).contains(v))
+                {
+                    return Err("Malformed static page".into());
+                }
+                bytes = bytes.checked_sub(p.size()).ok_or("Truncated static page")?;
+                remaining[p.layer] = remaining[p.layer]
+                    .checked_sub(p.triangles)
+                    .ok_or("Unexpected static triangles")?;
+                previous = p.layer;
+            }
+            if bytes != 0 {
+                return Err("Trailing static bytes".into());
+            }
+            static_bytes += chunk.bytes as u64;
+        }
+        if remaining != [0; 25] || inventory.geometry_bytes <= static_bytes {
+            return Err("Incomplete static geometry".into());
+        }
+        Ok(Self(doc))
+    }
+
+    pub fn inventory(&self) -> serde_json::Value {
+        serde_json::to_value(&self.0.inventory).expect("serializable inventory")
+    }
+
+    pub fn count(&self) -> usize {
+        self.0.chunks.len()
+    }
+
+    pub fn size(&self, i: usize) -> usize {
+        self.0.chunks.get(i).map_or(0, |chunk| chunk.bytes)
+    }
+
+    pub fn chunk_mask(&self, i: usize) -> u32 {
+        self.0
+            .chunks
+            .get(i)
+            .map_or(0, |c| c.pages.iter().fold(0, |bits, p| bits | 1 << p.layer))
+    }
+
+    pub(crate) fn begin(self, body: &Assembly) -> Result<Stream, String> {
+        let names = layer_names(body);
+        if body.skin_attributes.is_none()
+            || body.tissue_attributes.is_none()
+            || names
+                .iter()
+                .ne(self.0.inventory.layers.iter().map(|layer| &layer.name))
+        {
+            return Err("Static and editable assemblies do not match".into());
+        }
+        for layer in &self.0.inventory.layers {
+            let group = body.meshes.iter().filter(|m| m.layer == layer.name);
+            if group.clone().count() != layer.meshes
+                || (preset_layer(&layer.name)
+                    && (group.clone().map(|m| m.vertices.len()).sum::<usize>() != layer.vertices
+                        || group.map(|m| m.triangles.len()).sum::<usize>() != layer.triangles))
+            {
+                return Err("Incorrect editable layer geometry".into());
+            }
+        }
+        Ok(Stream {
+            manifest: self,
+            next: 0,
+        })
+    }
+}
+
+pub(crate) struct Stream {
+    manifest: BakeManifest,
+    next: usize,
+}
+
+/// All slices of a chunk share one GPU allocation. The offsets are in bytes.
+#[derive(Clone)]
+pub(crate) struct Slice {
+    pub start: u64,
+    pub indices: u64,
+    pub end: u64,
+    center: Vec3,
+    extent: Vec3,
+}
+
+impl Slice {
+    /// Project the entire box onto the orthographic screen axes, using the
+    /// final camera after pan, scale and aspect adjustment. Expand by 0.1 mm
+    /// and a clip-space tolerance to retain edge samples under f32 rounding.
+    pub(crate) fn visible(&self, camera: &[[f32; 4]; 4]) -> bool {
+        let offset = self.center - Vec3::from_slice(&camera[3]);
+        camera[..2].iter().all(|axis| {
+            let dir = Vec3::from_slice(axis);
+            let near = offset.dot(dir).abs() - self.extent.dot(dir.abs());
+            near * axis[3].abs() <= 1.001
+        })
+    }
+}
+
+impl Renderer {
+    pub(crate) fn require_ready(&self) -> Result<(), String> {
+        if self.loading.is_some() {
+            return Err("Static geometry is still loading".into());
+        }
+        Ok(())
+    }
+
+    /// Submit one file in manifest order. A failed digest does not advance
+    /// the cursor. No decoded CPU copy is kept after the upload.
+    pub fn upload_baked(&mut self, i: usize, bytes: &[u8]) -> Result<(), String> {
+        let stream = self
+            .loading
+            .as_mut()
+            .ok_or("No static upload in progress")?;
+        let chunk = stream
+            .manifest
+            .0
+            .chunks
+            .get(i)
+            .ok_or("Unexpected static chunk")?;
+        if i != stream.next
+            || bytes.len() != chunk.bytes
+            || format!("{:x}", Sha256::digest(bytes)) != chunk.sha256
+        {
+            return Err(format!("Invalid or out-of-order static chunk {i}"));
+        }
+        let buffer = self
+            .device
+            .create_buffer_init(&gpu::util::BufferInitDescriptor {
+                label: Some("Static anatomy"),
+                usage: gpu::BufferUsages::VERTEX | gpu::BufferUsages::INDEX,
+                contents: bytes,
+            });
+        let mut start = 0;
+        for p in &chunk.pages {
+            let end = start + p.size() as u64;
+            let [lo, hi] = p.bounds.map(Vec3::from);
+            self.pages.push(Page {
+                fibre: None,
+                vertex: buffer.clone(),
+                index: buffer.clone(),
+                index_format: gpu::IndexFormat::Uint16,
+                count: (p.triangles * 3) as u32,
+                bit: 1 << p.layer,
+                transparent: p.transparent,
+                baked: Some(Slice {
+                    start,
+                    indices: start + (p.vertices * 24) as u64,
+                    end,
+                    center: (hi + lo) * 0.5,
+                    extent: (hi - lo) * 0.5 + Vec3::splat(0.0001),
+                }),
+            });
+            start = end;
+        }
+        stream.next += 1;
+        Ok(())
+    }
+
+    pub fn finish_baked(&mut self) -> Result<(), String> {
+        let stream = self
+            .loading
+            .as_ref()
+            .ok_or("No static upload in progress")?;
+        if stream.next != stream.manifest.count() {
+            return Err("Incomplete static upload".into());
+        }
+        // Stable ordering within a layer preserves transparent overlaps and
+        // depth ties. The garment is drawn first by the reversed traversal.
+        self.pages
+            .sort_by_key(|p| if p.bit == 0 { u32::MAX } else { p.bit });
+        self.loading = None;
+        Ok(())
+    }
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests;

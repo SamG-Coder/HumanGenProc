@@ -270,7 +270,7 @@ fn import(
     state: Option<&str>,
     pose: Option<impl Read>,
 ) -> Result<usize, String> {
-    if body.quality_applied || body.state_key != state {
+    if body.sparse_tissues || body.quality_applied || body.state_key != state {
         return Err("Render detail requires a matching, unmodified base state".into());
     }
     if format!("{:x}", Sha256::digest(manifest.as_bytes())) != PIN {

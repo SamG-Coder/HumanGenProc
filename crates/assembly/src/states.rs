@@ -54,6 +54,9 @@ fn replace(
     if body.state_key.is_some() || body.quality_applied {
         return Err("A state requires a freshly loaded assembly".into());
     }
+    if body.sparse_tissues && entry.meshes != PRESET_IDS {
+        return Err("Only complete composition states fit an editable assembly".into());
+    }
     let Positions {
         meshes: replacements,
         groom,
@@ -160,15 +163,36 @@ fn decode(body: &Assembly, entry: &Entry, bytes: &[u8]) -> Result<Positions, Str
 
 /// Every rest composition snapshot completely replaces these four surfaces
 /// and all hair positions. A pose or an eye capture cannot use this path.
-const PRESET_IDS: &[usize] = &[57, 1000, 1001, 1652];
+pub(super) const PRESET_IDS: &[usize] = &[57, 1000, 1001, 1652];
 
 pub struct Presets {
     scratch: Assembly,
-    rest_meshes: Vec<Vec<[f32; 3]>>,
-    rest_guides: Vec<Vec<[f32; 3]>>,
+    /// Only populated while a non-rest preset is staged. The original
+    /// vectors are moved here, never cloned, and returned by release().
+    rest: Option<Positions>,
 }
 
 impl Presets {
+    /// Move a checked editable pack into the composition workspace, keeping
+    /// exactly one copy of topology, guide data, rest positions and samples.
+    pub fn from_editable(body: Assembly) -> Result<Self, String> {
+        if !body.sparse_tissues
+            || body.state_key.is_some()
+            || body.quality_applied
+            || body.meshes.len() != 2164
+            || body.hair.len() != 22
+            || body.hair.iter().map(|g| g.anchors.len()).sum::<usize>() != 204_380
+            || body.skin_attributes.is_none()
+            || body.tissue_attributes.is_none()
+        {
+            return Err("Expected a complete unposed editable body".into());
+        }
+        Ok(Self {
+            scratch: body,
+            rest: None,
+        })
+    }
+
     /// Retain original topology only for the affected layers. Keep mesh IDs,
     /// layer names and original slot counts to address the tissue samples.
     pub fn capture(base: &Assembly) -> Result<Self, String> {
@@ -201,6 +225,7 @@ impl Presets {
         Ok(Self {
             scratch: Assembly {
                 meshes,
+                sparse_tissues: base.sparse_tissues,
                 hair: base.hair.clone(),
                 skin_attributes: None,
                 tissue_attributes: None,
@@ -209,12 +234,22 @@ impl Presets {
                 retessellated: Vec::new(),
                 quality_applied: false,
             },
-            rest_meshes: PRESET_IDS
-                .iter()
-                .map(|&i| base.meshes[i].vertices.clone())
-                .collect(),
-            rest_guides: base.hair.iter().map(|g| g.positions.clone()).collect(),
+            rest: None,
         })
+    }
+
+    /// After GPU upload the staged positions are disposable. The returned
+    /// guide banks from stage() remain owned by the editor.
+    pub fn release(&mut self) {
+        if let Some(rest) = self.rest.take() {
+            for (&id, vertices) in PRESET_IDS.iter().zip(rest.meshes) {
+                self.scratch.meshes[id].vertices = vertices;
+            }
+            for (bank, points) in self.scratch.hair.iter_mut().zip(rest.groom) {
+                bank.positions = points;
+            }
+            self.scratch.state_key = None;
+        }
     }
 
     /// Retain the verified surface samples in the rest template as well as
@@ -235,26 +270,35 @@ impl Presets {
         let Some(key) = base.state_key else {
             return Ok(());
         };
+        let original_mesh = |n: usize| match &self.rest {
+            Some(p) => &p.meshes[n],
+            None => &self.scratch.meshes[PRESET_IDS[n]].vertices,
+        };
+        let original_bank = |n: usize| match &self.rest {
+            Some(p) => &p.groom[n],
+            None => &self.scratch.hair[n].positions,
+        };
         if !key.starts_with("fat/")
             || changed(key) != Some(PRESET_IDS)
             || base.meshes.len() != self.scratch.meshes.len()
-            || PRESET_IDS.iter().zip(&self.rest_meshes).any(|(&i, rest)| {
-                base.meshes[i].vertices.len() != rest.len() || !base.meshes[i].normals.is_empty()
+            || PRESET_IDS.iter().enumerate().any(|(n, &i)| {
+                base.meshes[i].vertices.len() != original_mesh(n).len()
+                    || !base.meshes[i].normals.is_empty()
             })
-            || base.hair.len() != self.rest_guides.len()
+            || base.hair.len() != self.scratch.hair.len()
             || base
                 .hair
                 .iter()
-                .zip(&self.rest_guides)
-                .any(|(g, rest)| g.positions.len() != rest.len())
+                .enumerate()
+                .any(|(n, g)| g.positions.len() != original_bank(n).len())
         {
             return Err("Expected an original rest composition".into());
         }
-        for (&i, rest) in PRESET_IDS.iter().zip(&self.rest_meshes) {
-            base.meshes[i].vertices.copy_from_slice(rest);
+        for (n, &i) in PRESET_IDS.iter().enumerate() {
+            base.meshes[i].vertices.copy_from_slice(original_mesh(n));
         }
-        for (g, rest) in base.hair.iter_mut().zip(&self.rest_guides) {
-            g.positions.copy_from_slice(rest);
+        for (n, g) in base.hair.iter_mut().enumerate() {
+            g.positions.copy_from_slice(original_bank(n));
         }
         base.state_key = None;
         Ok(())
@@ -274,33 +318,31 @@ impl Presets {
         bytes: &[u8],
         beard: &[u8],
     ) -> Result<(&Assembly, Vec<super::Hair>), String> {
+        self.release();
         let body = &mut self.scratch;
-        if key.is_empty() && bytes.is_empty() {
-            for (&i, original) in PRESET_IDS.iter().zip(&self.rest_meshes) {
-                body.meshes[i].vertices.clone_from(original);
+        if !key.is_empty() || !bytes.is_empty() {
+            let (&key, entry) = table()
+                .get_key_value(key)
+                .filter(|(k, e)| k.starts_with("fat/") && e.meshes == PRESET_IDS)
+                .ok_or("Not a complete composition preset")?;
+            let mut locations = decode(body, entry, bytes)?;
+            for (&id, vertices) in PRESET_IDS.iter().zip(&mut locations.meshes) {
+                std::mem::swap(&mut body.meshes[id].vertices, vertices);
             }
-            for (g, original) in body.hair.iter_mut().zip(&self.rest_guides) {
-                g.positions.clone_from(original);
+            for (bank, points) in body.hair.iter_mut().zip(&mut locations.groom) {
+                std::mem::swap(&mut bank.positions, points);
             }
-            body.state_key = None;
-        } else {
-            if !key.starts_with("fat/") || changed(key) != Some(PRESET_IDS) {
-                return Err("Not a complete composition preset".into());
-            }
-            // All changed arrays are absolute and exhaustive. The decoder
-            // stages and validates the entire new stream before replacing any.
-            body.state_key = None;
-            apply(body, key, bytes)?;
+            body.state_key = Some(key);
+            self.rest = Some(locations);
         }
-        let original = body.hair.clone();
-        let result = if beard.is_empty() {
-            Ok(())
-        } else {
-            super::beard::activate(body, beard)
-        };
-        let guides = std::mem::replace(&mut body.hair, original);
-        result?;
-        Ok((body, guides))
+        let mut guides = body.hair.clone();
+        if !beard.is_empty()
+            && let Err(error) = super::beard::activate_guides(&body.meshes, &mut guides, beard)
+        {
+            self.release();
+            return Err(error);
+        }
+        Ok((&self.scratch, guides))
     }
 }
 
@@ -386,6 +428,7 @@ mod tests {
     fn detached_payload_is_atomic_and_valid_state_is_single_use() {
         let mut body = Assembly {
             skin_attributes: None,
+            sparse_tissues: false,
             meshes: vec![crate::Mesh {
                 normals: vec![],
                 original_vertices: 3,
