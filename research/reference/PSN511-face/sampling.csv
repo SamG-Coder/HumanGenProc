@@ -1,0 +1,11 @@
+surface,approx_region,edges,p10_mm,median_mm,p90_mm
+skinbase,lid region,1110,0.67,1.878,2.725
+skinbase,nose flank,1109,1.122,2.123,3.315
+skinbase,mouth corners,1296,0.697,1.31,2.212
+skinbase,lip region,1406,0.946,1.558,2.137
+skinbase,ear,16350,0.498,1.072,2.328
+body,lid region,291,2.581,4.011,6.297
+body,nose flank,214,2.908,4.574,6.665
+body,mouth corners,96,3.254,4.328,6.185
+body,lip region,124,3.049,4.676,7.203
+body,ear,1596,2.353,3.898,5.983

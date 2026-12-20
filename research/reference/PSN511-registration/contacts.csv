@@ -1,0 +1,133 @@
+frame,object,nearest sampled vertex to sclera mm,sclera triangle pairs,cornea triangle pairs,max travel mm
+240,Superior tarsus.l,1.1307,0,0,0.0
+240,Inferior tarsus.l,0.8859,0,0,0.0
+240,Levator palpebrae superioris.l,1.4846,0,0,0.0
+240,Palpebral part of orbicularis oculi.l,0.9543,0,0,0.0
+240,Orbital part of orbicularis oculi.l,2.5258,0,0,0.0
+240,Superior rectus muscle.l,0.0,5,0,0.0
+240,Inferior rectus muscle.l,0.0,9,0,0.0
+240,Lateral rectus muscle.l,0.0,7,0,0.0
+240,Medial rectus muscle.l,0.0,6,0,0.0
+240,Superior oblique muscle.l,0.0,0,0,0.0
+240,Inferior oblique muscle.l,0.0,0,0,0.0
+240,Superior tarsus.r,1.1468,0,0,0.0
+240,Inferior tarsus.r,0.8937,0,0,0.0
+240,Levator palpebrae superioris.r,1.5164,0,0,0.0
+240,Palpebral part of orbicularis oculi.r,0.97,0,0,0.0
+240,Orbital part of orbicularis oculi.r,2.5484,0,0,0.0
+240,Superior rectus muscle.r,0.0,5,0,0.0
+240,Inferior rectus muscle.r,0.0,0,0,0.0
+240,Lateral rectus muscle.r,0.0,0,0,0.0
+240,Medial rectus muscle.r,0.0,6,0,0.0
+240,Superior oblique muscle.r,0.0,0,0,0.0
+240,Inferior oblique muscle.r,0.0,0,0,0.0
+291,Superior tarsus.l,1.0948,0,0,1.6599
+291,Inferior tarsus.l,0.9275,0,0,1.2074
+291,Levator palpebrae superioris.l,1.5173,0,0,1.5815
+291,Palpebral part of orbicularis oculi.l,0.9848,0,0,2.2372
+291,Orbital part of orbicularis oculi.l,2.7098,0,0,0.0
+291,Superior rectus muscle.l,0.0001,5,0,3.3771
+291,Inferior rectus muscle.l,0.0001,9,0,3.4658
+291,Lateral rectus muscle.l,0.0,7,0,2.8149
+291,Medial rectus muscle.l,0.0,6,0,2.3305
+291,Superior oblique muscle.l,0.0,6,0,3.5064
+291,Inferior oblique muscle.l,0.0,0,0,3.0813
+291,Superior tarsus.r,1.1147,0,0,1.6618
+291,Inferior tarsus.r,0.9389,0,0,1.2068
+291,Levator palpebrae superioris.r,1.5409,0,0,1.5821
+291,Palpebral part of orbicularis oculi.r,0.9974,0,0,2.2378
+291,Orbital part of orbicularis oculi.r,2.7316,0,0,0.0
+291,Superior rectus muscle.r,0.0001,5,0,3.3801
+291,Inferior rectus muscle.r,0.0,0,0,3.468
+291,Lateral rectus muscle.r,0.0,7,0,2.8127
+291,Medial rectus muscle.r,0.0,0,0,2.3343
+291,Superior oblique muscle.r,0.0,0,0,3.5081
+291,Inferior oblique muscle.r,0.0,0,0,3.0799
+310,Superior tarsus.l,1.2124,0,0,2.1774
+310,Inferior tarsus.l,0.8704,0,0,1.5843
+310,Levator palpebrae superioris.l,1.3529,0,0,2.0747
+310,Palpebral part of orbicularis oculi.l,0.9002,0,0,2.9334
+310,Orbital part of orbicularis oculi.l,2.0431,0,0,0.0
+310,Superior rectus muscle.l,0.0001,5,0,4.4225
+310,Inferior rectus muscle.l,0.0,8,0,4.5385
+310,Lateral rectus muscle.l,0.0,7,0,3.692
+310,Medial rectus muscle.l,0.0,5,0,3.0517
+310,Superior oblique muscle.l,0.0,6,0,4.5916
+310,Inferior oblique muscle.l,0.0,6,0,4.0362
+310,Superior tarsus.r,1.2257,0,0,2.1799
+310,Inferior tarsus.r,0.8797,0,0,1.5835
+310,Levator palpebrae superioris.r,1.3784,0,0,2.0755
+310,Palpebral part of orbicularis oculi.r,0.91,0,0,2.9342
+310,Orbital part of orbicularis oculi.r,2.0747,0,0,0.0
+310,Superior rectus muscle.r,0.0,5,0,4.4263
+310,Inferior rectus muscle.r,0.0001,0,0,4.5414
+310,Lateral rectus muscle.r,0.0,7,0,3.6891
+310,Medial rectus muscle.r,0.0,6,0,3.0567
+310,Superior oblique muscle.r,0.0,6,0,4.5939
+310,Inferior oblique muscle.r,0.0,0,0,4.0344
+256,Superior tarsus.l,0.8316,0,0,0.0
+256,Inferior tarsus.l,0.7937,0,0,0.0
+256,Levator palpebrae superioris.l,1.3078,0,0,0.0
+256,Palpebral part of orbicularis oculi.l,0.7917,0,0,0.0
+256,Orbital part of orbicularis oculi.l,2.5686,0,0,0.0
+256,Superior rectus muscle.l,0.0,5,0,3.443
+256,Inferior rectus muscle.l,0.0,9,0,3.9424
+256,Lateral rectus muscle.l,0.0,7,0,4.9583
+256,Medial rectus muscle.l,0.0,6,0,4.9663
+256,Superior oblique muscle.l,0.0,0,0,4.5221
+256,Inferior oblique muscle.l,0.0,0,0,4.9762
+256,Superior tarsus.r,1.1062,0,0,0.0
+256,Inferior tarsus.r,1.0399,0,0,0.0
+256,Levator palpebrae superioris.r,1.2145,0,0,0.0
+256,Palpebral part of orbicularis oculi.r,1.11,0,0,0.0
+256,Orbital part of orbicularis oculi.r,2.3062,0,0,0.0
+256,Superior rectus muscle.r,0.0,5,0,3.4419
+256,Inferior rectus muscle.r,0.0,0,0,3.9389
+256,Lateral rectus muscle.r,0.0,0,0,4.9624
+256,Medial rectus muscle.r,0.0,0,0,4.9658
+256,Superior oblique muscle.r,0.0,0,0,4.5219
+256,Inferior oblique muscle.r,0.0,6,0,4.9775
+273,Superior tarsus.l,1.0755,0,0,0.0
+273,Inferior tarsus.l,1.0384,0,0,0.0
+273,Levator palpebrae superioris.l,1.1673,0,0,0.0
+273,Palpebral part of orbicularis oculi.l,1.1128,0,0,0.0
+273,Orbital part of orbicularis oculi.l,2.2586,0,0,0.0
+273,Superior rectus muscle.l,0.0,5,0,3.5922
+273,Inferior rectus muscle.l,0.0,9,0,4.1132
+273,Lateral rectus muscle.l,0.0,7,0,5.1707
+273,Medial rectus muscle.l,0.0,5,0,5.1793
+273,Superior oblique muscle.l,0.0,6,0,4.7159
+273,Inferior oblique muscle.l,0.0,0,0,5.1895
+273,Superior tarsus.r,0.8323,0,0,0.0
+273,Inferior tarsus.r,0.8021,0,0,0.0
+273,Levator palpebrae superioris.r,1.2893,0,0,0.0
+273,Palpebral part of orbicularis oculi.r,0.8014,0,0,0.0
+273,Orbital part of orbicularis oculi.r,2.5803,0,0,0.0
+273,Superior rectus muscle.r,0.0,5,0,3.591
+273,Inferior rectus muscle.r,0.0,0,0,4.1095
+273,Lateral rectus muscle.r,0.0,0,0,5.1751
+273,Medial rectus muscle.r,0.0,6,0,5.1788
+273,Superior oblique muscle.r,0.0,0,0,4.7156
+273,Inferior oblique muscle.r,0.0,0,0,5.1908
+351,Superior tarsus.l,1.2143,0,0,0.0
+351,Inferior tarsus.l,0.932,0,0,0.0
+351,Levator palpebrae superioris.l,1.4247,0,0,0.0
+351,Palpebral part of orbicularis oculi.l,0.9625,0,0,0.0
+351,Orbital part of orbicularis oculi.l,2.4754,0,0,0.0
+351,Superior rectus muscle.l,0.0,5,0,0.7496
+351,Inferior rectus muscle.l,0.0,8,0,0.8584
+351,Lateral rectus muscle.l,0.0,7,0,1.0848
+351,Medial rectus muscle.l,0.0,5,0,1.0862
+351,Superior oblique muscle.l,0.0,0,0,0.9894
+351,Inferior oblique muscle.l,0.0,0,0,1.0887
+351,Superior tarsus.r,1.2334,0,0,0.0
+351,Inferior tarsus.r,0.9463,0,0,0.0
+351,Levator palpebrae superioris.r,1.4547,0,0,0.0
+351,Palpebral part of orbicularis oculi.r,0.9755,0,0,0.0
+351,Orbital part of orbicularis oculi.r,2.5114,0,0,0.0
+351,Superior rectus muscle.r,0.0,5,0,0.7493
+351,Inferior rectus muscle.r,0.0,0,0,0.8577
+351,Lateral rectus muscle.r,0.0,0,0,1.0857
+351,Medial rectus muscle.r,0.0,5,0,1.0861
+351,Superior oblique muscle.r,0.0,0,0,0.9893
+351,Inferior oblique muscle.r,0.0,0,0,1.089

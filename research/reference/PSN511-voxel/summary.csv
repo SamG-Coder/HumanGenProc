@@ -1,0 +1,15 @@
+setting,first,second,object_pairs,triangle_pairs
+12,bone,fat,80,41369
+12,fat,skin,1,160
+12,muscle,fat,177,51486
+18,bone,fat,108,51627
+18,fat,skin,1,4130
+18,muscle,fat,200,57165
+25,bone,fat,111,73592
+25,fat,skin,1,10570
+25,muscle,fat,226,48743
+32,bone,fat,115,91967
+32,fat,skin,1,13951
+32,muscle,fat,246,48527
+all,bone,muscle,1343,421449
+all,muscle,muscle,1810,545753

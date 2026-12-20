@@ -1,0 +1,9 @@
+bone,muscle,vertices,inside_all_3,inside_deeper_than_1mm,max_confirmed_mm,ambiguous,xyz_deepest_mm
+Cranium,Sternocleidomastoid muscle.l,2472,398,355,9.122,0,[  55.35   15.9  1591.91]
+Cranium,Sternocleidomastoid muscle.r,2472,394,345,9.227,10,[ -56.96   19.29 1593.88]
+Cranium,Temporalis muscle.l,5126,943,701,9.397,11,[  51.68  -65.95 1587.11]
+Cranium,Temporalis muscle.r,5126,946,708,9.361,44,[ -47.25  -67.67 1584.17]
+Mandible,Platysma.l,3276,321,235,6.539,2,[  43.    -32.91 1534.66]
+Mandible,Platysma.r,3276,316,235,6.616,4,[ -42.97  -33.16 1534.68]
+Scapula - left,Serratus anterior muscle.l,12618,524,286,5.023,13,[  85.26  113.08 1290.9 ]
+Scapula - right,Serratus anterior muscle.r,12618,462,224,4.799,3,[ -85.32  113.09 1290.76]

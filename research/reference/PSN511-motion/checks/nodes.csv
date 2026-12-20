@@ -1,0 +1,487 @@
+name,kind,parent,region,head_x_mm,head_y_mm,head_z_mm,tail_x_mm,tail_y_mm,tail_z_mm,note
+M | Pelvis,joint,,,0.483818,-0.011996,906.211212,0.483818,11.988004,906.211212,
+Hip bone - left,mesh,M | Pelvis,Pelvis,46.370949,61.345307,968.577973,88.148592,-2.5e-05,905.43504,"Closed pelvic ring, both sides share a root"
+Hip bone - right,mesh,M | Pelvis,Pelvis,-46.0695,56.74823,970.983323,-87.180955,-0.023966,906.987383,"Closed pelvic ring, both sides share a root"
+M | SI,joint,M | Pelvis,,0.0,59.046768,969.780648,0.0,71.046768,969.780648,
+Sacrum,mesh,M | SI,Pelvis,0.0,59.046768,969.780648,0.0,28.5,996.472716,
+M | S5 Co1,joint,Sacrum,,0.15715,83.915656,899.504723,0.15715,95.915656,899.504723,
+Coccyx,mesh,M | S5 Co1,Pelvis,0.15715,83.915656,899.504723,-0.446907,70.013001,869.212147,
+M | L5 over Sacrum,joint,Sacrum,,0.0,28.5,996.472716,0.0,40.5,996.472716,Normalised spine.csv per-level excursion
+L5,mesh,M | L5 over Sacrum,Spine,0.0,28.5,996.472716,0.0,20.0,1029.328462,
+M | L4 over L5,joint,L5,,0.0,20.0,1029.328462,0.0,32.0,1029.328462,Normalised spine.csv per-level excursion
+L4,mesh,M | L4 over L5,Spine,0.0,20.0,1029.328462,0.0,13.0,1062.879502,
+M | L3 over L4,joint,L4,,0.0,13.0,1062.879502,0.0,25.0,1062.879502,Normalised spine.csv per-level excursion
+L3,mesh,M | L3 over L4,Spine,0.0,13.0,1062.879502,0.0,11.5,1095.027422,
+M | L2 over L3,joint,L3,,0.0,11.5,1095.027422,0.0,23.5,1095.027422,Normalised spine.csv per-level excursion
+L2,mesh,M | L2 over L3,Spine,0.0,11.5,1095.027422,0.0,14.0,1126.542866,
+M | L1 over L2,joint,L2,,0.0,14.0,1126.542866,0.0,26.0,1126.542866,Normalised spine.csv per-level excursion
+L1,mesh,M | L1 over L2,Spine,0.0,14.0,1126.542866,0.0,18.0,1156.401086,
+M | T12 over L1,joint,L1,,0.0,18.0,1156.401086,0.0,30.0,1156.401086,Normalised spine.csv per-level excursion
+T12,mesh,M | T12 over L1,Spine,0.0,18.0,1156.401086,0.0,23.0,1184.686958,
+M | T11 over T12,joint,T12,,0.0,23.0,1184.686958,0.0,35.0,1184.686958,Normalised spine.csv per-level excursion
+T11,mesh,M | T11 over T12,Spine,0.0,23.0,1184.686958,0.0,29.5,1211.135654,
+M | T10 over T11,joint,T11,,0.0,29.5,1211.135654,0.0,41.5,1211.135654,Normalised spine.csv per-level excursion
+T10,mesh,M | T10 over T11,Spine,0.0,29.5,1211.135654,0.0,36.0,1237.186313,
+M | T9 over T10,joint,T10,,0.0,36.0,1237.186313,0.0,48.0,1237.186313,Normalised spine.csv per-level excursion
+T9,mesh,M | T9 over T10,Spine,0.0,36.0,1237.186313,0.0,41.0,1262.542651,
+M | T8 over T9,joint,T9,,0.0,41.0,1262.542651,0.0,53.0,1262.542651,Normalised spine.csv per-level excursion
+T8,mesh,M | T8 over T9,Spine,0.0,41.0,1262.542651,0.0,44.0,1287.590483,
+M | T7 over T8,joint,T8,,0.0,44.0,1287.590483,0.0,56.0,1287.590483,Normalised spine.csv per-level excursion
+T7,mesh,M | T7 over T8,Spine,0.0,44.0,1287.590483,0.0,45.0,1312.520332,
+M | T6 over T7,joint,T7,,0.0,45.0,1312.520332,0.0,57.0,1312.520332,Normalised spine.csv per-level excursion
+T6,mesh,M | T6 over T7,Spine,0.0,45.0,1312.520332,0.0,44.0,1337.133289,
+M | T5 over T6,joint,T6,,0.0,44.0,1337.133289,0.0,56.0,1337.133289,Normalised spine.csv per-level excursion
+T5,mesh,M | T5 over T6,Spine,0.0,44.0,1337.133289,0.0,40.5,1361.15677,
+M | T4 over T5,joint,T5,,0.0,40.5,1361.15677,0.0,52.5,1361.15677,Normalised spine.csv per-level excursion
+T4,mesh,M | T4 over T5,Spine,0.0,40.5,1361.15677,0.0,35.0,1384.698621,
+M | T3 over T4,joint,T4,,0.0,35.0,1384.698621,0.0,47.0,1384.698621,Normalised spine.csv per-level excursion
+T3,mesh,M | T3 over T4,Spine,0.0,35.0,1384.698621,0.0,28.5,1407.09332,
+M | T2 over T3,joint,T3,,0.0,28.5,1407.09332,0.0,40.5,1407.09332,Normalised spine.csv per-level excursion
+T2,mesh,M | T2 over T3,Spine,0.0,28.5,1407.09332,0.0,21.5,1429.130574,
+M | T1 over T2,joint,T2,,0.0,21.5,1429.130574,0.0,33.5,1429.130574,Normalised spine.csv per-level excursion
+T1,mesh,M | T1 over T2,Spine,0.0,21.5,1429.130574,0.0,15.0,1451.181226,
+M | C7 over T1,joint,T1,,0.0,15.0,1451.181226,0.0,27.0,1451.181226,Normalised neck.csv per-level excursion
+C7,mesh,M | C7 over T1,Spine,0.0,15.0,1451.181226,0.0,8.5,1471.504438,
+M | C6 over C7,joint,C7,,0.0,8.5,1471.504438,0.0,20.5,1471.504438,Normalised neck.csv per-level excursion
+C6,mesh,M | C6 over C7,Spine,0.0,8.5,1471.504438,0.0,3.0,1492.305481,
+M | C5 over C6,joint,C6,,0.0,3.0,1492.305481,0.0,15.0,1492.305481,Normalised neck.csv per-level excursion
+C5,mesh,M | C5 over C6,Spine,0.0,3.0,1492.305481,0.0,0.0,1512.898984,
+M | C4 over C5,joint,C5,,0.0,0.0,1512.898984,0.0,12.0,1512.898984,Normalised neck.csv per-level excursion
+C4,mesh,M | C4 over C5,Spine,0.0,0.0,1512.898984,0.0,-0.5,1533.662759,
+M | C3 over C4,joint,C4,,0.0,-0.5,1533.662759,0.0,11.5,1533.662759,Normalised neck.csv per-level excursion
+C3,mesh,M | C3 over C4,Spine,0.0,-0.5,1533.662759,0.0,3.0,1552.412578,
+M | C2 over C3,joint,C3,,0.0,3.0,1552.412578,0.0,15.0,1552.412578,Normalised neck.csv per-level excursion
+C2,mesh,M | C2 over C3,Spine,0.0,3.0,1552.412578,0.13164,6.326267,1580.10223,
+M | C1 over C2,joint,C2,,0.13164,6.326267,1580.10223,0.13164,18.326267,1580.10223,Normalised neck.csv per-level excursion
+C1,mesh,M | C1 over C2,Spine,0.13164,6.326267,1580.10223,0.001916,9.696927,1602.820431,
+M | Cranium over C1,joint,C1,,0.001916,9.696927,1602.820431,0.001916,21.696927,1602.820431,Normalised neck.csv per-level excursion
+Cranium,mesh,M | Cranium over C1,Head,0.001916,9.696927,1602.820431,0.006579,-3.295134,1711.387003,
+M | Rib 1 - left seat,joint,T1,,20.104907,25.69255,1443.492043,20.104907,37.69255,1443.492043,"Centred, estimated costal head glide under full inspiration"
+M | Rib 1 - left,joint,M | Rib 1 - left seat,,20.104907,25.69255,1443.492043,27.35818,16.132736,1443.492043,"Rib neck and head, side-specific full excursion"
+Rib 1 - left,mesh,M | Rib 1 - left,Chest,20.104907,25.69255,1443.492043,42.339823,-61.295373,1404.885071,"Rib neck and head, side-specific full excursion"
+M | Rib 2 - left seat,joint,T2,,19.358898,30.223734,1425.384853,19.358898,42.223734,1425.384853,"Centred, estimated costal head glide under full inspiration"
+M | Rib 2 - left,joint,M | Rib 2 - left seat,,19.358898,30.223734,1425.384853,27.60073,21.501795,1425.384853,"Rib neck and head, side-specific full excursion"
+Rib 2 - left,mesh,M | Rib 2 - left,Chest,19.358898,30.223734,1425.384853,44.302806,-75.529388,1366.745411,"Rib neck and head, side-specific full excursion"
+M | Rib 3 - left seat,joint,T3,,19.456986,37.582993,1403.795009,19.456986,49.582993,1403.795009,"Centred, estimated costal head glide under full inspiration"
+M | Rib 3 - left,joint,M | Rib 3 - left seat,,19.456986,37.582993,1403.795009,27.809085,28.966587,1403.795009,"Rib neck and head, side-specific full excursion"
+Rib 3 - left,mesh,M | Rib 3 - left,Chest,19.456986,37.582993,1403.795009,50.777892,-86.76021,1336.717131,"Rib neck and head, side-specific full excursion"
+M | Rib 4 - left seat,joint,T4,,19.299887,43.855038,1380.908593,19.299887,55.855038,1380.908593,"Centred, estimated costal head glide under full inspiration"
+M | Rib 4 - left,joint,M | Rib 4 - left seat,,19.299887,43.855038,1380.908593,27.589753,35.178742,1380.908593,"Rib neck and head, side-specific full excursion"
+Rib 4 - left,mesh,M | Rib 4 - left,Chest,19.299887,43.855038,1380.908593,54.205186,-92.810111,1303.185815,"Rib neck and head, side-specific full excursion"
+M | Rib 5 - left,joint,T5,,19.177454,48.716171,1357.310585,26.772802,39.425816,1357.310585,"Rib neck and head, side-specific full excursion"
+Rib 5 - left,mesh,M | Rib 5 - left,Chest,19.177454,48.716171,1357.310585,60.176534,-97.713026,1272.647557,"Rib neck and head, side-specific full excursion"
+M | Rib 6 - left,joint,T6,,20.066255,51.568608,1333.228368,27.646331,42.265788,1333.228368,"Rib neck and head, side-specific full excursion"
+Rib 6 - left,mesh,M | Rib 6 - left,Chest,20.066255,51.568608,1333.228368,72.415013,-100.702743,1243.816102,"Rib neck and head, side-specific full excursion"
+M | Rib 7 - left,joint,T7,,19.990365,51.893847,1308.280894,27.57688,42.596278,1308.280894,"Rib neck and head, side-specific full excursion"
+Rib 7 - left,mesh,M | Rib 7 - left,Chest,19.990365,51.893847,1308.280894,85.335574,-98.776551,1217.509601,"Rib neck and head, side-specific full excursion"
+M | Rib 8 - left,joint,T8,,20.800044,50.523728,1283.012912,27.720764,40.720482,1283.012912,"Rib neck and head, side-specific full excursion"
+Rib 8 - left,mesh,M | Rib 8 - left,Chest,20.800044,50.523728,1283.012912,99.285784,-90.814618,1192.806371,"Rib neck and head, side-specific full excursion"
+M | Rib 9 - left,joint,T9,,21.655908,46.946933,1257.711187,28.223315,36.903569,1257.711187,"Rib neck and head, side-specific full excursion"
+Rib 9 - left,mesh,M | Rib 9 - left,Chest,21.655908,46.946933,1257.711187,114.46122,-76.51217,1171.766522,"Rib neck and head, side-specific full excursion"
+M | Rib 10 - left,joint,T10,,23.115251,40.505953,1226.198792,30.491654,31.040824,1226.198792,"Rib neck and head, side-specific full excursion"
+Rib 10 - left,mesh,M | Rib 10 - left,Chest,23.115251,40.505953,1226.198792,125.17542,-54.359083,1155.029488,"Rib neck and head, side-specific full excursion"
+M | Rib 11 - left,joint,T11,,24.365547,33.276411,1199.152301,33.877035,25.959882,1199.152301,"Floating rib, inferred without a measured per-level excursion"
+Rib 11 - left,mesh,M | Rib 11 - left,Chest,24.365547,33.276411,1199.152301,129.42741,-6.887534,1140.177023,"Floating rib, inferred without a measured per-level excursion"
+M | Rib 12 - left,joint,T12,,25.487215,27.008799,1172.114148,34.998703,19.69227,1172.114148,"Floating rib, inferred without a measured per-level excursion"
+Rib 12 - left,mesh,M | Rib 12 - left,Chest,25.487215,27.008799,1172.114148,90.683745,29.327654,1125.690166,"Floating rib, inferred without a measured per-level excursion"
+M | Rib 1 - right seat,joint,T1,,-20.110693,25.694713,1443.505061,-20.110693,37.694713,1443.505061,"Centred, estimated costal head glide under full inspiration"
+M | Rib 1 - right,joint,M | Rib 1 - right seat,,-20.110693,25.694713,1443.505061,-27.363966,16.134899,1443.505061,"Rib neck and head, side-specific full excursion"
+Rib 1 - right,mesh,M | Rib 1 - right,Chest,-20.110693,25.694713,1443.505061,-42.339823,-61.295373,1404.885071,"Rib neck and head, side-specific full excursion"
+M | Rib 2 - right seat,joint,T2,,-19.34816,30.349084,1425.283366,-19.34816,42.349084,1425.283366,"Centred, estimated costal head glide under full inspiration"
+M | Rib 2 - right,joint,M | Rib 2 - right seat,,-19.34816,30.349084,1425.283366,-27.589992,21.627145,1425.283366,"Rib neck and head, side-specific full excursion"
+Rib 2 - right,mesh,M | Rib 2 - right,Chest,-19.34816,30.349084,1425.283366,-44.302806,-75.529388,1366.745411,"Rib neck and head, side-specific full excursion"
+M | Rib 3 - right seat,joint,T3,,-19.451535,37.456759,1403.908805,-19.451535,49.456759,1403.908805,"Centred, estimated costal head glide under full inspiration"
+M | Rib 3 - right,joint,M | Rib 3 - right seat,,-19.451535,37.456759,1403.908805,-27.803634,28.840353,1403.908805,"Rib neck and head, side-specific full excursion"
+Rib 3 - right,mesh,M | Rib 3 - right,Chest,-19.451535,37.456759,1403.908805,-50.777892,-86.76021,1336.717131,"Rib neck and head, side-specific full excursion"
+M | Rib 4 - right seat,joint,T4,,-19.320161,43.524531,1381.17097,-19.320161,55.524531,1381.17097,"Centred, estimated costal head glide under full inspiration"
+M | Rib 4 - right,joint,M | Rib 4 - right seat,,-19.320161,43.524531,1381.17097,-27.610027,34.848234,1381.17097,"Rib neck and head, side-specific full excursion"
+Rib 4 - right,mesh,M | Rib 4 - right,Chest,-19.320161,43.524531,1381.17097,-54.210351,-92.809332,1303.188071,"Rib neck and head, side-specific full excursion"
+M | Rib 5 - right,joint,T5,,-19.254907,48.541423,1357.423897,-26.850254,39.251068,1357.423897,"Rib neck and head, side-specific full excursion"
+Rib 5 - right,mesh,M | Rib 5 - right,Chest,-19.254907,48.541423,1357.423897,-60.176534,-97.713026,1272.647557,"Rib neck and head, side-specific full excursion"
+M | Rib 6 - right,joint,T6,,-20.075181,51.578916,1333.157175,-27.655256,42.276097,1333.157175,"Rib neck and head, side-specific full excursion"
+Rib 6 - right,mesh,M | Rib 6 - right,Chest,-20.075181,51.578916,1333.157175,-72.415013,-100.702743,1243.816102,"Rib neck and head, side-specific full excursion"
+M | Rib 7 - right,joint,T7,,-19.956365,52.028691,1308.159958,-27.54288,42.731122,1308.159958,"Rib neck and head, side-specific full excursion"
+Rib 7 - right,mesh,M | Rib 7 - right,Chest,-19.956365,52.028691,1308.159958,-85.335574,-98.776551,1217.509601,"Rib neck and head, side-specific full excursion"
+M | Rib 8 - right,joint,T8,,-20.789354,50.608218,1282.938232,-27.710073,40.804972,1282.938232,"Rib neck and head, side-specific full excursion"
+Rib 8 - right,mesh,M | Rib 8 - right,Chest,-20.789354,50.608218,1282.938232,-99.285784,-90.814618,1192.806371,"Rib neck and head, side-specific full excursion"
+M | Rib 9 - right,joint,T9,,-21.67552,46.927414,1257.733557,-28.242926,36.88405,1257.733557,"Rib neck and head, side-specific full excursion"
+Rib 9 - right,mesh,M | Rib 9 - right,Chest,-21.67552,46.927414,1257.733557,-114.46122,-76.51217,1171.766522,"Rib neck and head, side-specific full excursion"
+M | Rib 10 - right,joint,T10,,-23.108361,40.487759,1226.22561,-30.484764,31.02263,1226.22561,"Rib neck and head, side-specific full excursion"
+Rib 10 - right,mesh,M | Rib 10 - right,Chest,-23.108361,40.487759,1226.22561,-125.17542,-54.359083,1155.029488,"Rib neck and head, side-specific full excursion"
+M | Rib 11 - right,joint,T11,,-24.354932,33.216573,1199.102222,-33.86642,25.900044,1199.102222,"Floating rib, inferred without a measured per-level excursion"
+Rib 11 - right,mesh,M | Rib 11 - right,Chest,-24.354932,33.216573,1199.102222,-129.42741,-6.887534,1140.177023,"Floating rib, inferred without a measured per-level excursion"
+M | Rib 12 - right,joint,T12,,-25.489741,27.025414,1172.117003,-35.001229,19.708885,1172.117003,"Floating rib, inferred without a measured per-level excursion"
+Rib 12 - right,mesh,M | Rib 12 - right,Chest,-25.489741,27.025414,1172.117003,-90.683745,29.327654,1125.690166,"Floating rib, inferred without a measured per-level excursion"
+M | Sternal rise,joint,T1,,-0.067986,-73.391278,1423.563314,-0.067986,-61.391278,1423.563314,"Beyer 2017, sternum relative to T1. Upper ribs and shoulder bases follow upper thoracic rotation."
+Sternum,mesh,M | Sternal rise,Chest,-0.067986,-73.391278,1423.563314,-0.167931,-106.020918,1247.588962,
+Frontal,region,Cranium,Sutures,-27.35018,-74.619751,1669.003906,26.658775,-75.120865,1668.728271,"Rigid region of the composite cranial shell. Two registered surface markers, no sutural movement."
+Occipital,region,Cranium,Sutures,0.013116,52.824032,1598.406982,-0.0,76.758949,1644.079834,"Rigid region of the composite cranial shell. Two registered surface markers, no sutural movement."
+Sphenoid,region,Cranium,Sutures,-20.467201,-36.176758,1597.236816,20.335697,-36.176712,1596.977539,"Rigid region of the composite cranial shell. Two registered surface markers, no sutural movement."
+Ethmoid,region,Cranium,Sutures,-1.014479,-64.180008,1594.940186,1.220831,-58.720001,1605.860107,"Rigid region of the composite cranial shell. Two registered surface markers, no sutural movement."
+Parietal - left,region,Cranium,Sutures,64.721397,12.416035,1667.07959,37.415619,19.369411,1696.755249,"Rigid region of the composite cranial shell. Two registered surface markers, no sutural movement."
+Temporal - left,region,Cranium,Sutures,48.314163,-12.520986,1609.055054,49.922165,5.392061,1593.245361,"Rigid region of the composite cranial shell. Two registered surface markers, no sutural movement."
+Parietal - right,region,Cranium,Sutures,-64.879456,12.239547,1666.585938,-37.98777,19.47716,1696.365479,"Rigid region of the composite cranial shell. Two registered surface markers, no sutural movement."
+Temporal - right,region,Cranium,Sutures,-48.391708,-12.116392,1609.671631,-50.662163,5.35735,1593.247559,"Rigid region of the composite cranial shell. Two registered surface markers, no sutural movement."
+Vomer,region,Cranium,Sutures,-1.227691,-61.060005,1570.76001,-1.034943,-47.799999,1574.660156,"Rigid region of the composite cranial shell. Two registered surface markers, no sutural movement."
+Maxilla - left,region,Cranium,Sutures,20.278915,-71.965729,1567.26123,21.060001,-69.639999,1590.122192,"Rigid region of the composite cranial shell. Two registered surface markers, no sutural movement."
+Nasal - left,region,Cranium,Sutures,4.037143,-99.345306,1601.745361,3.046672,-96.117661,1609.229248,"Rigid region of the composite cranial shell. Two registered surface markers, no sutural movement."
+Lacrimal - left,region,Cranium,Sutures,16.113686,-77.447495,1594.945435,11.784477,-77.592697,1603.392456,"Rigid region of the composite cranial shell. Two registered surface markers, no sutural movement."
+Zygomatic - left,region,Cranium,Sutures,44.096855,-60.209579,1589.343018,49.128799,-55.98912,1599.614746,"Rigid region of the composite cranial shell. Two registered surface markers, no sutural movement."
+Palatine - left,region,Cranium,Sutures,16.364561,-47.000931,1553.981079,10.434441,-47.060059,1567.672974,"Rigid region of the composite cranial shell. Two registered surface markers, no sutural movement."
+Inferior nasal concha - left,region,Cranium,Sutures,8.581732,-75.103821,1576.683228,8.581068,-61.840485,1577.223389,"Rigid region of the composite cranial shell. Two registered surface markers, no sutural movement."
+Maxilla - right,region,Cranium,Sutures,-20.300045,-71.984619,1567.249268,-21.060001,-68.860001,1590.128662,"Rigid region of the composite cranial shell. Two registered surface markers, no sutural movement."
+Nasal - right,region,Cranium,Sutures,-3.750223,-99.389709,1601.747314,-3.021304,-96.12468,1609.221802,"Rigid region of the composite cranial shell. Two registered surface markers, no sutural movement."
+Lacrimal - right,region,Cranium,Sutures,-16.113808,-77.457672,1594.92749,-11.678961,-77.596878,1603.756226,"Rigid region of the composite cranial shell. Two registered surface markers, no sutural movement."
+Zygomatic - right,region,Cranium,Sutures,-44.107864,-60.299618,1589.623535,-49.145607,-55.986359,1599.627197,"Rigid region of the composite cranial shell. Two registered surface markers, no sutural movement."
+Palatine - right,region,Cranium,Sutures,-16.383751,-47.036758,1553.990234,-10.14942,-46.551575,1567.626709,"Rigid region of the composite cranial shell. Two registered surface markers, no sutural movement."
+Inferior nasal concha - right,region,Cranium,Sutures,-8.5723,-75.106537,1576.68811,-8.581167,-61.839489,1577.217773,"Rigid region of the composite cranial shell. Two registered surface markers, no sutural movement."
+M | Temporomandibular,joint,Cranium,,2.5e-05,-15.000363,1584.997101,2.5e-05,-3.000363,1584.997101,"Hinge with coupled condylar travel, reference transformation in jaw.md"
+Mandible,mesh,M | Temporomandibular,Head,2.5e-05,-15.000363,1584.997101,0.010322,-91.858984,1507.135297,
+Tooth 01,mesh,Cranium,Teeth,-27.659217,-53.907196,1547.781555,-27.659217,-53.907196,1548.781555,"Rigid jaw attachment, no dental animation"
+Tooth 02,mesh,Cranium,Teeth,-26.786097,-63.629522,1547.392456,-26.786097,-63.629522,1548.392456,"Rigid jaw attachment, no dental animation"
+Tooth 03,mesh,Cranium,Teeth,-25.264336,-73.746029,1546.845581,-25.264336,-73.746029,1547.845581,"Rigid jaw attachment, no dental animation"
+Tooth 04,mesh,Cranium,Teeth,-23.513443,-81.941814,1547.335815,-23.513443,-81.941814,1548.335815,"Rigid jaw attachment, no dental animation"
+Tooth 05,mesh,Cranium,Teeth,-20.857016,-88.261822,1547.109375,-20.857016,-88.261822,1548.109375,"Rigid jaw attachment, no dental animation"
+Tooth 06,mesh,Cranium,Teeth,-16.43129,-93.522125,1548.727905,-16.43129,-93.522125,1549.727905,"Rigid jaw attachment, no dental animation"
+Tooth 07,mesh,Cranium,Teeth,-11.269184,-96.811684,1547.226562,-11.269184,-96.811684,1548.226562,"Rigid jaw attachment, no dental animation"
+Tooth 08,mesh,Cranium,Teeth,-4.168615,-98.071545,1546.660095,-4.168615,-98.071545,1547.660095,"Rigid jaw attachment, no dental animation"
+Tooth 09,mesh,Cranium,Teeth,4.19108,-98.1591,1546.666565,4.19108,-98.1591,1547.666565,"Rigid jaw attachment, no dental animation"
+Tooth 10,mesh,Cranium,Teeth,11.287421,-96.7201,1547.135254,11.287421,-96.7201,1548.135254,"Rigid jaw attachment, no dental animation"
+Tooth 11,mesh,Cranium,Teeth,16.369138,-93.529385,1548.652466,16.369138,-93.529385,1549.652466,"Rigid jaw attachment, no dental animation"
+Tooth 12,mesh,Cranium,Teeth,20.85615,-88.170532,1547.075012,20.85615,-88.170532,1548.075012,"Rigid jaw attachment, no dental animation"
+Tooth 13,mesh,Cranium,Teeth,23.553204,-81.944328,1547.303711,23.553204,-81.944328,1548.303711,"Rigid jaw attachment, no dental animation"
+Tooth 14,mesh,Cranium,Teeth,25.233531,-73.723911,1546.893921,25.233531,-73.723911,1547.893921,"Rigid jaw attachment, no dental animation"
+Tooth 15,mesh,Cranium,Teeth,26.799819,-63.636658,1547.647644,26.799819,-63.636658,1548.647644,"Rigid jaw attachment, no dental animation"
+Tooth 16,mesh,Cranium,Teeth,27.655625,-53.926012,1547.822388,27.655625,-53.926012,1548.822388,"Rigid jaw attachment, no dental animation"
+Tooth 17,mesh,Mandible,Teeth,25.196375,-53.769588,1529.113037,25.196375,-53.769588,1530.113037,"Rigid jaw attachment, no dental animation"
+Tooth 18,mesh,Mandible,Teeth,24.440584,-63.977026,1527.334717,24.440584,-63.977026,1528.334717,"Rigid jaw attachment, no dental animation"
+Tooth 19,mesh,Mandible,Teeth,22.679316,-74.415966,1526.211182,22.679316,-74.415966,1527.211182,"Rigid jaw attachment, no dental animation"
+Tooth 20,mesh,Mandible,Teeth,20.486168,-82.752384,1525.745422,20.486168,-82.752384,1526.745422,"Rigid jaw attachment, no dental animation"
+Tooth 21,mesh,Mandible,Teeth,17.201977,-88.64642,1525.434448,17.201977,-88.64642,1526.434448,"Rigid jaw attachment, no dental animation"
+Tooth 22,mesh,Mandible,Teeth,13.028871,-93.176365,1524.430237,13.028871,-93.176365,1525.430237,"Rigid jaw attachment, no dental animation"
+Tooth 23,mesh,Mandible,Teeth,7.891471,-96.049759,1525.547791,7.891471,-96.049759,1526.547791,"Rigid jaw attachment, no dental animation"
+Tooth 24,mesh,Mandible,Teeth,2.612028,-97.073441,1526.310059,2.612028,-97.073441,1527.310059,"Rigid jaw attachment, no dental animation"
+Tooth 25,mesh,Mandible,Teeth,-2.595987,-97.076725,1526.19635,-2.595987,-97.076725,1527.19635,"Rigid jaw attachment, no dental animation"
+Tooth 26,mesh,Mandible,Teeth,-7.884336,-96.059994,1525.751831,-7.884336,-96.059994,1526.751831,"Rigid jaw attachment, no dental animation"
+Tooth 27,mesh,Mandible,Teeth,-13.019877,-93.154362,1524.403625,-13.019877,-93.154362,1525.403625,"Rigid jaw attachment, no dental animation"
+Tooth 28,mesh,Mandible,Teeth,-17.249295,-88.65633,1525.468018,-17.249295,-88.65633,1526.468018,"Rigid jaw attachment, no dental animation"
+Tooth 29,mesh,Mandible,Teeth,-20.510114,-82.867504,1525.591797,-20.510114,-82.867504,1526.591797,"Rigid jaw attachment, no dental animation"
+Tooth 30,mesh,Mandible,Teeth,-22.668292,-74.424664,1526.051697,-22.668292,-74.424664,1527.051697,"Rigid jaw attachment, no dental animation"
+Tooth 31,mesh,Mandible,Teeth,-24.423888,-63.97316,1527.357117,-24.423888,-63.97316,1528.357117,"Rigid jaw attachment, no dental animation"
+Tooth 32,mesh,Mandible,Teeth,-25.204675,-53.872618,1529.164978,-25.204675,-53.872618,1530.164978,"Rigid jaw attachment, no dental animation"
+M | Hyoid glide,joint,C4,,-0.002122,-40.314023,1498.309265,-0.002122,-28.314023,1498.309265,Excursion proportional to C2 to C4 distance
+Hyoid,mesh,M | Hyoid glide,Head,-0.002122,-40.314023,1498.309265,0.019518,-56.862749,1496.502422,
+M | Malleus - left,joint,Cranium,,49.783532,-3.569581,1589.462036,37.804082,-2.867596,1589.462036,"Estimated low-frequency lever, measured endpoint amplitude"
+Malleus - left,mesh,M | Malleus - left,Ear,49.783532,-3.569581,1589.462036,49.823952,-0.495592,1584.861969,
+M | Incus - left,joint,Cranium,,50.221761,3.908857,1590.658888,38.242311,4.610842,1590.658888,"Estimated low-frequency lever, measured endpoint amplitude"
+Incus - left,mesh,M | Incus - left,Ear,50.221761,3.908857,1590.658888,48.667376,0.909913,1586.332033,
+M | Stapes - left,joint,Cranium,,48.170163,0.916415,1586.494165,48.170163,12.916415,1586.494165,Small piston displacement along the medial axis
+Stapes - left,mesh,M | Stapes - left,Ear,48.170163,0.916415,1586.494165,45.159325,0.88747,1586.538439,
+M | Malleus - right,joint,Cranium,,-49.783532,-3.569581,1589.462036,-61.762981,-4.271566,1589.462036,"Estimated low-frequency lever, measured endpoint amplitude"
+Malleus - right,mesh,M | Malleus - right,Ear,-49.783532,-3.569581,1589.462036,-49.823952,-0.495592,1584.861969,
+M | Incus - right,joint,Cranium,,-50.221761,3.908857,1590.658888,-62.201211,3.206872,1590.658888,"Estimated low-frequency lever, measured endpoint amplitude"
+Incus - right,mesh,M | Incus - right,Ear,-50.221761,3.908857,1590.658888,-48.667376,0.909913,1586.332033,
+M | Stapes - right,joint,Cranium,,-48.170163,0.916415,1586.494165,-48.170163,12.916415,1586.494165,Small piston displacement along the medial axis
+Stapes - right,mesh,M | Stapes - right,Ear,-48.170163,0.916415,1586.494165,-45.159325,0.88747,1586.538439,
+M | SC seat.L,joint,Sternum,,21.471014,-75.489138,1411.329878,21.471014,-63.489138,1411.329878,Sternoclavicular seat correction from the source surfaces
+M | SC 1.L,joint,M | SC seat.L,,21.471014,-75.489138,1411.329878,33.471014,-75.489138,1411.329878,
+M | SC 2.L,joint,M | SC 1.L,,21.471014,-75.489138,1411.329878,9.471014,-75.489138,1411.329878,
+M | SC 3.L,joint,M | SC 2.L,,21.471014,-75.489138,1411.329878,15.279072,-65.210039,1411.329878,
+Clavicle - left,mesh,M | SC 3.L,Girdle,21.471014,-75.489138,1411.329878,156.879148,6.078255,1445.933388,
+M | AC compensate 1.L,joint,Clavicle - left,,156.879148,6.078255,1445.933388,150.687207,16.357353,1445.933388,
+M | AC compensate 2.L,joint,M | AC compensate 1.L,,156.879148,6.078255,1445.933388,144.879148,6.078255,1445.933388,
+M | AC compensate 3.L,joint,M | AC compensate 2.L,,156.879148,6.078255,1445.933388,168.879148,6.078255,1445.933388,
+M | AC seat.L,joint,M | AC compensate 3.L,,156.879148,6.078255,1445.933388,156.879148,18.078255,1445.933388,Sub-millimetre acromial glide at high elevation
+M | ST 1.L,joint,M | AC seat.L,,156.879148,6.078255,1445.933388,168.879148,6.078255,1445.933388,
+M | ST 2.L,joint,M | ST 1.L,,156.879148,6.078255,1445.933388,144.879148,6.078255,1445.933388,
+M | ST 3.L,joint,M | ST 2.L,,156.879148,6.078255,1445.933388,156.879148,18.078255,1445.933388,
+Scapula - left,mesh,M | ST 3.L,Girdle,156.879148,6.078255,1445.933388,175.037941,-0.016119,1408.928962,
+M | GH compensate 1.L,joint,Scapula - left,,175.037941,-0.016119,1408.928962,175.037941,11.983881,1408.928962,
+M | GH compensate 2.L,joint,M | GH compensate 1.L,,175.037941,-0.016119,1408.928962,163.037941,-0.016119,1408.928962,
+M | GH compensate 3.L,joint,M | GH compensate 2.L,,175.037941,-0.016119,1408.928962,187.037941,-0.016119,1408.928962,
+M | HT 1.L,joint,M | GH compensate 3.L,,175.037941,-0.016119,1408.928962,163.037941,-0.016119,1408.928962,
+M | HT 2.L,joint,M | HT 1.L,,175.037941,-0.016119,1408.928962,187.037941,-0.016119,1408.928962,
+M | HT 3.L,joint,M | HT 2.L,,175.037941,-0.016119,1408.928962,175.037941,11.983881,1408.928962,
+M | HT 4.L,joint,M | HT 3.L,,175.037941,-0.016119,1408.928962,187.037941,-0.016119,1408.928962,
+M | HT 5.L,joint,M | HT 4.L,,175.037941,-0.016119,1408.928962,178.068875,-11.627038,1408.928962,
+Humerus - left,mesh,M | HT 5.L,Arm,175.037941,-0.016119,1408.928962,211.5,9.502001,1110.764581,
+M | Elbow carriage.L,joint,Humerus - left,,211.5,6.01983,1111.492141,211.5,18.01983,1111.492141,Anteroposterior glide estimated to preserve the joint throughout flexion
+M | Elbow.L,joint,M | Elbow carriage.L,,211.5,6.01983,1111.492141,212.008477,18.009052,1111.492141,"Hinge axis fitted to trochlea and capitellum, refined by full surface sweep"
+Ulna - left,mesh,M | Elbow.L,Arm,201.0,11.996846,1112.02405,228.088921,-10.253603,859.999664,
+M | Radial glide.L,joint,Ulna - left,,221.946548,10.877466,1092.35144,221.946548,22.877466,1092.35144,
+M | Radioulnar.L,joint,M | Radial glide.L,,221.946548,10.877466,1092.35144,210.423496,7.527949,1092.35144,Forearm rotates through radial head and ulnar head. Wrist follows radius.
+Radius - left,mesh,M | Radioulnar.L,Arm,221.946548,10.877466,1092.35144,245.406128,-9.756964,853.789496,
+M | Scaphoid.L,joint,Radius - left,,245.406128,-9.756964,853.789496,245.406128,2.243036,853.789496,"Radius-relative carpal gains, see wrist.md"
+Scaphoid - left,mesh,M | Scaphoid.L,Hand,258.303315,-9.996556,850.138028,265.330775,-16.560727,827.475398,
+M | Lunate.L,joint,Radius - left,,245.406128,-9.756964,853.789496,245.406128,2.243036,853.789496,"Radius-relative carpal gains, see wrist.md"
+Lunate - left,mesh,M | Lunate.L,Hand,243.06887,-9.047989,853.772462,243.173109,-11.062709,837.673785,
+M | Triquetrum.L,joint,Radius - left,,245.406128,-9.756964,853.789496,245.406128,2.243036,853.789496,"Radius-relative carpal gains, see wrist.md"
+Triquetrum - left,mesh,M | Triquetrum.L,Hand,227.751217,-8.902806,847.272566,228.633953,-10.77795,831.32734,
+M | Pisiform.L,joint,Radius - left,,245.406128,-9.756964,853.789496,245.406128,2.243036,853.789496,"Radius-relative carpal gains, see wrist.md"
+Pisiform - left,mesh,M | Pisiform.L,Hand,225.505982,-23.749058,846.010832,224.537672,-23.686466,831.713002,
+M | Midcarpal undo X.L,joint,Lunate - left,,243.740927,-11.067441,837.010004,243.740927,0.932559,837.010004,
+M | Midcarpal undo Y.L,joint,M | Midcarpal undo X.L,,243.740927,-11.067441,837.010004,231.740927,-11.067441,837.010004,
+M | Distal row.L,joint,M | Midcarpal undo Y.L,,243.740927,-11.067441,837.010004,243.740927,0.932559,837.010004,
+Capitate - left,mesh,M | Distal row.L,Hand,243.740927,-11.067441,837.010004,244.698276,-8.199015,810.661133,Distal carpal row coupled to capitate
+Hamate - left,mesh,M | Distal row.L,Hand,231.273252,-10.972294,828.987022,234.513141,-10.138687,811.968135,Distal carpal row coupled to capitate
+Trapezoid - left,mesh,M | Distal row.L,Hand,256.204253,-9.559843,829.305618,254.892519,-9.798576,812.389585,Distal carpal row coupled to capitate
+Trapezium - left,mesh,M | Distal row.L,Hand,269.101466,-15.997501,824.716577,275.267082,-22.481453,810.969733,Distal carpal row coupled to capitate
+M | CMC1.L,joint,Trapezium - left,,275.487082,-23.431453,810.969733,275.487082,-11.431453,810.969733,
+Metacarpal 1 - left,mesh,M | CMC1.L,Hand,275.487082,-23.431453,810.969733,294.095092,-32.420232,778.171821,
+M | Thumb MCP.L,joint,Metacarpal 1 - left,,294.095092,-32.420232,778.171821,283.460387,-37.979283,778.171821,
+proximal hand phalanx 1 - left,mesh,M | Thumb MCP.L,Hand,294.095092,-32.420232,778.171821,307.076888,-42.459571,750.904378,
+M | Thumb IP.L,joint,proximal hand phalanx 1 - left,,307.076888,-42.459571,750.904378,296.442182,-48.018622,750.904378,
+distal hand phalanx 1 - left,mesh,M | Thumb IP.L,Hand,307.076888,-42.459571,750.904378,316.855253,-56.196563,725.012371,
+Metacarpal 2 - left,mesh,Trapezoid - left,Hand,254.892519,-9.798576,812.389585,268.934057,-13.147976,749.346365,
+M | Finger fan 2.L,joint,Metacarpal 2 - left,,268.934057,-13.147976,749.346365,256.934057,-13.147976,749.346365,
+M | Hand 2 MCP.L,joint,M | Finger fan 2.L,,268.934057,-13.147976,749.346365,268.934057,-1.147976,749.346365,
+proximal hand phalanx 2 - left,mesh,M | Hand 2 MCP.L,Hand,268.934057,-13.147976,749.346365,273.675905,-14.607333,705.295524,
+M | Hand 2 PIP.L,joint,proximal hand phalanx 2 - left,,273.675905,-14.607333,705.295524,273.675905,-2.607333,705.295524,
+middle hand phalanx 2 - left,mesh,M | Hand 2 PIP.L,Hand,273.675905,-14.607333,705.295524,276.009618,-17.557015,679.37318,
+M | Hand 2 DIP.L,joint,middle hand phalanx 2 - left,,276.009618,-17.557015,679.37318,276.009618,-5.557015,679.37318,
+distal hand phalanx 2 - left,mesh,M | Hand 2 DIP.L,Hand,276.009618,-17.557015,679.37318,277.934808,-22.974271,657.988618,
+Metacarpal 3 - left,mesh,Capitate - left,Hand,244.698276,-8.199015,810.661133,246.336678,-8.740957,750.527514,
+M | Finger fan 3.L,joint,Metacarpal 3 - left,,246.336678,-8.740957,750.527514,234.336678,-8.740957,750.527514,
+M | Hand 3 MCP.L,joint,M | Finger fan 3.L,,246.336678,-8.740957,750.527514,246.336678,3.259043,750.527514,
+proximal hand phalanx 3 - left,mesh,M | Hand 3 MCP.L,Hand,246.336678,-8.740957,750.527514,247.280766,-10.850982,702.346515,
+M | Hand 3 PIP.L,joint,proximal hand phalanx 3 - left,,247.280766,-10.850982,702.346515,247.280766,1.149018,702.346515,
+middle hand phalanx 3 - left,mesh,M | Hand 3 PIP.L,Hand,247.280766,-10.850982,702.346515,247.736972,-14.931578,672.297933,
+M | Hand 3 DIP.L,joint,middle hand phalanx 3 - left,,247.736972,-14.931578,672.297933,247.736972,-2.931578,672.297933,
+distal hand phalanx 3 - left,mesh,M | Hand 3 DIP.L,Hand,247.736972,-14.931578,672.297933,248.070797,-21.029965,649.866061,
+M | CMC4.L,joint,Hamate - left,,234.513141,-10.138687,811.968135,234.513141,1.861313,811.968135,
+Metacarpal 4 - left,mesh,M | CMC4.L,Hand,234.513141,-10.138687,811.968135,228.069833,-12.772588,756.280384,
+M | Finger fan 4.L,joint,Metacarpal 4 - left,,228.069833,-12.772588,756.280384,216.069833,-12.772588,756.280384,
+M | Hand 4 MCP.L,joint,M | Finger fan 4.L,,228.069833,-12.772588,756.280384,228.069833,-0.772588,756.280384,
+proximal hand phalanx 4 - left,mesh,M | Hand 4 MCP.L,Hand,228.069833,-12.772588,756.280384,225.622347,-15.828486,711.84352,
+M | Hand 4 PIP.L,joint,proximal hand phalanx 4 - left,,225.622347,-15.828486,711.84352,225.622347,-3.828486,711.84352,
+middle hand phalanx 4 - left,mesh,M | Hand 4 PIP.L,Hand,225.622347,-15.828486,711.84352,224.104997,-20.147602,684.233782,
+M | Hand 4 DIP.L,joint,middle hand phalanx 4 - left,,224.104997,-20.147602,684.233782,224.104997,-8.147602,684.233782,
+distal hand phalanx 4 - left,mesh,M | Hand 4 DIP.L,Hand,224.104997,-20.147602,684.233782,222.895164,-26.562322,662.285106,
+M | CMC5.L,joint,Hamate - left,,221.391224,-13.969316,811.790641,221.391224,-1.969316,811.790641,
+Metacarpal 5 - left,mesh,M | CMC5.L,Hand,221.391224,-13.969316,811.790641,210.888798,-19.364372,761.816559,
+M | Finger fan 5.L,joint,Metacarpal 5 - left,,210.888798,-19.364372,761.816559,198.888798,-19.364372,761.816559,
+M | Hand 5 MCP.L,joint,M | Finger fan 5.L,,210.888798,-19.364372,761.816559,210.888798,-7.364372,761.816559,
+proximal hand phalanx 5 - left,mesh,M | Hand 5 MCP.L,Hand,210.888798,-19.364372,761.816559,205.310672,-23.328936,725.574888,
+M | Hand 5 PIP.L,joint,proximal hand phalanx 5 - left,,205.310672,-23.328936,725.574888,205.310672,-11.328936,725.574888,
+middle hand phalanx 5 - left,mesh,M | Hand 5 PIP.L,Hand,205.310672,-23.328936,725.574888,202.404439,-27.036632,706.217194,
+M | Hand 5 DIP.L,joint,middle hand phalanx 5 - left,,202.404439,-27.036632,706.217194,202.404439,-15.036632,706.217194,
+distal hand phalanx 5 - left,mesh,M | Hand 5 DIP.L,Hand,202.404439,-27.036632,706.217194,199.527777,-33.458637,687.031895,
+M | SC seat.R,joint,Sternum,,-20.360388,-74.096385,1417.253185,-20.360388,-62.096385,1417.253185,Sternoclavicular seat correction from the source surfaces
+M | SC 1.R,joint,M | SC seat.R,,-20.360388,-74.096385,1417.253185,-8.360388,-74.096385,1417.253185,
+M | SC 2.R,joint,M | SC 1.R,,-20.360388,-74.096385,1417.253185,-32.360388,-74.096385,1417.253185,
+M | SC 3.R,joint,M | SC 2.R,,-20.360388,-74.096385,1417.253185,-26.280848,-84.534208,1417.253185,
+Clavicle - right,mesh,M | SC 3.R,Girdle,-20.360388,-74.096385,1417.253185,-157.848305,3.888428,1445.972339,
+M | AC compensate 1.R,joint,Clavicle - right,,-157.848305,3.888428,1445.972339,-163.768765,-6.549395,1445.972339,
+M | AC compensate 2.R,joint,M | AC compensate 1.R,,-157.848305,3.888428,1445.972339,-169.848305,3.888428,1445.972339,
+M | AC compensate 3.R,joint,M | AC compensate 2.R,,-157.848305,3.888428,1445.972339,-145.848305,3.888428,1445.972339,
+M | AC seat.R,joint,M | AC compensate 3.R,,-157.848305,3.888428,1445.972339,-157.848305,15.888428,1445.972339,Sub-millimetre acromial glide at high elevation
+M | ST 1.R,joint,M | AC seat.R,,-157.848305,3.888428,1445.972339,-145.848305,3.888428,1445.972339,
+M | ST 2.R,joint,M | ST 1.R,,-157.848305,3.888428,1445.972339,-169.848305,3.888428,1445.972339,
+M | ST 3.R,joint,M | ST 2.R,,-157.848305,3.888428,1445.972339,-157.848305,15.888428,1445.972339,
+Scapula - right,mesh,M | ST 3.R,Girdle,-157.848305,3.888428,1445.972339,-175.033568,-0.01378,1408.880561,
+M | GH compensate 1.R,joint,Scapula - right,,-175.033568,-0.01378,1408.880561,-175.033568,11.98622,1408.880561,
+M | GH compensate 2.R,joint,M | GH compensate 1.R,,-175.033568,-0.01378,1408.880561,-187.033568,-0.01378,1408.880561,
+M | GH compensate 3.R,joint,M | GH compensate 2.R,,-175.033568,-0.01378,1408.880561,-163.033568,-0.01378,1408.880561,
+M | HT 1.R,joint,M | GH compensate 3.R,,-175.033568,-0.01378,1408.880561,-187.033568,-0.01378,1408.880561,
+M | HT 2.R,joint,M | HT 1.R,,-175.033568,-0.01378,1408.880561,-163.033568,-0.01378,1408.880561,
+M | HT 3.R,joint,M | HT 2.R,,-175.033568,-0.01378,1408.880561,-175.033568,11.98622,1408.880561,
+M | HT 4.R,joint,M | HT 3.R,,-175.033568,-0.01378,1408.880561,-163.033568,-0.01378,1408.880561,
+M | HT 5.R,joint,M | HT 4.R,,-175.033568,-0.01378,1408.880561,-172.002975,11.597228,1408.880561,
+Humerus - right,mesh,M | HT 5.R,Arm,-175.033568,-0.01378,1408.880561,-211.5,9.504336,1110.425209,
+M | Elbow carriage.R,joint,Humerus - right,,-211.5,7.498791,1111.432527,-211.5,19.498791,1111.432527,Anteroposterior glide estimated to preserve the joint throughout flexion
+M | Elbow.R,joint,M | Elbow carriage.R,,-211.5,7.498791,1111.432527,-212.637534,19.444753,1111.432527,"Hinge axis fitted to trochlea and capitellum, refined by full surface sweep"
+Ulna - right,mesh,M | Elbow.R,Arm,-201.0,11.996769,1112.002284,-227.901657,-9.910721,859.995575,
+M | Radial glide.R,joint,Ulna - right,,-221.969009,11.975276,1092.766052,-221.969009,23.975276,1092.766052,
+M | Radioulnar.R,joint,M | Radial glide.R,,-221.969009,11.975276,1092.766052,-233.551033,15.114821,1092.766052,Forearm rotates through radial head and ulnar head. Wrist follows radius.
+Radius - right,mesh,M | Radioulnar.R,Arm,-221.969009,11.975276,1092.766052,-243.605293,-9.690125,851.953469,
+M | Scaphoid.R,joint,Radius - right,,-243.605293,-9.690125,851.953469,-243.605293,2.309875,851.953469,"Radius-relative carpal gains, see wrist.md"
+Scaphoid - right,mesh,M | Scaphoid.R,Hand,-258.303315,-9.996556,851.473198,-265.330775,-16.560727,827.475412,
+M | Lunate.R,joint,Radius - right,,-243.605293,-9.690125,851.953469,-243.605293,2.309875,851.953469,"Radius-relative carpal gains, see wrist.md"
+Lunate - right,mesh,M | Lunate.R,Hand,-243.06965,-9.054467,850.432916,-243.173109,-11.062709,837.58256,
+M | Triquetrum.R,joint,Radius - right,,-243.605293,-9.690125,851.953469,-243.605293,2.309875,851.953469,"Radius-relative carpal gains, see wrist.md"
+Triquetrum - right,mesh,M | Triquetrum.R,Hand,-227.751217,-8.902806,847.272566,-228.633953,-10.77795,831.32734,
+M | Pisiform.R,joint,Radius - right,,-243.605293,-9.690125,851.953469,-243.605293,2.309875,851.953469,"Radius-relative carpal gains, see wrist.md"
+Pisiform - right,mesh,M | Pisiform.R,Hand,-225.505982,-23.749058,846.010832,-224.537672,-23.686466,831.713002,
+M | Midcarpal undo X.R,joint,Lunate - right,,-243.728347,-10.921107,837.03297,-243.728347,1.078893,837.03297,
+M | Midcarpal undo Y.R,joint,M | Midcarpal undo X.R,,-243.728347,-10.921107,837.03297,-255.728347,-10.921107,837.03297,
+M | Distal row.R,joint,M | Midcarpal undo Y.R,,-243.728347,-10.921107,837.03297,-243.728347,1.078893,837.03297,
+Capitate - right,mesh,M | Distal row.R,Hand,-243.728347,-10.921107,837.03297,-244.698276,-8.199015,810.661133,Distal carpal row coupled to capitate
+Hamate - right,mesh,M | Distal row.R,Hand,-231.273252,-10.972294,828.987022,-234.513141,-10.138687,811.968135,Distal carpal row coupled to capitate
+Trapezoid - right,mesh,M | Distal row.R,Hand,-256.204253,-9.559843,829.305618,-254.892519,-9.798576,812.389585,Distal carpal row coupled to capitate
+Trapezium - right,mesh,M | Distal row.R,Hand,-269.101466,-15.997501,824.716577,-275.267082,-22.481453,810.969733,Distal carpal row coupled to capitate
+M | CMC1.R,joint,Trapezium - right,,-275.487082,-23.431453,810.969733,-275.487082,-11.431453,810.969733,
+Metacarpal 1 - right,mesh,M | CMC1.R,Hand,-275.487082,-23.431453,810.969733,-294.095092,-32.420232,778.171821,
+M | Thumb MCP.R,joint,Metacarpal 1 - right,,-294.095092,-32.420232,778.171821,-283.460387,-37.979283,778.171821,
+proximal hand phalanx 1 - right,mesh,M | Thumb MCP.R,Hand,-294.095092,-32.420232,778.171821,-307.076888,-42.459571,750.904378,
+M | Thumb IP.R,joint,proximal hand phalanx 1 - right,,-307.076888,-42.459571,750.904378,-296.442182,-48.018622,750.904378,
+distal hand phalanx 1 - right,mesh,M | Thumb IP.R,Hand,-307.076888,-42.459571,750.904378,-316.855253,-56.196563,725.012371,
+Metacarpal 2 - right,mesh,Trapezoid - right,Hand,-254.892519,-9.798576,812.389585,-268.934057,-13.147976,749.346365,
+M | Finger fan 2.R,joint,Metacarpal 2 - right,,-268.934057,-13.147976,749.346365,-280.934057,-13.147976,749.346365,
+M | Hand 2 MCP.R,joint,M | Finger fan 2.R,,-268.934057,-13.147976,749.346365,-268.934057,-1.147976,749.346365,
+proximal hand phalanx 2 - right,mesh,M | Hand 2 MCP.R,Hand,-268.934057,-13.147976,749.346365,-273.675905,-14.607333,705.295524,
+M | Hand 2 PIP.R,joint,proximal hand phalanx 2 - right,,-273.675905,-14.607333,705.295524,-273.675905,-2.607333,705.295524,
+middle hand phalanx 2 - right,mesh,M | Hand 2 PIP.R,Hand,-273.675905,-14.607333,705.295524,-276.009618,-17.557015,679.37318,
+M | Hand 2 DIP.R,joint,middle hand phalanx 2 - right,,-276.009618,-17.557015,679.37318,-276.009618,-5.557015,679.37318,
+distal hand phalanx 2 - right,mesh,M | Hand 2 DIP.R,Hand,-276.009618,-17.557015,679.37318,-277.934808,-22.974271,657.988618,
+Metacarpal 3 - right,mesh,Capitate - right,Hand,-244.698276,-8.199015,810.661133,-246.336678,-8.740957,750.527514,
+M | Finger fan 3.R,joint,Metacarpal 3 - right,,-246.336678,-8.740957,750.527514,-258.336678,-8.740957,750.527514,
+M | Hand 3 MCP.R,joint,M | Finger fan 3.R,,-246.336678,-8.740957,750.527514,-246.336678,3.259043,750.527514,
+proximal hand phalanx 3 - right,mesh,M | Hand 3 MCP.R,Hand,-246.336678,-8.740957,750.527514,-247.280766,-10.850982,702.346515,
+M | Hand 3 PIP.R,joint,proximal hand phalanx 3 - right,,-247.280766,-10.850982,702.346515,-247.280766,1.149018,702.346515,
+middle hand phalanx 3 - right,mesh,M | Hand 3 PIP.R,Hand,-247.280766,-10.850982,702.346515,-247.736972,-14.931578,672.297933,
+M | Hand 3 DIP.R,joint,middle hand phalanx 3 - right,,-247.736972,-14.931578,672.297933,-247.736972,-2.931578,672.297933,
+distal hand phalanx 3 - right,mesh,M | Hand 3 DIP.R,Hand,-247.736972,-14.931578,672.297933,-248.070797,-21.029965,649.866061,
+M | CMC4.R,joint,Hamate - right,,-234.513141,-10.138687,811.968135,-234.513141,1.861313,811.968135,
+Metacarpal 4 - right,mesh,M | CMC4.R,Hand,-234.513141,-10.138687,811.968135,-228.069833,-12.772588,756.280384,
+M | Finger fan 4.R,joint,Metacarpal 4 - right,,-228.069833,-12.772588,756.280384,-240.069833,-12.772588,756.280384,
+M | Hand 4 MCP.R,joint,M | Finger fan 4.R,,-228.069833,-12.772588,756.280384,-228.069833,-0.772588,756.280384,
+proximal hand phalanx 4 - right,mesh,M | Hand 4 MCP.R,Hand,-228.069833,-12.772588,756.280384,-225.622347,-15.828486,711.84352,
+M | Hand 4 PIP.R,joint,proximal hand phalanx 4 - right,,-225.622347,-15.828486,711.84352,-225.622347,-3.828486,711.84352,
+middle hand phalanx 4 - right,mesh,M | Hand 4 PIP.R,Hand,-225.622347,-15.828486,711.84352,-224.104997,-20.147602,684.233782,
+M | Hand 4 DIP.R,joint,middle hand phalanx 4 - right,,-224.104997,-20.147602,684.233782,-224.104997,-8.147602,684.233782,
+distal hand phalanx 4 - right,mesh,M | Hand 4 DIP.R,Hand,-224.104997,-20.147602,684.233782,-222.895164,-26.562322,662.285106,
+M | CMC5.R,joint,Hamate - right,,-221.391224,-13.969316,811.790641,-221.391224,-1.969316,811.790641,
+Metacarpal 5 - right,mesh,M | CMC5.R,Hand,-221.391224,-13.969316,811.790641,-210.888798,-19.364372,761.816559,
+M | Finger fan 5.R,joint,Metacarpal 5 - right,,-210.888798,-19.364372,761.816559,-222.888798,-19.364372,761.816559,
+M | Hand 5 MCP.R,joint,M | Finger fan 5.R,,-210.888798,-19.364372,761.816559,-210.888798,-7.364372,761.816559,
+proximal hand phalanx 5 - right,mesh,M | Hand 5 MCP.R,Hand,-210.888798,-19.364372,761.816559,-205.310672,-23.328936,725.574888,
+M | Hand 5 PIP.R,joint,proximal hand phalanx 5 - right,,-205.310672,-23.328936,725.574888,-205.310672,-11.328936,725.574888,
+middle hand phalanx 5 - right,mesh,M | Hand 5 PIP.R,Hand,-205.310672,-23.328936,725.574888,-202.404439,-27.036632,706.217194,
+M | Hand 5 DIP.R,joint,middle hand phalanx 5 - right,,-202.404439,-27.036632,706.217194,-202.404439,-15.036632,706.217194,
+distal hand phalanx 5 - right,mesh,M | Hand 5 DIP.R,Hand,-202.404439,-27.036632,706.217194,-199.527777,-33.458637,687.031895,
+M | Hip.L,joint,Hip bone - left,,88.148592,-2.5e-05,905.43504,88.148592,11.999975,905.43504,
+M | Thigh axis.L,joint,M | Hip.L,,88.148592,-2.5e-05,905.43504,100.146901,-2.5e-05,905.233631,
+Femur - left,mesh,M | Thigh axis.L,Leg,88.148592,-2.5e-05,905.43504,81.0,7.235411,479.581062,Spherical head to fitted posterior condylar midpoint
+M | Knee.L,joint,Femur - left,,81.0,7.235411,479.581062,81.0,19.235411,479.581062,Fitted sagittal axis
+M | Tibial glide.L,joint,M | Knee.L,,81.0,7.235411,479.581062,81.0,19.235411,479.581062,Rotation about the moving shank and AP midpoint translation
+Tibia - left,mesh,M | Tibial glide.L,Leg,81.0,7.235411,479.581062,79.0,0.687121,57.94417,
+M | Patella.L,joint,Femur - left,,80.999998,-51.0,484.0,80.999998,-39.0,484.0,
+Patella - left,mesh,M | Patella.L,Leg,80.999998,-51.0,484.0,81.340191,-50.880892,461.178025,Bounding centre to inferior tendon attachment
+M | Distal tibiofibular.L,joint,Tibia - left,,124.810768,12.215028,441.383122,124.810768,24.215028,441.383122,"Unloaded distal tibiofibular motion, approximate pivot at proximal head"
+Fibula - left,mesh,M | Distal tibiofibular.L,Leg,124.810768,12.215028,441.383122,110.172196,5.000737,48.794257,
+M | Talocrural.L,joint,Tibia - left,,79.0,0.687121,57.94417,79.0,12.687121,57.94417,Dome circle centre
+Talus - left,mesh,M | Talocrural.L,Foot,79.0,0.687121,57.94417,72.743688,-32.295614,47.030943,
+M | Subtalar seat.L,joint,Talus - left,,82.281224,5.104626,45.076961,82.281224,17.104626,45.076961,
+M | Subtalar.L,joint,M | Subtalar seat.L,,82.281224,5.104626,45.076961,93.815235,1.79304,45.076961,
+Calcaneus - left,mesh,M | Subtalar.L,Foot,82.281224,5.104626,45.076961,79.378066,60.251367,18.046318,
+M | Navicular.L,joint,Calcaneus - left,,72.743688,-32.295614,47.030943,72.743688,-20.295614,47.030943,"Reduced, coupled relative excursions. See ankle.md"
+Navicular - left,mesh,M | Navicular.L,Foot,72.743688,-32.295614,47.030943,63.296511,-48.064673,46.782715,
+M | Cuboid.L,joint,Calcaneus - left,,104.668578,-29.46371,27.893337,104.668578,-17.46371,27.893337,"Reduced, coupled relative excursions. See ankle.md"
+Cuboid - left,mesh,M | Cuboid.L,Foot,104.668578,-29.46371,27.893337,103.162156,-62.913461,28.513376,
+M | Medial cuneiform.L,joint,Navicular - left,,59.430055,-48.83818,41.989814,59.430055,-36.83818,41.989814,"Reduced, coupled relative excursions. See ankle.md"
+Medial cuneiform - left,mesh,M | Medial cuneiform.L,Foot,59.430055,-48.83818,41.989814,61.631931,-77.851226,39.424541,
+M | Intermediate cuneiform.L,joint,Navicular - left,,75.835656,-47.881397,45.262449,75.835656,-35.881397,45.262449,"Reduced, coupled relative excursions. See ankle.md"
+Intermediate cuneiform - left,mesh,M | Intermediate cuneiform.L,Foot,75.835656,-47.881397,45.262449,78.8342,-66.206838,46.123476,
+M | Lateral cuneiform.L,joint,Navicular - left,,88.453317,-45.716427,40.660254,88.453317,-33.716427,40.660254,"Reduced, coupled relative excursions. See ankle.md"
+Lateral cuneiform - left,mesh,M | Lateral cuneiform.L,Foot,88.453317,-45.716427,40.660254,92.059469,-68.01459,38.32812,
+M | TMT 1.L,joint,Medial cuneiform - left,,61.99013,-79.720535,38.917224,61.99013,-67.720535,38.917224,
+Metatarsal 1 - left,mesh,M | TMT 1.L,Foot,61.99013,-79.720535,38.917224,61.46175,-128.410044,15.618469,
+M | Toe fan 1.L,joint,Metatarsal 1 - left,,61.46175,-128.410044,15.618469,73.46175,-128.410044,15.618469,
+M | Toe 1 MTP.L,joint,M | Toe fan 1.L,,61.46175,-128.410044,15.618469,60.554539,-116.444386,15.618469,
+proximal foot phalanx 1 - left,mesh,M | Toe 1 MTP.L,Foot,61.46175,-128.410044,15.618469,64.349903,-166.503311,12.383487,
+M | Toe 1 IP.L,joint,proximal foot phalanx 1 - left,,64.349903,-166.503311,12.383487,62.988012,-154.580842,12.383487,
+distal foot phalanx 1 - left,mesh,M | Toe 1 IP.L,Foot,64.349903,-166.503311,12.383487,67.633628,-195.250195,7.323585,
+M | TMT 2.L,joint,Intermediate cuneiform - left,,79.067601,-67.754731,44.586136,79.067601,-55.754731,44.586136,
+Metatarsal 2 - left,mesh,M | TMT 2.L,Foot,79.067601,-67.754731,44.586136,83.653457,-139.31684,12.769803,
+M | Toe fan 2.L,joint,Metatarsal 2 - left,,83.653457,-139.31684,12.769803,95.653457,-139.31684,12.769803,
+M | Toe 2 MTP.L,joint,M | Toe fan 2.L,,83.653457,-139.31684,12.769803,82.535539,-127.369026,12.769803,
+proximal foot phalanx 2 - left,mesh,M | Toe 2 MTP.L,Foot,83.653457,-139.31684,12.769803,86.38022,-168.459271,9.840838,
+M | Toe 2 PIP.L,joint,proximal foot phalanx 2 - left,,86.38022,-168.459271,9.840838,85.263011,-156.51139,9.840838,
+middle foot phalanx 2 - left,mesh,M | Toe 2 PIP.L,Foot,86.38022,-168.459271,9.840838,87.884641,-184.548151,7.159574,
+M | Toe 2 DIP.L,joint,middle foot phalanx 2 - left,,87.884641,-184.548151,7.159574,86.346841,-172.647093,7.159574,
+distal foot phalanx 2 - left,mesh,M | Toe 2 DIP.L,Foot,87.884641,-184.548151,7.159574,90.219448,-202.617252,5.007394,
+M | TMT 3.L,joint,Lateral cuneiform - left,,92.727819,-69.70681,38.072296,92.727819,-57.70681,38.072296,
+Metatarsal 3 - left,mesh,M | TMT 3.L,Foot,92.727819,-69.70681,38.072296,100.604904,-133.609415,11.856046,
+M | Toe fan 3.L,joint,Metatarsal 3 - left,,100.604904,-133.609415,11.856046,112.604904,-133.609415,11.856046,
+M | Toe 3 MTP.L,joint,M | Toe fan 3.L,,100.604904,-133.609415,11.856046,99.792852,-121.636922,11.856046,
+proximal foot phalanx 3 - left,mesh,M | Toe 3 MTP.L,Foot,100.604904,-133.609415,11.856046,102.44016,-160.667522,9.347467,
+M | Toe 3 PIP.L,joint,proximal foot phalanx 3 - left,,102.44016,-160.667522,9.347467,101.719065,-148.689208,9.347467,
+middle foot phalanx 3 - left,mesh,M | Toe 3 PIP.L,Foot,102.44016,-160.667522,9.347467,103.283374,-174.674372,6.758557,
+M | Toe 3 DIP.L,joint,middle foot phalanx 3 - left,,103.283374,-174.674372,6.758557,102.25321,-162.718672,6.758557,
+distal foot phalanx 3 - left,mesh,M | Toe 3 DIP.L,Foot,103.283374,-174.674372,6.758557,104.748078,-191.673181,4.572449,
+M | TMT 4.L,joint,Cuboid - left,,101.706888,-65.668771,29.795247,101.706888,-53.668771,29.795247,
+Metatarsal 4 - left,mesh,M | TMT 4.L,Foot,101.706888,-65.668771,29.795247,117.314917,-125.256941,10.877569,
+M | Toe fan 4.L,joint,Metatarsal 4 - left,,117.314917,-125.256941,10.877569,129.314917,-125.256941,10.877569,
+M | Toe 4 MTP.L,joint,M | Toe fan 4.L,,117.314917,-125.256941,10.877569,116.838951,-113.266384,10.877569,
+proximal foot phalanx 4 - left,mesh,M | Toe 4 MTP.L,Foot,117.314917,-125.256941,10.877569,118.289537,-149.809595,8.932609,
+M | Toe 4 PIP.L,joint,proximal foot phalanx 4 - left,,118.289537,-149.809595,8.932609,118.111945,-137.810909,8.932609,
+middle foot phalanx 4 - left,mesh,M | Toe 4 PIP.L,Foot,118.289537,-149.809595,8.932609,118.468231,-161.882781,6.356427,
+M | Toe 4 DIP.L,joint,middle foot phalanx 4 - left,,118.468231,-161.882781,6.356427,118.232557,-149.885096,6.356427,
+distal foot phalanx 4 - left,mesh,M | Toe 4 DIP.L,Foot,118.468231,-161.882781,6.356427,118.779406,-177.724047,4.137118,
+M | TMT 5.L,joint,Cuboid - left,,119.77177,-59.513358,20.304238,119.77177,-47.513358,20.304238,
+Metatarsal 5 - left,mesh,M | TMT 5.L,Foot,119.77177,-59.513358,20.304238,133.163765,-114.147061,9.755652,
+M | Toe fan 5.L,joint,Metatarsal 5 - left,,133.163765,-114.147061,9.755652,145.163765,-114.147061,9.755652,
+M | Toe 5 MTP.L,joint,M | Toe fan 5.L,,133.163765,-114.147061,9.755652,133.664971,-102.157532,9.755652,
+proximal foot phalanx 5 - left,mesh,M | Toe 5 MTP.L,Foot,133.163765,-114.147061,9.755652,132.288746,-135.07873,8.511394,
+M | Toe 5 PIP.L,joint,proximal foot phalanx 5 - left,,132.288746,-135.07873,8.511394,133.723902,-123.164859,8.511394,
+middle foot phalanx 5 - left,mesh,M | Toe 5 PIP.L,Foot,132.288746,-135.07873,8.511394,131.019231,-145.617546,5.719835,
+M | Toe 5 DIP.L,joint,middle foot phalanx 5 - left,,131.019231,-145.617546,5.719835,132.613117,-133.72387,5.719835,
+distal foot phalanx 5 - left,mesh,M | Toe 5 DIP.L,Foot,131.019231,-145.617546,5.719835,129.134152,-159.68412,3.735904,
+M | Hip.R,joint,Hip bone - right,,-87.180955,-0.023966,906.987383,-87.180955,11.976034,906.987383,
+M | Thigh axis.R,joint,M | Hip.R,,-87.180955,-0.023966,906.987383,-75.182204,-0.023966,907.160473,
+Femur - right,mesh,M | Thigh axis.R,Leg,-87.180955,-0.023966,906.987383,-81.0,5.36024,478.516861,Spherical head to fitted posterior condylar midpoint
+M | Knee.R,joint,Femur - right,,-81.0,5.36024,478.516861,-81.0,17.36024,478.516861,Fitted sagittal axis
+M | Tibial glide.R,joint,M | Knee.R,,-81.0,5.36024,478.516861,-81.0,17.36024,478.516861,Rotation about the moving shank and AP midpoint translation
+Tibia - right,mesh,M | Tibial glide.R,Leg,-81.0,5.36024,478.516861,-79.0,0.766403,58.164384,
+M | Patella.R,joint,Femur - right,,-81.000002,-51.033655,481.0,-81.000002,-39.033655,481.0,
+Patella - right,mesh,M | Patella.R,Leg,-81.000002,-51.033655,481.0,-80.71167,-53.651701,458.83205,Bounding centre to inferior tendon attachment
+M | Distal tibiofibular.R,joint,Tibia - right,,-124.295876,11.252645,439.795306,-124.295876,23.252645,439.795306,"Unloaded distal tibiofibular motion, approximate pivot at proximal head"
+Fibula - right,mesh,M | Distal tibiofibular.R,Leg,-124.295876,11.252645,439.795306,-108.962404,3.949497,51.08433,
+M | Talocrural.R,joint,Tibia - right,,-79.0,0.766403,58.164384,-79.0,12.766403,58.164384,Dome circle centre
+Talus - right,mesh,M | Talocrural.R,Foot,-79.0,0.766403,58.164384,-72.739005,-32.345772,47.010823,
+M | Subtalar seat.R,joint,Talus - right,,-82.070443,4.808577,45.004628,-82.070443,16.808577,45.004628,
+M | Subtalar.R,joint,M | Subtalar seat.R,,-82.070443,4.808577,45.004628,-70.536432,8.120163,45.004628,
+Calcaneus - right,mesh,M | Subtalar.R,Foot,-82.070443,4.808577,45.004628,-79.171841,60.337705,18.335856,
+M | Navicular.R,joint,Calcaneus - right,,-72.739005,-32.345772,47.010823,-72.739005,-20.345772,47.010823,"Reduced, coupled relative excursions. See ankle.md"
+Navicular - right,mesh,M | Navicular.R,Foot,-72.739005,-32.345772,47.010823,-63.175283,-48.063286,46.806098,
+M | Cuboid.R,joint,Calcaneus - right,,-104.177996,-29.560709,28.11913,-104.177996,-17.560709,28.11913,"Reduced, coupled relative excursions. See ankle.md"
+Cuboid - right,mesh,M | Cuboid.R,Foot,-104.177996,-29.560709,28.11913,-103.360707,-62.908706,28.625627,
+M | Medial cuneiform.R,joint,Navicular - right,,-59.145911,-48.817986,42.150006,-59.145911,-36.817986,42.150006,"Reduced, coupled relative excursions. See ankle.md"
+Medial cuneiform - right,mesh,M | Medial cuneiform.R,Foot,-59.145911,-48.817986,42.150006,-61.74159,-77.884659,39.554663,
+M | Intermediate cuneiform.R,joint,Navicular - right,,-75.679168,-47.913138,45.561327,-75.679168,-35.913138,45.561327,"Reduced, coupled relative excursions. See ankle.md"
+Intermediate cuneiform - right,mesh,M | Intermediate cuneiform.R,Foot,-75.679168,-47.913138,45.561327,-78.763064,-66.172599,45.746915,
+M | Lateral cuneiform.R,joint,Navicular - right,,-88.217061,-45.730571,40.514951,-88.217061,-33.730571,40.514951,"Reduced, coupled relative excursions. See ankle.md"
+Lateral cuneiform - right,mesh,M | Lateral cuneiform.R,Foot,-88.217061,-45.730571,40.514951,-92.003241,-68.018866,38.591602,
+M | TMT 1.R,joint,Medial cuneiform - right,,-61.986259,-79.728575,38.805831,-61.986259,-67.728575,38.805831,
+Metatarsal 1 - right,mesh,M | TMT 1.R,Foot,-61.986259,-79.728575,38.805831,-61.461822,-128.410025,15.618429,
+M | Toe fan 1.R,joint,Metatarsal 1 - right,,-61.461822,-128.410025,15.618429,-49.461822,-128.410025,15.618429,
+M | Toe 1 MTP.R,joint,M | Toe fan 1.R,,-61.461822,-128.410025,15.618429,-60.554634,-116.444365,15.618429,
+proximal foot phalanx 1 - right,mesh,M | Toe 1 MTP.R,Foot,-61.461822,-128.410025,15.618429,-64.349903,-166.503333,12.38348,
+M | Toe 1 IP.R,joint,proximal foot phalanx 1 - right,,-64.349903,-166.503333,12.38348,-62.988011,-154.580865,12.38348,
+distal foot phalanx 1 - right,mesh,M | Toe 1 IP.R,Foot,-64.349903,-166.503333,12.38348,-67.633628,-195.250197,7.323585,
+M | TMT 2.R,joint,Intermediate cuneiform - right,,-79.017082,-67.745498,44.605114,-79.017082,-55.745498,44.605114,
+Metatarsal 2 - right,mesh,M | TMT 2.R,Foot,-79.017082,-67.745498,44.605114,-83.653471,-139.31684,12.769806,
+M | Toe fan 2.R,joint,Metatarsal 2 - right,,-83.653471,-139.31684,12.769806,-71.653471,-139.31684,12.769806,
+M | Toe 2 MTP.R,joint,M | Toe fan 2.R,,-83.653471,-139.31684,12.769806,-82.535559,-127.369025,12.769806,
+proximal foot phalanx 2 - right,mesh,M | Toe 2 MTP.R,Foot,-83.653471,-139.31684,12.769806,-86.380217,-168.459253,9.840843,
+M | Toe 2 PIP.R,joint,proximal foot phalanx 2 - right,,-86.380217,-168.459253,9.840843,-85.263004,-156.511373,9.840843,
+middle foot phalanx 2 - right,mesh,M | Toe 2 PIP.R,Foot,-86.380217,-168.459253,9.840843,-87.884644,-184.548152,7.159596,
+M | Toe 2 DIP.R,joint,middle foot phalanx 2 - right,,-87.884644,-184.548152,7.159596,-86.346847,-172.647094,7.159596,
+distal foot phalanx 2 - right,mesh,M | Toe 2 DIP.R,Foot,-87.884644,-184.548152,7.159596,-90.219447,-202.617253,5.007394,
+M | TMT 3.R,joint,Lateral cuneiform - right,,-92.62481,-69.724746,38.118214,-92.62481,-57.724746,38.118214,
+Metatarsal 3 - right,mesh,M | TMT 3.R,Foot,-92.62481,-69.724746,38.118214,-100.578339,-133.500804,11.584874,
+M | Toe fan 3.R,joint,Metatarsal 3 - right,,-100.578339,-133.500804,11.584874,-88.578339,-133.500804,11.584874,
+M | Toe 3 MTP.R,joint,M | Toe fan 3.R,,-100.578339,-133.500804,11.584874,-99.757867,-121.528886,11.584874,
+proximal foot phalanx 3 - right,mesh,M | Toe 3 MTP.R,Foot,-100.578339,-133.500804,11.584874,-102.440158,-160.667508,9.347464,
+M | Toe 3 PIP.R,joint,proximal foot phalanx 3 - right,,-102.440158,-160.667508,9.347464,-101.719034,-148.689195,9.347464,
+middle foot phalanx 3 - right,mesh,M | Toe 3 PIP.R,Foot,-102.440158,-160.667508,9.347464,-103.283404,-174.674352,6.758574,
+M | Toe 3 DIP.R,joint,middle foot phalanx 3 - right,,-103.283404,-174.674352,6.758574,-102.253262,-162.71865,6.758574,
+distal foot phalanx 3 - right,mesh,M | Toe 3 DIP.R,Foot,-103.283404,-174.674352,6.758574,-104.748077,-191.67318,4.572449,
+M | TMT 4.R,joint,Cuboid - right,,-102.523566,-65.4496,30.055242,-102.523566,-53.4496,30.055242,
+Metatarsal 4 - right,mesh,M | TMT 4.R,Foot,-102.523566,-65.4496,30.055242,-117.314292,-125.25759,10.882541,
+M | Toe fan 4.R,joint,Metatarsal 4 - right,,-117.314292,-125.25759,10.882541,-105.314292,-125.25759,10.882541,
+M | Toe 4 MTP.R,joint,M | Toe fan 4.R,,-117.314292,-125.25759,10.882541,-116.838021,-113.267045,10.882541,
+proximal foot phalanx 4 - right,mesh,M | Toe 4 MTP.R,Foot,-117.314292,-125.25759,10.882541,-118.289507,-149.809505,8.932613,
+M | Toe 4 PIP.R,joint,proximal foot phalanx 4 - right,,-118.289507,-149.809505,8.932613,-118.111878,-137.81082,8.932613,
+middle foot phalanx 4 - right,mesh,M | Toe 4 PIP.R,Foot,-118.289507,-149.809505,8.932613,-118.46824,-161.882802,6.356444,
+M | Toe 4 DIP.R,joint,middle foot phalanx 4 - right,,-118.46824,-161.882802,6.356444,-118.232573,-149.885117,6.356444,
+distal foot phalanx 4 - right,mesh,M | Toe 4 DIP.R,Foot,-118.46824,-161.882802,6.356444,-118.779406,-177.724047,4.137118,
+M | TMT 5.R,joint,Cuboid - right,,-120.092833,-59.373728,20.183951,-120.092833,-47.373728,20.183951,
+Metatarsal 5 - right,mesh,M | TMT 5.R,Foot,-120.092833,-59.373728,20.183951,-133.163774,-114.147055,9.755662,
+M | Toe fan 5.R,joint,Metatarsal 5 - right,,-133.163774,-114.147055,9.755662,-121.163774,-114.147055,9.755662,
+M | Toe 5 MTP.R,joint,M | Toe fan 5.R,,-133.163774,-114.147055,9.755662,-133.664979,-102.157527,9.755662,
+proximal foot phalanx 5 - right,mesh,M | Toe 5 MTP.R,Foot,-133.163774,-114.147055,9.755662,-132.288757,-135.078711,8.51136,
+M | Toe 5 PIP.R,joint,proximal foot phalanx 5 - right,,-132.288757,-135.078711,8.51136,-133.723924,-123.164841,8.51136,
+middle foot phalanx 5 - right,mesh,M | Toe 5 PIP.R,Foot,-132.288757,-135.078711,8.51136,-131.019231,-145.617532,5.719825,
+M | Toe 5 DIP.R,joint,middle foot phalanx 5 - right,,-131.019231,-145.617532,5.719825,-132.613116,-133.723855,5.719825,
+distal foot phalanx 5 - right,mesh,M | Toe 5 DIP.R,Foot,-131.019231,-145.617532,5.719825,-129.134152,-159.684123,3.735904,

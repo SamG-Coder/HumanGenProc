@@ -1,0 +1,802 @@
+idx,name,open,nonmanifold,volume
+0,C1,0,0,12636.8564453125
+1,C2,0,0,14154.296875
+2,C7,0,0,16691.064453125
+3,C6,0,0,15330.0966796875
+4,C5,0,0,13970.4345703125
+5,C4,0,0,13373.578125
+6,C3,0,0,12258.1611328125
+7,Coccyx,0,0,3585.2109375
+8,L5,0,0,50729.23046875
+9,L4,0,0,51557.625
+10,L3,0,0,48702.63671875
+11,L2,0,0,44009.75
+12,L1,0,0,40151.48046875
+13,Sacrum,0,0,182451.9375
+14,T9,0,0,28724.328125
+15,T8,0,0,27182.9140625
+16,T7,0,0,25897.603515625
+17,T6,0,0,24652.900390625
+18,T5,0,0,23660.677734375
+19,T4,0,0,22994.0703125
+20,T3,0,0,22522.3984375
+21,T2,0,0,22791.064453125
+22,T12,0,0,35578.2578125
+23,T11,0,0,32518.609375
+24,T10,0,0,31228.212890625
+25,T1,0,0,22887.287109375
+26,Stapes - right,0,0,1.2664388418197632
+27,Stapes - left,0,0,1.3294271230697632
+28,Malleus - right,0,0,11.586262702941895
+29,Malleus - left,0,0,11.860676765441895
+30,Incus - right,0,0,11.059245109558105
+31,Incus - left,0,0,10.689127922058105
+32,proximal foot phalanx 5 - right,0,0,670.1119995117188
+33,proximal foot phalanx 5 - left,0,0,670.6301879882812
+34,proximal foot phalanx 4 - right,0,0,921.8801879882812
+35,proximal foot phalanx 4 - left,0,0,921.7682495117188
+36,proximal foot phalanx 3 - right,0,0,1191.6875
+37,proximal foot phalanx 3 - left,0,0,1191.3984375
+38,proximal foot phalanx 2 - right,0,0,1510.6275634765625
+39,proximal foot phalanx 2 - left,0,0,1511.1380615234375
+40,proximal foot phalanx 1 - right,0,0,4451.1162109375
+41,proximal foot phalanx 1 - left,0,0,4451.04443359375
+42,middle foot phalanx 5 - right,0,0,211.9557342529297
+43,middle foot phalanx 5 - left,0,0,211.8737030029297
+44,middle foot phalanx 4 - right,0,0,277.66015625
+45,middle foot phalanx 4 - left,0,0,277.5442810058594
+46,middle foot phalanx 3 - right,0,0,371.2486877441406
+47,middle foot phalanx 3 - left,0,0,370.9095153808594
+48,middle foot phalanx 2 - right,0,0,473.4244689941406
+49,middle foot phalanx 2 - left,0,0,473.5130310058594
+50,Metatarsal 5 - right,0,0,5371.8466796875
+51,Metatarsal 5 - left,0,0,5371.9130859375
+52,Metatarsal 4 - right,0,0,5256.26123046875
+53,Metatarsal 4 - left,0,0,5274.85888671875
+54,Metatarsal 3 - right,0,0,5802.400390625
+55,Metatarsal 3 - left,0,0,5833.15380859375
+56,Metatarsal 2 - right,0,0,7196.935546875
+57,Metatarsal 2 - left,0,0,7197.07763671875
+58,Metatarsal 1 - right,0,0,13538.1025390625
+59,Metatarsal 1 - left,0,0,13537.4609375
+60,distal foot phalanx 5 - right,0,0,299.289794921875
+61,distal foot phalanx 5 - left,0,0,298.83056640625
+62,distal foot phalanx 4 - right,0,0,338.355712890625
+63,distal foot phalanx 4 - left,0,0,338.6707458496094
+64,distal foot phalanx 3 - right,0,0,405.13037109375
+65,distal foot phalanx 3 - left,0,0,405.5564880371094
+66,distal foot phalanx 2 - right,0,0,474.7818908691406
+67,distal foot phalanx 2 - left,0,0,474.5943908691406
+68,distal foot phalanx 1 - right,0,0,2043.658203125
+69,distal foot phalanx 1 - left,0,0,2042.9134521484375
+70,Talus - right,0,0,40312.02734375
+71,Talus - left,0,0,40433.59375
+72,Navicular - right,0,0,13861.1513671875
+73,Navicular - left,0,0,13825.7998046875
+74,Medial cuneiform - right,0,0,17375.578125
+75,Medial cuneiform - left,0,0,17317.865234375
+76,Lateral cuneiform - right,0,0,5460.22900390625
+77,Lateral cuneiform - left,0,0,5453.953125
+78,Intermediate cuneiform - right,0,0,4445.57861328125
+79,Intermediate cuneiform - left,0,0,4394.58349609375
+80,Cuboid - right,0,0,20914.427734375
+81,Cuboid - left,0,0,20927.990234375
+82,Calcaneus - right,0,0,92137.2421875
+83,Calcaneus - left,0,0,92004.1484375
+84,Triquetrum - right,0,0,2382.970703125
+85,Triquetrum - left,0,0,2386.1171875
+86,Trapezoid - right,0,0,1943.5338134765625
+87,Trapezoid - left,0,0,1943.0364990234375
+88,Trapezium - right,0,0,3003.173095703125
+89,Trapezium - left,0,0,3003.359375
+90,Scaphoid - right,0,0,4449.259765625
+91,Scaphoid - left,0,0,4202.63525390625
+92,proximal hand phalanx 5 - right,0,0,1507.0625
+93,proximal hand phalanx 5 - left,0,0,1499.3125
+94,proximal hand phalanx 4 - right,0,0,2315.526123046875
+95,proximal hand phalanx 4 - left,0,0,2316.385498046875
+96,proximal hand phalanx 3 - right,0,0,3286.161376953125
+97,proximal hand phalanx 3 - left,0,0,3285.96875
+98,proximal hand phalanx 2 - right,0,0,2775.78125
+99,proximal hand phalanx 2 - left,0,0,2774.65625
+100,proximal hand phalanx 1 - right,0,0,2111.979248046875
+101,proximal hand phalanx 1 - left,0,0,2097.364501953125
+102,Pisiform - right,0,0,937.59375
+103,Pisiform - left,0,0,944.7018432617188
+104,middle hand phalanx 5 - right,0,0,543.34375
+105,middle hand phalanx 5 - left,0,0,536.4375
+106,middle hand phalanx 4 - right,0,0,985.0
+107,middle hand phalanx 4 - left,0,0,990.6666870117188
+108,middle hand phalanx 3 - right,0,0,1266.3958740234375
+109,middle hand phalanx 3 - left,0,0,1264.0728759765625
+110,middle hand phalanx 2 - right,0,0,1051.421875
+111,middle hand phalanx 2 - left,0,0,1048.203125
+112,Metacarpal 5 - right,0,0,3134.635498046875
+113,Metacarpal 5 - left,0,0,3129.197998046875
+114,Metacarpal 4 - right,0,0,3745.3828125
+115,Metacarpal 4 - left,0,0,3749.21875
+116,Metacarpal 3 - right,0,0,5566.36181640625
+117,Metacarpal 3 - left,0,0,5560.74462890625
+118,Metacarpal 2 - right,0,0,5900.125
+119,Metacarpal 2 - left,0,0,5899.88037109375
+120,Metacarpal 1 - right,0,0,4612.29150390625
+121,Metacarpal 1 - left,0,0,4615.19287109375
+122,Lunate - right,0,0,2537.27734375
+123,Lunate - left,0,0,3229.858642578125
+124,Hamate - right,0,0,3558.787841796875
+125,Hamate - left,0,0,3557.666748046875
+126,distal hand phalanx 5 - right,0,0,335.8125
+127,distal hand phalanx 5 - left,0,0,337.7708435058594
+128,distal hand phalanx 4 - right,0,0,445.9583435058594
+129,distal hand phalanx 4 - left,0,0,449.1875
+130,distal hand phalanx 3 - right,0,0,490.1770935058594
+131,distal hand phalanx 3 - left,0,0,491.9583435058594
+132,distal hand phalanx 2 - right,0,0,465.6666564941406
+133,distal hand phalanx 2 - left,0,0,466.6458435058594
+134,distal hand phalanx 1 - right,0,0,1072.7916259765625
+135,distal hand phalanx 1 - left,0,0,1070.5833740234375
+136,Capitate - right,0,0,3571.615234375
+137,Capitate - left,0,0,3570.354736328125
+138,Hyoid,0,0,1980.2525634765625
+139,Clavicle - left,0,0,31790.525390625
+140,Scapula - left,0,0,107251.25
+141,Clavicle - right,0,0,39506.875
+142,Scapula - right,0,0,107344.9375
+143,Femur - left,0,0,607872.1875
+144,Fibula - left,0,0,62660.81640625
+145,Patella - left,0,0,22131.380859375
+146,Tibia - left,0,0,359506.78125
+147,Femur - right,0,0,597604.0625
+148,Fibula - right,0,0,72012.1796875
+149,Patella - right,0,0,22336.541015625
+150,Tibia - right,0,0,411330.09375
+151,Humerus - left,0,0,199286.5625
+152,Radius - left,0,0,58387.62109375
+153,Ulna - left,0,0,59953.69921875
+154,Humerus - right,0,0,197524.328125
+155,Radius - right,0,0,58705.4375
+156,Ulna - right,0,0,61307.65625
+157,Hip bone - left,0,0,362219.90625
+158,Hip bone - right,0,0,361190.84375
+159,Rib 9 - right,0,0,22758.375
+160,Rib 9 - left,0,0,22744.083984375
+161,Rib 8 - right,0,0,25412.041015625
+162,Rib 8 - left,0,0,25380.677734375
+163,Rib 7 - right,0,0,26374.166015625
+164,Rib 7 - left,0,0,26406.791015625
+165,Rib 6 - right,0,0,26218.271484375
+166,Rib 6 - left,0,0,26171.958984375
+167,Rib 5 - right,0,0,24314.833984375
+168,Rib 5 - left,0,0,24339.041015625
+169,Rib 4 - right,0,0,22018.541015625
+170,Rib 4 - left,0,0,21978.416015625
+171,Rib 3 - right,0,0,18275.625
+172,Rib 3 - left,0,0,18262.833984375
+173,Rib 2 - right,0,0,16829.734375
+174,Rib 2 - left,0,0,16829.3125
+175,Rib 12 - right,0,0,4615.33349609375
+176,Rib 12 - left,0,0,4626.0
+177,Rib 11 - right,0,0,9852.6201171875
+178,Rib 11 - left,0,0,9883.7939453125
+179,Rib 10 - right,0,0,18387.291015625
+180,Rib 10 - left,0,0,18394.291015625
+181,Rib 1 - right,0,0,14788.7705078125
+182,Rib 1 - left,0,0,14797.9794921875
+183,Sternum,0,0,56092.95703125
+184,Mandible,0,0,75567.5390625
+185,Cranium,0,0,680099.75
+187,Lateral rectus muscle.l,0,0,527.7604370117188
+188,Lateral rectus muscle.r,0,0,529.0208129882812
+189,Superior oblique muscle.l,0,0,532.0833129882812
+190,Superior oblique muscle.r,0,0,531.5
+191,Common tendinous ring.r,0,0,26.875
+192,Inferior oblique muscle.r,0,0,329.7916564941406
+193,Inferior rectus muscle.r,0,0,616.2916870117188
+194,Inferior tarsus.r,0,0,64.46875
+195,Levator palpebrae superioris.r,0,0,808.0833129882812
+196,Medial rectus muscle.r,0,0,451.4166564941406
+197,Superior rectus muscle.r,0,0,507.9166564941406
+198,Superior tarsus.r,0,0,76.875
+199,Trochlea of superior oblique muscle.r,0,0,10.322916984558105
+200,Common tendinous ring.l,0,0,27.29166603088379
+201,Inferior oblique muscle.l,0,0,324.484375
+202,Inferior rectus muscle.l,0,0,616.2291870117188
+203,Inferior tarsus.l,0,0,64.97916412353516
+204,Levator palpebrae superioris.l,0,0,809.5
+205,Medial rectus muscle.l,0,0,452.0833435058594
+206,Superior rectus muscle.l,0,0,511.4375
+207,Superior tarsus.l,0,0,77.33333587646484
+208,Trochlea of superior oblique muscle.l,0,0,10.026041984558105
+209,Frontalis muscle.r,0,0,9336.0830078125
+210,Occipitalis muscle.r,0,0,3063.333251953125
+211,Epicranial aponeurosis.r,0,0,39641.125
+212,Frontalis muscle.l,0,0,9335.625
+213,Occipitalis muscle.l,0,0,3063.083251953125
+214,Epicranial aponeurosis.l,0,0,39615.89453125
+215,Temporoparietalis muscle.r,0,0,23076.958984375
+216,Temporoparietalis muscle.l,0,0,23082.708984375
+217,Nasalis muscle.r,0,0,478.4583435058594
+218,Nasalis muscle.l,0,0,477.0833435058594
+219,Orbital part of orbicularis oculi.r,0,0,4507.16650390625
+220,Palpebral part of orbicularis oculi.r,0,0,770.75
+221,Orbital part of orbicularis oculi.l,0,0,4513.80224609375
+222,Palpebral part of orbicularis oculi.l,0,0,769.1666870117188
+223,Orbicularis oris muscle.r,0,0,3270.5
+224,Orbicularis oris muscle.l,0,0,3274.333251953125
+225,Zygomaticus major muscle.r,0,0,707.5104370117188
+226,Corrugator supercilii.r,0,0,222.84375
+227,Depressor anguli oris.r,0,0,943.6666870117188
+228,Depressor labii inferioris.r,0,0,1004.0833129882812
+229,Levator anguli oris.r,0,0,217.5208282470703
+230,Procerus muscle.r,0,0,437.0833435058594
+231,Risorius muscle.r,0,0,687.25
+232,Zygomaticus minor muscle.r,0,0,318.5
+233,Levator labii superioris.r,0,0,408.5416564941406
+234,Depressor septi nasi.r,0,0,212.5833282470703
+235,Mentalis muscle.r,0,0,141.5833282470703
+236,Levator nasolabialis.r,0,0,102.08333587646484
+237,Bucinator.r,0,0,1376.7083740234375
+238,Zygomaticus major muscle.l,0,0,710.6666870117188
+239,Corrugator supercilii.l,0,0,222.25
+240,Depressor anguli oris.l,0,0,943.8515625
+241,Depressor labii inferioris.l,0,0,1004.0833129882812
+242,Levator anguli oris.l,0,0,219.03125
+243,Procerus muscle.l,0,0,436.75
+244,Risorius muscle.l,0,0,690.3333129882812
+245,Zygomaticus minor muscle.l,0,0,316.8333435058594
+246,Levator labii superioris.l,0,0,407.9166564941406
+247,Depressor septi nasi.l,0,0,212.375
+248,Mentalis muscle.l,0,0,141.3541717529297
+249,Levator nasolabialis.l,0,0,102.35416412353516
+250,Bucinator.l,0,0,1378.625
+251,Superficial part of masseter.r,0,0,4995.66650390625
+252,Deep part of masseter.r,0,0,4381.95849609375
+253,Superficial part of masseter.l,0,0,5005.58349609375
+254,Deep part of masseter.l,0,0,4392.375
+255,Medial pterygoid muscle.r,0,0,2527.0
+256,Medial pterygoid muscle.l,0,0,2530.625
+257,Inferior head of lateral pterygoid muscle.r,0,0,448.0833435058594
+258,Superior head of lateral pterygoid muscle.r,0,0,889.0
+259,Inferior head of lateral pterygoid muscle.l,0,0,448.1666564941406
+260,Superior head of lateral pterygoid muscle.l,0,0,889.3125
+261,Temporalis muscle.r,0,0,21073.875
+262,Temporalis muscle.l,0,0,21083.728515625
+263,Hyoglossus muscle.r,0,0,533.5208129882812
+264,Hyoglossus muscle.l,0,0,533.4166870117188
+265,Genioglossus muscle.r,0,0,6070.11962890625
+266,Genioglossus muscle.l,0,0,6073.171875
+267,Palatopharyngeus muscle.r,0,0,3855.604248046875
+268,Palatopharyngeus muscle.l,0,0,3859.322998046875
+269,Sternocleidomastoid muscle.r,0,0,57840.16796875
+270,Sternocleidomastoid muscle.l,0,0,58039.83203125
+271,Intermediate tendon of digastric muscle.r,0,0,42.09375
+272,Anterior belly of digastric muscle.r,0,0,668.5
+273,Posterior belly of digastric muscle.r,0,0,3088.760498046875
+274,Intermediate tendon of digastric muscle.l,0,0,42.08854293823242
+275,Anterior belly of digastric muscle.l,0,0,669.6041870117188
+276,Posterior belly of digastric muscle.l,0,0,3094.583251953125
+277,Mylohyoid muscle.r,0,0,2039.75
+278,Stylohyoid muscle.r,0,0,931.25
+279,Geniohyoid muscle.r,0,0,871.8125
+280,Mylohyoid muscle.l,0,0,2041.2083740234375
+281,Stylohyoid muscle.l,0,0,932.8333129882812
+282,Geniohyoid muscle.l,0,0,872.4895629882812
+283,Omohyoid muscle.r,0,0,7149.0
+284,Omohyoid muscle.l,0,0,7141.66650390625
+285,Sternohyoid muscle.r,0,0,5664.41650390625
+286,Sternothyroid muscle.r,0,0,6038.02099609375
+287,Thyrohyoid muscle.r,0,0,980.8854370117188
+288,Sternohyoid muscle.l,0,0,5681.734375
+289,Sternothyroid muscle.l,0,0,6055.6875
+290,Thyrohyoid muscle.l,0,0,982.875
+291,Superior pharyngeal constrictor.r,0,0,4453.69775390625
+292,Superior pharyngeal constrictor.l,0,0,4457.79150390625
+293,Middle pharyngeal constrictor.r,0,0,3121.541748046875
+294,Middle pharyngeal constrictor.l,0,0,3125.372314453125
+295,Inferior pharyngeal constrictor.r,0,0,4628.89599609375
+296,Inferior pharyngeal constrictor.l,0,0,4634.40625
+297,Stylopharyngeus muscle.r,0,0,1300.0103759765625
+298,Stylopharyngeus muscle.l,0,0,1307.0833740234375
+299,Oblique part of cricothyroid muscle.r,0,0,92.859375
+300,Straight part of cricothyroid muscle.r,0,0,69.69791412353516
+301,Oblique part of cricothyroid muscle.l,0,0,92.80728912353516
+302,Straight part of cricothyroid muscle.l,0,0,69.74478912353516
+303,External part of thyro-arytenoid muscle.r,0,0,194.390625
+304,External part of thyro-arytenoid muscle.l,0,0,194.4479217529297
+305,Ary-epiglottic part of oblique arytenoid muscle.r,0,0,48.58854293823242
+306,Thyro-epiglottic part of thyro-arytenoid muscle.r,0,0,309.71875
+307,Ary-epiglottic part of oblique arytenoid muscle.l,0,0,48.52083206176758
+308,Thyro-epiglottic part of thyro-arytenoid muscle.l,0,0,309.9895935058594
+309,Transverse arytenoid muscle,0,0,143.6041717529297
+310,Lateral crico-arytenoid muscle.r,4,3,54.66666793823242
+311,Lateral crico-arytenoid muscle.l,4,3,54.9375
+312,Posterior crico-arytenoid muscle.r,0,0,278.2083435058594
+313,Posterior crico-arytenoid muscle.l,0,0,278.1145935058594
+314,Platysma.r,0,0,45588.66796875
+315,Scalenus medius muscle.r,0,0,8015.25
+316,Scalenus posterior muscle.r,0,0,3971.416748046875
+317,Scalenus anterior muscle.r,12,0,4689.49755859375
+318,Longus capitis muscle.r,0,0,6090.14599609375
+319,Longus colli muscle.r,0,0,17023.6875
+320,Rectus anterior capitis muscle.r,0,0,765.0833129882812
+321,Rectus lateralis capitis muscle.r,0,0,592.2083129882812
+322,Platysma.l,0,0,45738.20703125
+323,Scalenus medius muscle.l,0,0,8051.83349609375
+324,Scalenus posterior muscle.l,0,0,3980.416748046875
+325,Scalenus anterior muscle.l,12,0,4711.0
+326,Longus capitis muscle.l,0,0,6100.54150390625
+327,Longus colli muscle.l,0,0,17052.5
+328,Rectus anterior capitis muscle.l,0,0,765.6666870117188
+329,Rectus lateralis capitis muscle.l,0,0,592.4375
+330,Obliquus inferior capitis muscle.r,0,0,3198.416748046875
+331,Obliquus superior capitis muscle.r,0,0,1299.3125
+332,Rectus posterior major capitis muscle.r,0,0,4815.33349609375
+333,Rectus posterior minor capitis muscle.r,0,0,1426.125
+334,Obliquus inferior capitis muscle.l,0,0,3202.875
+335,Obliquus superior capitis muscle.l,0,0,1302.2708740234375
+336,Rectus posterior major capitis muscle.l,0,0,4815.58349609375
+337,Rectus posterior minor capitis muscle.l,0,0,1426.2603759765625
+338,Iliocostalis lumborum muscle.r,0,0,74039.4609375
+339,Iliocostalis thoracis muscle.r,0,0,29143.041015625
+340,Iliocostalis colli muscle.r,0,0,9429.6669921875
+341,Iliocostalis lumborum muscle.l,0,0,74094.9140625
+342,Iliocostalis thoracis muscle.l,0,0,29092.083984375
+343,Iliocostalis colli muscle,0,0,9408.6669921875
+344,Longissimus thoracis muscle.r,0,0,144499.75
+345,Longissimus thoracis muscle.l,0,0,144520.3125
+346,Longissimus capitis muscle.r,0,0,6809.66650390625
+347,Longissimus colli muscle.r,0,0,8190.04150390625
+348,Longissimus capitis muscle.l,0,0,6822.25
+349,Longissimus colli muscle.l,0,0,8200.75
+350,Spinalis capitis muscle.r,0,0,11887.9169921875
+351,Spinalis colli muscle.r,0,0,2368.416748046875
+352,Spinalis thoracis muscle.r,0,0,8911.9267578125
+353,Spinalis capitis muscle.l,0,0,11899.0
+354,Spinalis colli muscle.l,0,0,2369.291748046875
+355,Spinalis thoracis muscle.l,0,0,8911.5986328125
+356,Splenius capitis muscle.r,0,0,44704.20703125
+357,Splenius colli muscle.r,0,0,18485.291015625
+358,Splenius capitis muscle.l,0,0,44748.08203125
+359,Splenius colli muscle.l,0,0,18504.666015625
+360,Multifidus colli muscle.r,0,0,4509.91650390625
+361,Multifidus thoracis muscle.r,0,0,9314.5107421875
+362,Multifidus lumborum muscle.r,0,0,6469.15087890625
+363,Multifidus colli muscle.l,0,0,4513.33349609375
+364,Multifidus thoracis muscle.l,0,0,9325.125
+365,Multifidus lumborum muscle.l,0,0,6476.453125
+366,Semispinalis thoracis muscle.r,0,0,17739.0
+367,Semispinalis colli muscle.r,0,0,10651.625
+368,Semispinalis thoracis muscle.l,0,0,17742.833984375
+369,Semispinalis colli muscle.l,0,0,10667.0
+370,Rotatores.l,0,0,48840.35546875
+371,Rotatores.r,0,0,48822.66796875
+372,Interspinales colli muscles.r,0,0,891.0625
+373,Interspinales thoracis muscles.r,0,0,508.2447814941406
+374,Interspinales lumborum muscles.r,0,0,1163.8228759765625
+375,Interspinales colli muscles.l,0,0,890.9791870117188
+376,Interspinales thoracis muscles.l,0,0,508.7161560058594
+377,Interspinales lumborum muscles.l,0,0,1163.7916259765625
+378,Ascending part of trapezius muscle.r,0,0,129513.5
+379,Descending part of trapezius muscle.r,0,0,149088.328125
+380,Transverse part of trapezius muscle.r,0,0,60456.33203125
+381,Ascending part of trapezius muscle.l,0,0,129326.7109375
+382,Descending part of trapezius muscle.l,0,0,148868.75
+383,Transverse part of trapezius muscle.l,0,0,60219.0
+384,Dorsal parts of lateral intertransversarii lumborum muscles.r,0,0,6926.5
+385,Ventral parts of lateral intertransversarii lumborum muscles.r,0,0,3179.53125
+386,Dorsal parts of lateral intertransversarii lumborum muscles.l,0,0,6935.30224609375
+387,Ventral parts of lateral intertransversarii lumborum muscles.l,0,0,3184.770751953125
+388,Levator scapulae.r,0,0,19881.1875
+389,Rhomboid major muscle.r,0,0,23801.666015625
+390,Rhomboid minor muscle.r,0,0,7273.66650390625
+391,Latissimus dorsi muscle.r,0,0,430943.84375
+392,Serratus posterior inferior muscle.r,0,0,77177.4296875
+393,Serratus posterior superior muscle.r,0,0,27871.541015625
+394,Levator scapulae.l,0,0,19862.791015625
+395,Rhomboid major muscle.l,0,0,23816.666015625
+396,Rhomboid minor muscle.l,0,0,7278.0
+397,Latissimus dorsi muscle.l,0,0,429914.34375
+398,Serratus posterior inferior muscle.l,0,0,77200.0234375
+399,Serratus posterior superior muscle.l,0,0,27803.896484375
+400,Clavicular head of pectoralis major muscle.r,0,0,65779.3359375
+401,Sternocostal head of pectoralis major muscle.r,0,0,491044.0
+402,(Abdominal part of pectoralis major muscle).r,0,0,28297.333984375
+403,Clavicular head of pectoralis major muscle.l,0,0,65945.3359375
+404,Sternocostal head of pectoralis major muscle.l,0,0,491306.84375
+405,(Abdominal part of pectoralis major muscle).l,0,0,28256.0
+406,Levatores longi costarum.r,0,0,16618.125
+407,Levatores breves costarum.r,0,0,7035.0
+408,Levatores longi costarum.l,0,0,16616.916015625
+409,Levatores breves costarum.l,0,0,7028.66650390625
+410,Pectoralis minor muscle.r,0,0,47267.0
+411,External intercostal muscles.r,0,0,101819.0390625
+412,Internal intercostal muscles.r,19,15,57120.375
+413,Serratus anterior muscle.r,0,0,189681.5
+414,Innermost intercostal muscles.r,0,0,81207.5859375
+415,Subclavius muscle.r,0,0,4644.66650390625
+416,Transversus thoracis muscle.r,0,0,11446.6669921875
+417,Pectoralis minor muscle.l,0,0,47237.41796875
+418,External intercostal muscles.l,0,0,101635.75
+419,Internal intercostal muscles.l,19,15,56962.75
+420,Serratus anterior muscle.l,0,0,188587.671875
+421,Innermost intercostal muscles.l,0,0,81049.125
+422,Subclavius muscle.l,0,0,4703.33349609375
+423,Transversus thoracis muscle.l,0,0,11470.3330078125
+424,Diaphragm,6,0,682131.8125
+425,Rectus abdominis muscle.r,0,0,284419.03125
+426,Rectus abdominis muscle.l,0,0,284624.15625
+427,Inguinal ligament.l,0,0,4865.5
+428,Inguinal ligament.r,0,0,4903.25
+429,External abdominal oblique muscle.r,0,0,281020.65625
+430,External abdominal oblique muscle.l,0,0,281227.65625
+431,Internal abdominal oblique muscle.r,5,0,210491.25
+432,Internal abdominal oblique muscle.l,5,0,210613.671875
+433,Transversus abdominis muscle.r,0,0,375337.625
+434,Transversus abdominis muscle.l,0,0,375617.59375
+435,Linea alba,0,0,71826.75
+436,Pyramidalis muscle.r,0,0,2279.53125
+437,Quadratus lumborum muscle.r,0,0,110257.5
+438,Pyramidalis muscle.l,0,0,2275.083251953125
+439,Quadratus lumborum muscle.l,0,0,110410.1796875
+440,Coccygeus muscle.r,0,0,4094.875
+441,Iliococcygeus muscle.r,0,0,8479.9169921875
+442,Pubo-analis muscle.r,0,0,7108.41650390625
+443,Pubococcygeus muscle.r,0,0,7278.25
+444,Coccygeus muscle.l,0,0,4052.458251953125
+445,Iliococcygeus muscle.l,0,0,8399.1669921875
+446,Pubo-analis muscle.l,0,0,7075.91650390625
+447,Pubococcygeus muscle.l,0,0,7231.0
+448,Acromial part of deltoid muscle.r,0,0,111505.0
+449,Clavicular part of deltoid muscle.r,0,0,85720.0
+450,Scapular spinal part of deltoid muscle.r,0,0,227217.328125
+451,Acromial part of deltoid muscle.l,0,0,110894.375
+452,Clavicular part of deltoid muscle.l,0,0,85107.3359375
+453,Scapular spinal part of deltoid muscle.l,0,0,226161.671875
+454,Subscapularis muscle.r,0,0,48544.08203125
+455,Supraspinatus muscle.r,0,0,41096.16796875
+456,Teres minor muscle.r,0,0,52993.33203125
+457,Infraspinatus muscle.r,0,0,144469.25
+458,Subscapularis muscle.l,0,0,48175.625
+459,Supraspinatus muscle.l,0,0,40715.33203125
+460,Teres minor muscle.l,0,0,52674.66796875
+461,Infraspinatus muscle.l,0,0,143729.671875
+462,Teres major muscle.r,0,0,18061.333984375
+463,Teres major muscle.l,0,0,17954.0
+464,Long head of biceps brachii.r,0,0,105102.0390625
+465,Short head of biceps brachii.r,0,0,78469.8359375
+466,Long head of biceps brachii.l,0,0,104771.3359375
+467,Short head of biceps brachii.l,0,0,77637.75
+468,Brachialis muscle.r,0,0,75854.0
+469,Coracobrachialis muscle.r,0,0,28288.333984375
+470,Brachialis muscle.l,0,0,75858.6640625
+471,Coracobrachialis muscle.l,0,0,28044.25
+472,Medial head of triceps brachii.r,0,0,68268.8359375
+473,Lateral head of triceps brachii.r,0,0,160177.328125
+474,Long head of triceps brachii.r,0,0,168921.671875
+475,Medial head of triceps brachii.l,0,0,67961.3359375
+476,Lateral head of triceps brachii.l,0,0,159943.671875
+477,Long head of triceps brachii.l,0,0,168012.078125
+478,Superficial head of pronator teres.r,0,0,11816.5419921875
+479,Deep head of pronator teres.r,0,0,5112.5
+480,Superficial head of pronator teres.l,0,0,11784.0830078125
+481,Deep head of pronator teres.l,0,0,5086.33349609375
+482,Humeral head of flexor carpi ulnaris.r,0,0,22325.625
+483,Ulnar head of flexor carpi ulnaris.r,0,0,18490.833984375
+484,Humeral head of flexor carpi ulnaris.l,0,0,22243.083984375
+485,Ulnar head of flexor carpi ulnaris.l,0,0,18358.333984375
+486,Humero-ulnar head of flexor digitorum superficialis.r,0,0,43651.75
+487,Humero-ulnar head of flexor digitorum superficialis.l,0,0,43485.375
+488,Flexor carpi radialis.r,0,0,21437.833984375
+489,Palmaris longus muscle.r,0,0,15349.0830078125
+490,Flexor carpi radialis.l,0,0,21311.833984375
+491,Palmaris longus muscle.l,0,0,15315.4169921875
+492,Radial head of flexor digitorum superficialis.r,0,0,18465.0
+493,Flexor digitorum profundus.r,0,0,54174.89453125
+494,Flexor pollicis longus.r,0,0,6016.125
+495,Pronator quadratus.r,0,0,7548.66650390625
+496,Radial head of flexor digitorum superficialis.l,0,0,18284.5
+497,Flexor digitorum profundus.l,0,0,53750.83203125
+498,Flexor pollicis longus.l,0,0,5943.33349609375
+499,Pronator quadratus.l,0,0,7331.66650390625
+500,Extensor digitorum.r,0,0,33151.33203125
+501,Extensor digitorum.l,0,0,32944.125
+502,Ulnar head of extensor carpi ulnaris.r,0,0,5437.875
+503,Humeral head of extensor carpi ulnaris.r,0,0,9532.5
+504,Ulnar head of extensor carpi ulnaris.l,0,0,5365.16650390625
+505,Humeral head of extensor carpi ulnaris.l,0,0,9431.3330078125
+506,Brachioradialis muscle.r,0,0,88035.3359375
+507,Extensor carpi radialis longus.r,0,0,29115.916015625
+508,Extensor carpi radialis brevis.r,0,0,22135.25
+509,Anconeus muscle.r,0,0,8084.0
+510,Extensor digiti minimi.r,0,0,7363.33349609375
+511,Brachioradialis muscle.l,0,0,87910.6875
+512,Extensor carpi radialis longus.l,0,0,29191.271484375
+513,Extensor carpi radialis brevis.l,0,0,22123.771484375
+514,Anconeus muscle.l,0,0,8107.25
+515,Extensor digiti minimi.l,0,0,7297.33349609375
+516,Supinator.r,0,0,12333.2607421875
+517,Supinator.l,0,0,12380.7919921875
+518,Abductor pollicis longus.r,0,0,17140.166015625
+519,Extensor indicis.r,0,0,3752.229248046875
+520,Extensor pollicis brevis.r,0,0,3929.416748046875
+521,Extensor pollicis longus.r,0,0,5307.20849609375
+522,Abductor pollicis longus.l,0,0,16949.333984375
+523,Extensor indicis.l,0,0,3644.333251953125
+524,Extensor pollicis brevis.l,0,0,3861.25
+525,Extensor pollicis longus.l,0,0,5202.16650390625
+526,Superficial head of flexor pollicis brevis.r,0,0,1422.4583740234375
+527,Deep head of flexor pollicis brevis.r,0,0,2871.416748046875
+528,Superficial head of flexor pollicis brevis.l,0,0,1406.5
+529,Deep head of flexor pollicis brevis.l,0,0,2831.833251953125
+530,Oblique head of adductor pollicis.r,0,0,1692.3333740234375
+531,Transverse head of adductor pollicis.r,0,0,3865.0
+532,Oblique head of adductor pollicis.l,0,0,1670.8333740234375
+533,Transverse head of adductor pollicis.l,0,0,3830.833251953125
+534,Abductor pollicis brevis.r,0,0,2787.0
+535,Opponens pollicis muscle.r,0,0,1267.0
+536,Abductor digiti minimi of hand.r,0,0,2053.21875
+537,Flexor digiti minimi of hand.r,0,0,746.0625
+538,Opponens digiti minimi muscle of hand.r,0,0,1190.0
+539,Lumbrical muscles of hand.r,0,0,2766.0
+540,Dorsal interossei muscles of hand.r,0,0,5053.375
+541,Palmar interossei muscles.r,0,0,248.4270782470703
+542,Abductor pollicis brevis.l,0,0,2748.583251953125
+543,Opponens pollicis muscle.l,0,0,1249.8333740234375
+544,Abductor digiti minimi of hand.l,0,0,2081.375
+545,Flexor digiti minimi of hand.l,0,0,754.7083129882812
+546,Opponens digiti minimi muscle of hand.l,0,0,1200.5
+547,Lumbrical muscles of hand.l,0,0,2758.833251953125
+548,Dorsal interossei muscles of hand.l,0,0,5017.16650390625
+549,Palmar interossei muscles.l,0,0,249.75
+550,Extensor retinaculum of wrist.r,38,0,-72655.0859375
+551,Flexor retinaculum of wrist.r,47,0,169205.625
+552,Superficial transverse metacarpal ligament.r,32,0,-44354.75
+553,Extensor retinaculum of wrist.l,38,0,-69086.9609375
+554,Flexor retinaculum of wrist.l,47,0,169227.453125
+555,Superficial transverse metacarpal ligament.l,32,0,-44328.6875
+556,Iliacus muscle.r,0,0,172982.578125
+557,Psoas major.r,0,0,269998.84375
+558,Iliacus muscle.l,0,0,171820.0
+559,Psoas major.l,0,0,270283.34375
+560,Gluteus medius muscle.r,0,0,247081.5
+561,Gluteus maximus muscle.r,0,0,462305.84375
+562,Gluteus minimus muscle.r,0,0,134564.859375
+563,Tensor fasciae latae.r,0,0,59558.78515625
+564,Gluteus medius muscle.l,0,0,245861.0
+565,Gluteus maximus muscle.l,0,0,459654.90625
+566,Gluteus minimus muscle.l,0,0,133478.75
+567,Tensor fasciae latae.l,0,0,58910.79296875
+568,Piriformis muscle.r,0,0,34227.0
+569,Quadratus femoris muscle.r,0,0,16117.4169921875
+570,Inferior gemellus muscle.r,0,0,5585.5
+571,Obturator internus.r,0,0,21996.75
+572,Superior gemellus muscle.r,0,0,6190.29150390625
+573,Piriformis muscle.l,0,0,33928.15625
+574,Quadratus femoris muscle.l,0,0,15988.3330078125
+575,Inferior gemellus muscle.l,0,0,5547.83349609375
+576,Obturator internus.l,0,0,21803.666015625
+577,Superior gemellus muscle.l,0,0,6153.08349609375
+578,Lateral patellar retinaculum.r,9,0,-18454.09375
+579,Medial patellar retinaculum.r,10,0,1187.65625
+580,Lateral patellar retinaculum.l,9,0,-19316.0
+581,Rectus femoris muscle.r,0,0,278667.78125
+582,Vastus lateralis muscle.r,0,0,354512.84375
+583,Vastus medialis muscle.r,0,0,263570.6875
+584,Vastus intermedius muscle.r,0,0,196813.546875
+585,Rectus femoris muscle.l,0,0,276698.75
+586,Vastus lateralis muscle.l,0,0,355342.875
+587,Vastus medialis muscle.l,0,0,263140.78125
+588,Vastus intermedius muscle.l,0,0,196450.25
+589,Sartorius muscle.r,0,0,72368.0234375
+590,Sartorius muscle.l,0,0,72135.2890625
+591,Adductor magnus.r,0,0,471724.09375
+592,Adductor longus.r,0,0,120714.0859375
+593,Pectineus muscle.r,0,0,60186.25
+594,Adductor brevis.r,0,0,48916.58203125
+595,(Adductor minimus).r,0,0,14498.8330078125
+596,Gracilis muscle.r,0,0,119127.9765625
+597,Obturator externus.r,0,0,24150.291015625
+598,Adductor magnus.l,0,0,470406.84375
+599,Adductor longus.l,0,0,120084.5
+600,Pectineus muscle.l,0,0,59564.66796875
+601,Adductor brevis.l,0,0,48634.83203125
+602,(Adductor minimus).l,0,0,14390.1669921875
+603,Gracilis muscle.l,0,0,119077.90625
+604,Obturator externus.l,0,0,23902.916015625
+605,Long head of biceps femoris.r,0,0,395563.59375
+606,Short head of biceps femoris.r,0,0,62029.5
+607,Long head of biceps femoris.l,0,0,397260.84375
+608,Short head of biceps femoris.l,0,0,62425.58203125
+609,Semimembranosus muscle.r,0,0,375057.0
+610,Semitendinosus muscle.r,0,0,152032.0
+611,Semimembranosus muscle.l,0,0,375721.75
+612,Semitendinosus muscle.l,0,0,152224.375
+613,Extensor digitorum longus.r,24,0,35601.0
+614,Tendon of extensor digitorum longus.r,96,0,5212.65625
+615,Extensor digitorum longus.l,24,0,35691.23828125
+616,Tendon of extensor digitorum longus.l,96,0,5230.42431640625
+617,Tibialis anterior muscle.r,0,0,118969.2265625
+618,Fibularis tertius muscle.r,0,0,1644.6068115234375
+619,Extensor hallucis longus.r,0,0,10045.9580078125
+620,Tibialis anterior muscle.l,0,0,119875.3203125
+621,Fibularis tertius muscle.l,0,0,1654.875
+622,Extensor hallucis longus.l,0,0,10063.59375
+623,Fibularis longus muscle.r,0,0,72178.7109375
+624,Fibularis brevis muscle.r,0,0,20860.041015625
+625,Fibularis longus muscle.l,0,0,72179.2265625
+626,Fibularis brevis muscle.l,0,0,20884.5
+627,Lateral head of gastrocnemius.r,0,0,236355.796875
+628,Medial head of gastrocnemius.r,0,0,377901.53125
+629,Calcaneal tendon.r,1,2,29283.115234375
+630,Lateral head of gastrocnemius.l,0,0,236142.375
+631,Medial head of gastrocnemius.l,0,0,376856.125
+632,Calcaneal tendon.l,1,2,29366.78125
+633,Soleus muscle.r,0,0,366602.59375
+634,Soleus muscle.l,0,0,366029.71875
+635,Plantaris muscle.r,0,0,34156.03125
+636,Plantaris muscle.l,0,0,34403.01953125
+637,Flexor digitorum longus.r,0,0,57172.38671875
+638,Popliteus muscle.r,0,0,24817.333984375
+639,Tibialis posterior muscle.r,0,0,61769.29296875
+640,Flexor hallucis longus.r,0,0,63628.26171875
+641,Flexor digitorum longus.l,0,0,57185.1875
+642,Popliteus muscle.l,0,0,24821.0
+643,Tibialis posterior muscle.l,0,0,61931.359375
+644,Flexor hallucis longus.l,0,0,63867.66796875
+645,Medial head of flexor hallucis brevis.r,0,0,2865.963623046875
+646,Lateral head of flexor hallucis brevis.r,0,0,6702.11962890625
+647,Medial head of flexor hallucis brevis.l,0,0,2871.140625
+648,Lateral head of flexor hallucis brevis.l,0,0,6714.515625
+649,Oblique head of adductor hallucis.r,0,0,6582.265625
+650,Transverse head of adductor hallucis.r,0,0,1210.4244384765625
+651,Oblique head of adductor hallucis.l,0,0,6594.94384765625
+652,Transverse head of adductor hallucis.l,0,0,1211.4010009765625
+653,Abductor digiti minimi of foot.r,0,0,5890.89208984375
+654,Abductor digiti minimi of foot.l,0,0,5903.89990234375
+655,Abductor hallucis.r,0,0,13004.3486328125
+656,Extensor digitorum brevis.r,0,0,13249.3203125
+657,Extensor hallucis brevis.r,0,0,6848.10400390625
+658,Dorsal interossei muscles of foot.r,0,0,4672.078125
+659,Flexor digitorum brevis.r,0,0,20283.8125
+660,Flexor digiti minimi of foot.r,0,0,1525.6353759765625
+661,Lumbrical muscles of foot.r,0,0,1678.7603759765625
+662,(Opponens digiti minimi muscle of foot).r,0,0,570.1731567382812
+663,Plantar interossei muscles.r,0,0,1580.9322509765625
+664,Quadratus plantae muscle.r,0,0,6361.28369140625
+665,Abductor hallucis.l,0,0,13028.09375
+666,Extensor digitorum brevis.l,0,0,13290.0673828125
+667,Extensor hallucis brevis.l,0,0,6874.77099609375
+668,Dorsal interossei muscles of foot.l,0,0,4680.83349609375
+669,Flexor digitorum brevis.l,0,0,20314.548828125
+670,Flexor digiti minimi of foot.l,0,0,1528.5
+671,Lumbrical muscles of foot.l,0,0,1681.2239990234375
+672,(Opponens digiti minimi muscle of foot).l,0,0,571.4270629882812
+673,Plantar interossei muscles.l,0,0,1583.6224365234375
+674,Quadratus plantae muscle.l,0,0,6372.4296875
+675,Iliotibial tract.r,0,0,68240.1015625
+676,Iliotibial tract.l,0,0,68625.25
+677,Superior extensor retinaculum of ankle.r,33,0,26855.580078125
+678,Inferior extensor retinaculum of ankle.r,39,0,40491.01953125
+679,Superior fibular retinaculum.r,72,0,70804.09375
+680,Inferior fibular retinaculum.r,27,0,38121.15625
+681,Superficial transverse metatarsal ligament.r,31,0,388.5227966308594
+682,Plantar aponeurosis.r,72,0,-36359.92578125
+683,Flexor retinaculum of ankle.r,50,0,-42039.28125
+684,Iliopectineal arch.r,18,0,-61693.64453125
+685,Superior extensor retinaculum of ankle.l,33,0,26648.9609375
+686,Inferior extensor retinaculum of ankle.l,39,0,40742.02734375
+687,Superior fibular retinaculum.l,72,0,71085.9765625
+688,Inferior fibular retinaculum.l,27,0,38184.08203125
+689,Superficial transverse metatarsal ligament.l,31,0,413.19140625
+690,Plantar aponeurosis.l,72,0,-36150.984375
+691,Flexor retinaculum of ankle.l,50,0,-41973.23828125
+692,Iliopectineal arch.l,18,0,-61494.53125
+693,External anal sphincter.r,0,0,544.4140625
+694,External anal sphincter.l,0,0,543.5416870117188
+695,Tendinous arch of levator ani.r,0,0,943.4583129882812
+696,Tendinous arch of levator ani.l,0,0,933.75
+697,Subtendinous bursa of trapezius muscle.r,0,0,3599.6875
+698,Subtendinous bursa of trapezius muscle.l,0,0,3572.791748046875
+699,Subcutaneous acromial bursa.r,0,0,4473.83349609375
+700,Subcutaneous acromial bursa.l,0,0,4440.33349609375
+701,Subacromial bursa.r,0,0,2295.5625
+702,Subacromial bursa.l,0,0,2276.875
+703,Subdeltoid bursa.r,0,0,1861.4166259765625
+704,Subdeltoid bursa.l,0,0,1846.0
+705,Coracobrachial bursa.r,0,0,1457.75
+706,Coracobrachial bursa.l,0,0,1446.4166259765625
+707,Subtendinous bursa of infraspinatus muscle.r,0,0,1184.125
+708,Subtendinous bursa of infraspinatus muscle.l,0,0,1179.1666259765625
+709,Subtendinous bursa of teres major muscle.r,0,0,1045.1146240234375
+710,Subtendinous bursa of teres major muscle.l,0,0,1038.0416259765625
+711,Subtendinous bursa of triceps brachii muscle.r,0,0,2531.5
+712,Subtendinous bursa of triceps brachii muscle.l,0,0,2557.958251953125
+713,Bicipitoradial bursa.r,0,0,210.2083282470703
+714,Bicipitoradial bursa.l,0,0,207.6666717529297
+715,Subcutaneous trochanteric bursa.r,0,0,1951.2083740234375
+716,Subcutaneous trochanteric bursa.l,0,0,1952.75
+717,Trochanteric bursa of gluteus medius muscle.r,0,0,884.625
+718,Trochanteric bursa of gluteus maximus muscle.r,0,0,1633.5
+719,Trochanteric bursa of gluteus maximus muscle.l,0,0,1630.1875
+720,Trochanteric bursa of gluteus medius muscle.l,0,0,886.5416870117188
+721,Trochanteric bursa of gluteus minimus muscle.r,0,0,778.6041870117188
+722,Trochanteric bursa of gluteus minimus muscle.l,0,0,781.9583129882812
+723,Bursa of piriformis muscle.r,0,0,214.2447967529297
+724,Bursa of piriformis muscle.l,0,0,213.1354217529297
+725,Sciatic bursa of obturator internus.r,0,0,788.21875
+726,Sciatic bursa of obturator internus.l,0,0,779.875
+727,Subtendinous bursa of obturator internus.r,0,0,245.9557342529297
+728,Subtendinous bursa of obturator internus.l,0,0,245.7447967529297
+729,Sciatic bursa of gluteus maximus muscle.r,0,0,2453.322998046875
+730,Sciatic bursa of gluteus maximus muscle.l,0,0,2432.25
+731,Intermuscular gluteal bursae.r,0,0,797.1666870117188
+732,Intermuscular gluteal bursae.l,0,0,794.1458129882812
+733,(Iliopectineal bursa).r,0,0,2094.416748046875
+734,(Iliopectineal bursa).l,0,0,2045.6458740234375
+735,Subtendinous bursa of iliacus muscle.r,0,0,547.9270629882812
+736,Subtendinous bursa of iliacus muscle.l,0,0,542.9166870117188
+737,Superior bursa of biceps femoris muscle.r,0,0,958.7708129882812
+738,Superior bursa of biceps femoris muscle.l,0,0,951.875
+739,Subtendinous prepatellar bursa.r,28,0,6990.625
+740,Subtendinous prepatellar bursa.l,28,0,7419.39599609375
+741,Subcutaneous prepatellar bursa.r,28,0,-1066.6041259765625
+742,Subcutaneous prepatellar bursa.l,28,0,-902.3958129882812
+743,Deep infrapatellar bursa.r,28,0,-9914.8544921875
+744,Deep infrapatellar bursa.l,28,0,-9840.625
+745,Medial patellar retinaculum.l,10,0,2130.666748046875
+746,Subfacial prepatellar bursa.r,28,0,4835.45849609375
+747,Subfacial prepatellar bursa.l,28,0,5131.79150390625
+748,Subcutaneous infrapatellar bursa.r,0,0,2154.052001953125
+749,Subcutaneous infrapatellar bursa.l,0,0,2259.322998046875
+750,Suprapatellar bursa.r,24,0,-37202.16796875
+751,Suprapatellar bursa.l,24,0,-34870.99609375
+752,Subcutaneous bursa of tuberosity of tibia.r,0,0,1504.7864990234375
+753,Subcutaneous bursa of tuberosity of tibia.l,0,0,1546.203125
+754,Inferior subtendinous bursa of biceps femoris muscle.r,28,0,9835.9267578125
+755,Subtendinous bursa of sartorius muscle.r,24,0,13282.2001953125
+756,Subtendinous bursa of sartorius muscle.l,24,0,13423.1171875
+757,Anserine bursa.r,32,0,20523.3125
+758,Anserine bursa.l,32,0,20626.220703125
+759,Inferior subtendinous bursa of biceps femoris muscle.l,28,0,10051.0986328125
+760,Medial subtendinous bursa of gastrocnemius muscle.r,28,0,8360.9453125
+761,Lateral subtendinous bursa of gastrocnemius muscle.r,28,0,32335.84375
+762,Medial subtendinous bursa of gastrocnemius muscle.l,28,0,8940.734375
+763,Lateral subtendinous bursa of gastrocnemius muscle.l,28,0,33010.36328125
+764,Semimembranosus bursa.r,28,0,25831.943359375
+765,Semimembranosus bursa.l,28,0,26153.078125
+766,Subcutaneous bursa of lateral malleolus.r,22,0,14454.0751953125
+767,Subcutaneous bursa of medial malleolus.r,22,0,-5342.1416015625
+768,Subcutaneous bursa of lateral malleolus.l,22,0,14511.6298828125
+769,Subcutaneous bursa of medial malleolus.l,22,0,-5380.009765625
+770,Subtendinous bursa of tibialis anterior.r,24,0,1594.0416259765625
+771,Subcutaneous calcaneal bursa.r,20,0,6169.33349609375
+772,Subtendinous calcaneal bursa.r,0,0,3188.307373046875
+773,Subtendinous bursa of tibialis anterior.l,24,0,1592.1510009765625
+774,Subcutaneous calcaneal bursa.l,20,0,6220.55322265625
+775,Subtendinous calcaneal bursa.l,0,0,3208.713623046875
+776,Common flexor tendon sheath.r,56,0,38446.83203125
+777,Common flexor tendon sheath.l,56,0,38724.83203125
+778,Synovial sheaths of digits of hand.r,0,0,2412.145751953125
+779,Cruciform part of fibrous sheath of digit of hand.r,300,0,-1546.8646240234375
+780,Tendon sheath - abd. pollicis longus - ext. pollicis brevis.r,0,0,2384.838623046875
+781,Tendon sheath of extensors carpi radialis.r,0,0,1648.1666259765625
+782,Tendon sheath - abd. pollicis longus - ext. pollicis brevis.l,0,0,2372.8125
+783,Tendon sheath of extensors carpi radialis.l,0,0,1638.8333740234375
+784,Synovial sheaths of digits of hand.l,0,0,2407.0
+785,Tendon sheath of extensor digitorum and extensor indicis.r,0,0,6407.8125
+786,Tendon sheath of extensor digitorum and extensor indicis.l,0,0,6310.96875
+787,Tendon sheath of tibialis anterior.r,0,0,4276.97900390625
+788,Tendon sheath of extensor digitorum longus.r,0,0,7642.0
+789,Tendon sheath of tibialis anterior.l,0,0,4300.47900390625
+790,Tendon sheath of extensor digitorum longus.l,0,0,7697.63037109375
+791,Tendon sheath of flexor digitorum longus.r,0,0,4435.8359375
+792,Tendon sheath of tibialis posterior muscle.r,0,0,2177.438232421875
+793,Tendon sheath of flexor hallucis longus.r,0,0,3479.78125
+794,Tendon sheath of flexor digitorum longus.l,0,0,4454.74755859375
+795,Tendon sheath of tibialis posterior muscle.l,0,0,2196.358642578125
+796,Tendon sheath of flexor hallucis longus.l,0,0,3504.880126953125
+797,Common tendon sheath of fibularis muscles.r,0,0,2700.598876953125
+798,Common tendon sheath of fibularis muscles.l,0,0,2719.578125
+799,Plantar tendon sheath of fibularis longus muscle.r,0,0,805.283203125
+800,Plantar tendon sheath of fibularis longus muscle.l,0,0,807.607421875
+801,Cruciform part of fibrous sheath of digit of hand.l,300,0,-1518.6875

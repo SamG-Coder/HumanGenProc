@@ -1,0 +1,207 @@
+region,bone,side,individual,surface,placement,review
+Cranium,Frontal,midline,unverified,missing,missing,blocked
+Cranium,Occipital,midline,unverified,missing,missing,blocked
+Cranium,Sphenoid,midline,unverified,missing,missing,blocked
+Cranium,Ethmoid,midline,unverified,missing,missing,blocked
+Cranium,Parietal - left,left,unverified,missing,missing,blocked
+Cranium,Temporal - left,left,unverified,missing,missing,blocked
+Cranium,Parietal - right,right,unverified,missing,missing,blocked
+Cranium,Temporal - right,right,unverified,missing,missing,blocked
+Face,Mandible,midline,unverified,missing,missing,blocked
+Face,Vomer,midline,unverified,missing,missing,blocked
+Face,Maxilla - left,left,unverified,missing,missing,blocked
+Face,Nasal - left,left,unverified,missing,missing,blocked
+Face,Lacrimal - left,left,unverified,missing,missing,blocked
+Face,Zygomatic - left,left,unverified,missing,missing,blocked
+Face,Palatine - left,left,unverified,missing,missing,blocked
+Face,Inferior nasal concha - left,left,unverified,missing,missing,blocked
+Face,Maxilla - right,right,unverified,missing,missing,blocked
+Face,Nasal - right,right,unverified,missing,missing,blocked
+Face,Lacrimal - right,right,unverified,missing,missing,blocked
+Face,Zygomatic - right,right,unverified,missing,missing,blocked
+Face,Palatine - right,right,unverified,missing,missing,blocked
+Face,Inferior nasal concha - right,right,unverified,missing,missing,blocked
+Middle ear,Malleus - left,left,unverified,missing,missing,blocked
+Middle ear,Incus - left,left,unverified,missing,missing,blocked
+Middle ear,Stapes - left,left,unverified,missing,missing,blocked
+Middle ear,Malleus - right,right,unverified,missing,missing,blocked
+Middle ear,Incus - right,right,unverified,missing,missing,blocked
+Middle ear,Stapes - right,right,unverified,missing,missing,blocked
+Hyoid bone,Hyoid,midline,unverified,missing,missing,blocked
+Spine,C1,midline,unverified,missing,missing,blocked
+Spine,C2,midline,unverified,missing,missing,blocked
+Spine,C3,midline,unverified,missing,missing,blocked
+Spine,C4,midline,unverified,missing,missing,blocked
+Spine,C5,midline,unverified,missing,missing,blocked
+Spine,C6,midline,unverified,missing,missing,blocked
+Spine,C7,midline,unverified,missing,missing,blocked
+Spine,T1,midline,unverified,missing,missing,blocked
+Spine,T2,midline,unverified,missing,missing,blocked
+Spine,T3,midline,unverified,missing,missing,blocked
+Spine,T4,midline,unverified,missing,missing,blocked
+Spine,T5,midline,unverified,missing,missing,blocked
+Spine,T6,midline,unverified,missing,missing,blocked
+Spine,T7,midline,unverified,missing,missing,blocked
+Spine,T8,midline,unverified,missing,missing,blocked
+Spine,T9,midline,unverified,missing,missing,blocked
+Spine,T10,midline,unverified,missing,missing,blocked
+Spine,T11,midline,unverified,missing,missing,blocked
+Spine,T12,midline,unverified,missing,missing,blocked
+Spine,L1,midline,unverified,missing,missing,blocked
+Spine,L2,midline,unverified,missing,missing,blocked
+Spine,L3,midline,unverified,missing,missing,blocked
+Spine,L4,midline,unverified,missing,missing,blocked
+Spine,L5,midline,unverified,missing,missing,blocked
+Spine,Sacrum,midline,unverified,missing,missing,blocked
+Spine,Coccyx,midline,unverified,missing,missing,blocked
+Thorax,Sternum,midline,unverified,missing,missing,blocked
+Thorax,Rib 1 - left,left,unverified,missing,missing,blocked
+Thorax,Rib 2 - left,left,unverified,missing,missing,blocked
+Thorax,Rib 3 - left,left,unverified,missing,missing,blocked
+Thorax,Rib 4 - left,left,unverified,missing,missing,blocked
+Thorax,Rib 5 - left,left,unverified,missing,missing,blocked
+Thorax,Rib 6 - left,left,unverified,missing,missing,blocked
+Thorax,Rib 7 - left,left,unverified,missing,missing,blocked
+Thorax,Rib 8 - left,left,unverified,missing,missing,blocked
+Thorax,Rib 9 - left,left,unverified,missing,missing,blocked
+Thorax,Rib 10 - left,left,unverified,missing,missing,blocked
+Thorax,Rib 11 - left,left,unverified,missing,missing,blocked
+Thorax,Rib 12 - left,left,unverified,missing,missing,blocked
+Thorax,Rib 1 - right,right,unverified,missing,missing,blocked
+Thorax,Rib 2 - right,right,unverified,missing,missing,blocked
+Thorax,Rib 3 - right,right,unverified,missing,missing,blocked
+Thorax,Rib 4 - right,right,unverified,missing,missing,blocked
+Thorax,Rib 5 - right,right,unverified,missing,missing,blocked
+Thorax,Rib 6 - right,right,unverified,missing,missing,blocked
+Thorax,Rib 7 - right,right,unverified,missing,missing,blocked
+Thorax,Rib 8 - right,right,unverified,missing,missing,blocked
+Thorax,Rib 9 - right,right,unverified,missing,missing,blocked
+Thorax,Rib 10 - right,right,unverified,missing,missing,blocked
+Thorax,Rib 11 - right,right,unverified,missing,missing,blocked
+Thorax,Rib 12 - right,right,unverified,missing,missing,blocked
+Shoulder girdle,Scapula - left,left,unverified,missing,missing,blocked
+Shoulder girdle,Clavicle - left,left,unverified,missing,missing,blocked
+Shoulder girdle,Scapula - right,right,unverified,missing,missing,blocked
+Shoulder girdle,Clavicle - right,right,unverified,missing,missing,blocked
+Arm and forearm,Humerus - left,left,unverified,missing,missing,blocked
+Arm and forearm,Radius - left,left,unverified,missing,missing,blocked
+Arm and forearm,Ulna - left,left,unverified,missing,missing,blocked
+Arm and forearm,Humerus - right,right,unverified,missing,missing,blocked
+Arm and forearm,Radius - right,right,unverified,missing,missing,blocked
+Arm and forearm,Ulna - right,right,unverified,missing,missing,blocked
+Hand,Scaphoid - left,left,unverified,missing,missing,blocked
+Hand,Lunate - left,left,unverified,missing,missing,blocked
+Hand,Triquetrum - left,left,unverified,missing,missing,blocked
+Hand,Pisiform - left,left,unverified,missing,missing,blocked
+Hand,Trapezium - left,left,unverified,missing,missing,blocked
+Hand,Trapezoid - left,left,unverified,missing,missing,blocked
+Hand,Capitate - left,left,unverified,missing,missing,blocked
+Hand,Hamate - left,left,unverified,missing,missing,blocked
+Hand,Metacarpal 1 - left,left,unverified,missing,missing,blocked
+Hand,Metacarpal 2 - left,left,unverified,missing,missing,blocked
+Hand,Metacarpal 3 - left,left,unverified,missing,missing,blocked
+Hand,Metacarpal 4 - left,left,unverified,missing,missing,blocked
+Hand,Metacarpal 5 - left,left,unverified,missing,missing,blocked
+Hand,proximal hand phalanx 1 - left,left,unverified,missing,missing,blocked
+Hand,proximal hand phalanx 2 - left,left,unverified,missing,missing,blocked
+Hand,proximal hand phalanx 3 - left,left,unverified,missing,missing,blocked
+Hand,proximal hand phalanx 4 - left,left,unverified,missing,missing,blocked
+Hand,proximal hand phalanx 5 - left,left,unverified,missing,missing,blocked
+Hand,middle hand phalanx 2 - left,left,unverified,missing,missing,blocked
+Hand,middle hand phalanx 3 - left,left,unverified,missing,missing,blocked
+Hand,middle hand phalanx 4 - left,left,unverified,missing,missing,blocked
+Hand,middle hand phalanx 5 - left,left,unverified,missing,missing,blocked
+Hand,distal hand phalanx 1 - left,left,unverified,missing,missing,blocked
+Hand,distal hand phalanx 2 - left,left,unverified,missing,missing,blocked
+Hand,distal hand phalanx 3 - left,left,unverified,missing,missing,blocked
+Hand,distal hand phalanx 4 - left,left,unverified,missing,missing,blocked
+Hand,distal hand phalanx 5 - left,left,unverified,missing,missing,blocked
+Hand,Scaphoid - right,right,unverified,missing,missing,blocked
+Hand,Lunate - right,right,unverified,missing,missing,blocked
+Hand,Triquetrum - right,right,unverified,missing,missing,blocked
+Hand,Pisiform - right,right,unverified,missing,missing,blocked
+Hand,Trapezium - right,right,unverified,missing,missing,blocked
+Hand,Trapezoid - right,right,unverified,missing,missing,blocked
+Hand,Capitate - right,right,unverified,missing,missing,blocked
+Hand,Hamate - right,right,unverified,missing,missing,blocked
+Hand,Metacarpal 1 - right,right,unverified,missing,missing,blocked
+Hand,Metacarpal 2 - right,right,unverified,missing,missing,blocked
+Hand,Metacarpal 3 - right,right,unverified,missing,missing,blocked
+Hand,Metacarpal 4 - right,right,unverified,missing,missing,blocked
+Hand,Metacarpal 5 - right,right,unverified,missing,missing,blocked
+Hand,proximal hand phalanx 1 - right,right,unverified,missing,missing,blocked
+Hand,proximal hand phalanx 2 - right,right,unverified,missing,missing,blocked
+Hand,proximal hand phalanx 3 - right,right,unverified,missing,missing,blocked
+Hand,proximal hand phalanx 4 - right,right,unverified,missing,missing,blocked
+Hand,proximal hand phalanx 5 - right,right,unverified,missing,missing,blocked
+Hand,middle hand phalanx 2 - right,right,unverified,missing,missing,blocked
+Hand,middle hand phalanx 3 - right,right,unverified,missing,missing,blocked
+Hand,middle hand phalanx 4 - right,right,unverified,missing,missing,blocked
+Hand,middle hand phalanx 5 - right,right,unverified,missing,missing,blocked
+Hand,distal hand phalanx 1 - right,right,unverified,missing,missing,blocked
+Hand,distal hand phalanx 2 - right,right,unverified,missing,missing,blocked
+Hand,distal hand phalanx 3 - right,right,unverified,missing,missing,blocked
+Hand,distal hand phalanx 4 - right,right,unverified,missing,missing,blocked
+Hand,distal hand phalanx 5 - right,right,unverified,missing,missing,blocked
+Pelvic girdle,Hip bone - left,left,unverified,missing,missing,blocked
+Pelvic girdle,Hip bone - right,right,unverified,missing,missing,blocked
+Thigh knee and leg,Femur - left,left,unverified,missing,missing,blocked
+Thigh knee and leg,Patella - left,left,unverified,missing,missing,blocked
+Thigh knee and leg,Tibia - left,left,unverified,missing,missing,blocked
+Thigh knee and leg,Fibula - left,left,unverified,missing,missing,blocked
+Thigh knee and leg,Femur - right,right,unverified,missing,missing,blocked
+Thigh knee and leg,Patella - right,right,unverified,missing,missing,blocked
+Thigh knee and leg,Tibia - right,right,unverified,missing,missing,blocked
+Thigh knee and leg,Fibula - right,right,unverified,missing,missing,blocked
+Foot,Talus - left,left,unverified,missing,missing,blocked
+Foot,Calcaneus - left,left,unverified,missing,missing,blocked
+Foot,Navicular - left,left,unverified,missing,missing,blocked
+Foot,Cuboid - left,left,unverified,missing,missing,blocked
+Foot,Medial cuneiform - left,left,unverified,missing,missing,blocked
+Foot,Intermediate cuneiform - left,left,unverified,missing,missing,blocked
+Foot,Lateral cuneiform - left,left,unverified,missing,missing,blocked
+Foot,Metatarsal 1 - left,left,unverified,missing,missing,blocked
+Foot,Metatarsal 2 - left,left,unverified,missing,missing,blocked
+Foot,Metatarsal 3 - left,left,unverified,missing,missing,blocked
+Foot,Metatarsal 4 - left,left,unverified,missing,missing,blocked
+Foot,Metatarsal 5 - left,left,unverified,missing,missing,blocked
+Foot,proximal foot phalanx 1 - left,left,unverified,missing,missing,blocked
+Foot,proximal foot phalanx 2 - left,left,unverified,missing,missing,blocked
+Foot,proximal foot phalanx 3 - left,left,unverified,missing,missing,blocked
+Foot,proximal foot phalanx 4 - left,left,unverified,missing,missing,blocked
+Foot,proximal foot phalanx 5 - left,left,unverified,missing,missing,blocked
+Foot,middle foot phalanx 2 - left,left,unverified,missing,missing,blocked
+Foot,middle foot phalanx 3 - left,left,unverified,missing,missing,blocked
+Foot,middle foot phalanx 4 - left,left,unverified,missing,missing,blocked
+Foot,middle foot phalanx 5 - left,left,unverified,missing,missing,blocked
+Foot,distal foot phalanx 1 - left,left,unverified,missing,missing,blocked
+Foot,distal foot phalanx 2 - left,left,unverified,missing,missing,blocked
+Foot,distal foot phalanx 3 - left,left,unverified,missing,missing,blocked
+Foot,distal foot phalanx 4 - left,left,unverified,missing,missing,blocked
+Foot,distal foot phalanx 5 - left,left,unverified,missing,missing,blocked
+Foot,Talus - right,right,unverified,missing,missing,blocked
+Foot,Calcaneus - right,right,unverified,missing,missing,blocked
+Foot,Navicular - right,right,unverified,missing,missing,blocked
+Foot,Cuboid - right,right,unverified,missing,missing,blocked
+Foot,Medial cuneiform - right,right,unverified,missing,missing,blocked
+Foot,Intermediate cuneiform - right,right,unverified,missing,missing,blocked
+Foot,Lateral cuneiform - right,right,unverified,missing,missing,blocked
+Foot,Metatarsal 1 - right,right,unverified,missing,missing,blocked
+Foot,Metatarsal 2 - right,right,unverified,missing,missing,blocked
+Foot,Metatarsal 3 - right,right,unverified,missing,missing,blocked
+Foot,Metatarsal 4 - right,right,unverified,missing,missing,blocked
+Foot,Metatarsal 5 - right,right,unverified,missing,missing,blocked
+Foot,proximal foot phalanx 1 - right,right,unverified,missing,missing,blocked
+Foot,proximal foot phalanx 2 - right,right,unverified,missing,missing,blocked
+Foot,proximal foot phalanx 3 - right,right,unverified,missing,missing,blocked
+Foot,proximal foot phalanx 4 - right,right,unverified,missing,missing,blocked
+Foot,proximal foot phalanx 5 - right,right,unverified,missing,missing,blocked
+Foot,middle foot phalanx 2 - right,right,unverified,missing,missing,blocked
+Foot,middle foot phalanx 3 - right,right,unverified,missing,missing,blocked
+Foot,middle foot phalanx 4 - right,right,unverified,missing,missing,blocked
+Foot,middle foot phalanx 5 - right,right,unverified,missing,missing,blocked
+Foot,distal foot phalanx 1 - right,right,unverified,missing,missing,blocked
+Foot,distal foot phalanx 2 - right,right,unverified,missing,missing,blocked
+Foot,distal foot phalanx 3 - right,right,unverified,missing,missing,blocked
+Foot,distal foot phalanx 4 - right,right,unverified,missing,missing,blocked
+Foot,distal foot phalanx 5 - right,right,unverified,missing,missing,blocked

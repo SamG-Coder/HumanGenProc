@@ -1,0 +1,166 @@
+id,group,label,min,max,units,source,notes,default
+body_x,Body,Left,-4000,4000,mm,Placement,,0.0
+body_y,Body,Back,-20000,20000,mm,Placement,,0.0
+body_z,Body,Lift,-1500,1500,mm,Placement,,0.0
+body_pitch,Body,Anterior tilt,-180,180,deg,Placement,,0.0
+body_roll,Body,List,-180,180,deg,Placement,,0.0
+body_yaw,Body,Left turn,-180,180,deg,Placement,,0.0
+nutation,Pelvis,Nutation,-0.4,0.4,deg,pelvis,Conservative S2 estimate. The right joint has a reported bridging spur.,0.0
+coccyx,Pelvis,Coccyx tilt,-1,1,deg,pelvis,Small manual offset. Internal coccygeal straightening cannot be represented by one rigid mesh.,0.0
+lumbar_flex,Lumbar,Flexion,-16.0,52.0,deg,spine,Negative extends. Regional input is shared across levels.,0.0
+lumbar_bend,Lumbar,Left bend,-24.9,24.9,deg,spine,,0.0
+lumbar_turn,Lumbar,Left turn,-7.7,7.7,deg,spine,,0.0
+thorax_flex,Thoracic,Flexion,-15.85,15.85,deg,spine,Negative extends. Regional input is shared across levels.,0.0
+thorax_bend,Thoracic,Left bend,-17.8,17.8,deg,spine,,0.0
+thorax_turn,Thoracic,Left turn,-21.4,21.4,deg,spine,,0.0
+neck_flex,Neck,Flexion,-47.25,47.25,deg,neck,Negative extends. Regional input is shared across levels.,0.0
+neck_bend,Neck,Left bend,-30.25,30.25,deg,neck,,0.0
+neck_turn,Neck,Left turn,-51.55,51.55,deg,neck,,0.0
+inhale,Breath,Inspiration,0.0,1.0,fraction,thorax,Functional residual capacity to total lung capacity. Half inspiration uses its own rib angles.,0.0
+jaw_open,Jaw,Open,0,27.4,deg,jaw,,0.0
+jaw_pro,Jaw,Protrude,0,1,fraction,jaw,,0.0
+jaw_side,Jaw,Left glide,-1,1,fraction,jaw,,0.0
+hyoid_up,Throat,Swallow up,0,1,fraction,hyoid,,0.0
+hyoid_out,Throat,Swallow forward,0,1,fraction,hyoid,,0.0
+ear_phase,Middle ear,Sound phase,0,720,deg,ear,Slow phase of the 128 Hz experiment. Motion amplitude remains in micrometres.,0.0
+ear_amp,Middle ear,Amplitude,0,1,fraction,ear,,0.0
+Lraise,Shoulder.L,Elevation,-50,164,deg,limbs,"Negative extension. 0 degrees in front, 90 to the side on the plane control.",0.0
+Lplane,Shoulder.L,Plane,-35,105,deg,shoulder,"Elevation plane, zero sagittal and 90 coronal. No effect with the arm down.",0.0
+Labduct,Shoulder.L,Coronal adjustment,-12,27,deg,shoulder,Small arm-out offset for compound poses and marker fitting. Use the plane control for a full lateral raise.,0.0
+Ltwist,Shoulder.L,External rotation,-65,53,deg,limbs,"Upper arm twist about its own shaft, positive external.",0.0
+Lshrug,Shoulder.L,Shrug,0,1,fraction,shoulder,Passive reference endpoint reduced during elevation.,0.0
+Lreach,Shoulder.L,Protraction,-1,1,fraction,shoulder,Negative retraction.,0.0
+Lelbow,Elbow.L,Flexion,0,143.5,deg,limbs,,0.0
+Lpronate,Elbow.L,Pronation,0,142,deg,limbs,From palms-forward rest. Mid-rotation around 82.4 degrees. Limited by mesh crossing.,0.0
+Lwrist,Wrist.L,Flexion,-70,80,deg,wrist,Negative wrist extension.,0.0
+Ldeviate,Wrist.L,Radial deviation,-40,20,deg,wrist,Negative ulnar deviation.,0.0
+Lgrip,Hand.L,Close fingers,0,1,fraction,fingers,Linked fist flexion for digits II to V. Individual controls are additive.,0.0
+Lspread,Hand.L,Spread,0,1,fraction,fingers,Open palm fan. Diminishes with grip.,0.0
+Lcup,Hand.L,Cup palm,0,1,fraction,fingers,"Metacarpals IV and V, sagittal and axial components.",0.0
+Loppose,Hand.L,Oppose thumb,0,1,fraction,fingers,Saddle motion followed by continued rotation and flexion.,0.0
+Ld1CMC,Thumb.L,CMC flexion,-12,24,deg,fingers,Additional adjustment relative to the model thumb posture.,0.0
+Ld1ABD,Thumb.L,Palmar abduction,-12,25.8,deg,fingers,,0.0
+Ld1ROLL,Thumb.L,CMC internal rotation,-12,17,deg,fingers,,0.0
+Ld1MCP,Thumb.L,MCP flexion,-8.1,60,deg,fingers,,0.0
+Ld1IP,Thumb.L,IP flexion,-12,88,deg,fingers,,0.0
+Ld2MCP,Index.L,MCP flexion,-25.7,86,deg,fingers,,0.0
+Ld2fan,Index.L,Radial spread,-13.0,15,deg,fingers,Manual spread. Positive toward thumb.,0.0
+Ld2PIP,Index.L,PIP flexion,-13.7,97.2,deg,fingers,,0.0
+Ld2DIP,Index.L,DIP flexion,-6,81.6,deg,fingers,,0.0
+Ld3MCP,Middle.L,MCP flexion,-24.7,86.6,deg,fingers,,0.0
+Ld3fan,Middle.L,Radial spread,-8,8,deg,fingers,Manual spread. Positive toward thumb.,0.0
+Ld3PIP,Middle.L,PIP flexion,-15.6,96.2,deg,fingers,,0.0
+Ld3DIP,Middle.L,DIP flexion,-8.4,84.5,deg,fingers,,0.0
+Ld4MCP,Ring.L,MCP flexion,-22.3,84.2,deg,fingers,,0.0
+Ld4fan,Ring.L,Radial spread,-8,8,deg,fingers,Manual spread. Positive toward thumb.,0.0
+Ld4PIP,Ring.L,PIP flexion,-16.2,96,deg,fingers,,0.0
+Ld4DIP,Ring.L,DIP flexion,-8.1,82.1,deg,fingers,,0.0
+Ld5MCP,Little.L,MCP flexion,-26.3,85,deg,fingers,,0.0
+Ld5fan,Little.L,Radial spread,-18,18,deg,fingers,Manual spread. Positive toward thumb.,0.0
+Ld5PIP,Little.L,PIP flexion,-13.2,91.8,deg,fingers,,0.0
+Ld5DIP,Little.L,DIP flexion,-6.8,84.6,deg,fingers,,0.0
+Rraise,Shoulder.R,Elevation,-50,164,deg,limbs,"Negative extension. 0 degrees in front, 90 to the side on the plane control.",0.0
+Rplane,Shoulder.R,Plane,-35,105,deg,shoulder,"Elevation plane, zero sagittal and 90 coronal. No effect with the arm down.",0.0
+Rabduct,Shoulder.R,Coronal adjustment,-12,27,deg,shoulder,Small arm-out offset for compound poses and marker fitting. Use the plane control for a full lateral raise.,0.0
+Rtwist,Shoulder.R,External rotation,-65,53.8,deg,limbs,"Upper arm twist about its own shaft, positive external.",0.0
+Rshrug,Shoulder.R,Shrug,0,1,fraction,shoulder,Passive reference endpoint reduced during elevation.,0.0
+Rreach,Shoulder.R,Protraction,-1,1,fraction,shoulder,Negative retraction.,0.0
+Relbow,Elbow.R,Flexion,0,143.5,deg,limbs,,0.0
+Rpronate,Elbow.R,Pronation,0,150,deg,limbs,From palms-forward rest. Mid-rotation around 82.4 degrees. Limited by mesh crossing.,0.0
+Rwrist,Wrist.R,Flexion,-70,80,deg,wrist,Negative wrist extension.,0.0
+Rdeviate,Wrist.R,Radial deviation,-40,20,deg,wrist,Negative ulnar deviation.,0.0
+Rgrip,Hand.R,Close fingers,0,1,fraction,fingers,Linked fist flexion for digits II to V. Individual controls are additive.,0.0
+Rspread,Hand.R,Spread,0,1,fraction,fingers,Open palm fan. Diminishes with grip.,0.0
+Rcup,Hand.R,Cup palm,0,1,fraction,fingers,"Metacarpals IV and V, sagittal and axial components.",0.0
+Roppose,Hand.R,Oppose thumb,0,1,fraction,fingers,Saddle motion followed by continued rotation and flexion.,0.0
+Rd1CMC,Thumb.R,CMC flexion,-12,24,deg,fingers,Additional adjustment relative to the model thumb posture.,0.0
+Rd1ABD,Thumb.R,Palmar abduction,-12,25.8,deg,fingers,,0.0
+Rd1ROLL,Thumb.R,CMC internal rotation,-12,17,deg,fingers,,0.0
+Rd1MCP,Thumb.R,MCP flexion,-8.1,60,deg,fingers,,0.0
+Rd1IP,Thumb.R,IP flexion,-12,88,deg,fingers,,0.0
+Rd2MCP,Index.R,MCP flexion,-25.7,86,deg,fingers,,0.0
+Rd2fan,Index.R,Radial spread,-13.0,15,deg,fingers,Manual spread. Positive toward thumb.,0.0
+Rd2PIP,Index.R,PIP flexion,-13.7,97.2,deg,fingers,,0.0
+Rd2DIP,Index.R,DIP flexion,-6,81.6,deg,fingers,,0.0
+Rd3MCP,Middle.R,MCP flexion,-24.7,86.6,deg,fingers,,0.0
+Rd3fan,Middle.R,Radial spread,-8,8,deg,fingers,Manual spread. Positive toward thumb.,0.0
+Rd3PIP,Middle.R,PIP flexion,-15.6,96.2,deg,fingers,,0.0
+Rd3DIP,Middle.R,DIP flexion,-8.4,84.5,deg,fingers,,0.0
+Rd4MCP,Ring.R,MCP flexion,-22.3,84.2,deg,fingers,,0.0
+Rd4fan,Ring.R,Radial spread,-8,8,deg,fingers,Manual spread. Positive toward thumb.,0.0
+Rd4PIP,Ring.R,PIP flexion,-16.2,96,deg,fingers,,0.0
+Rd4DIP,Ring.R,DIP flexion,-8.1,82.1,deg,fingers,,0.0
+Rd5MCP,Little.R,MCP flexion,-26.3,85,deg,fingers,,0.0
+Rd5fan,Little.R,Radial spread,-18,18,deg,fingers,Manual spread. Positive toward thumb.,0.0
+Rd5PIP,Little.R,PIP flexion,-13.2,91.8,deg,fingers,,0.0
+Rd5DIP,Little.R,DIP flexion,-6.8,84.6,deg,fingers,,0.0
+Lhip,Hip.L,Flexion,-13.5,127.2,deg,limbs,,0.0
+Labd,Hip.L,Abduction,-13.8,33,deg,limbs,,0.0
+Lrot,Hip.L,External rotation,-42.1,43.9,deg,limbs,Study rotation measured with a flexed hip. Avoid combining end ranges.,0.0
+Lknee,Knee.L,Flexion,-0.5,132.9,deg,knee,"Positive knee flexion drives tibial rotation, glide and patellar motion.",0.0
+Lankle,Ankle.L,Dorsiflexion,-49.4,19,deg,limbs,Negative plantarflexion. Upper setting covers the comparator walking trial. The passive reference is 11.9 degrees.,0.0
+Linvert,Ankle.L,Inversion,-9,18,deg,ankle,"Oblique axis. Slider endpoints are estimates, not a passive clinical limit.",0.0
+Larch,Midfoot.L,Arch compression,-1,1,fraction,ankle,Modelled sharing of sagittal motion across the arch. Full walking excursions are not symmetric end stops.,0.0
+Lmidturn,Midfoot.L,Forefoot twist,-1,1,fraction,ankle,Coupled frontal and transverse components with reduced excursion.,0.0
+Lpush,Midfoot.L,Toe off,0.0,1.0,fraction,toes,Sagittal gains by ray from gait measurements. Reduces the swing of the lateral toes.,0.0
+Lclaw,Midfoot.L,Toe curl,0.0,1.0,fraction,toes,"Linked flexion of all rays, manual channels add to the grasp.",0.0
+Ltoespread,Midfoot.L,Toe fan,0.0,1.0,fraction,toes,Small estimated abduction about each metatarsal head,0.0
+Ltoe1ray,Toe 1.L,TMT plantar motion,-2.65,2.65,deg,toes,Half of the reference task excursion used as a symmetric manual offset.,0.0
+Ltoe1fan,Toe 1.L,Lateral spread,-4,4,deg,toes,Small estimated independent adjustment in the transverse plane.,0.0
+Ltoe1MTP,Toe 1.L,MTP flexion,-60,35,deg,toes,,0.0
+Ltoe1IP,Toe 1.L,IP flexion,0,60,deg,toes,,0.0
+Ltoe2ray,Toe 2.L,TMT plantar motion,-1.0,1.0,deg,toes,Half of the reference task excursion used as a symmetric manual offset.,0.0
+Ltoe2fan,Toe 2.L,Lateral spread,-4,4,deg,toes,Small estimated independent adjustment in the transverse plane.,0.0
+Ltoe2MTP,Toe 2.L,MTP flexion,-40,35,deg,toes,,0.0
+Ltoe2PIP,Toe 2.L,PIP flexion,0,35,deg,toes,,0.0
+Ltoe2DIP,Toe 2.L,DIP flexion,0,50,deg,toes,,0.0
+Ltoe3ray,Toe 3.L,TMT plantar motion,-1.4,1.4,deg,toes,Half of the reference task excursion used as a symmetric manual offset.,0.0
+Ltoe3fan,Toe 3.L,Lateral spread,-4,4,deg,toes,Small estimated independent adjustment in the transverse plane.,0.0
+Ltoe3MTP,Toe 3.L,MTP flexion,-40,35,deg,toes,,0.0
+Ltoe3PIP,Toe 3.L,PIP flexion,0,35,deg,toes,,0.0
+Ltoe3DIP,Toe 3.L,DIP flexion,0,50,deg,toes,,0.0
+Ltoe4ray,Toe 4.L,TMT plantar motion,-3.45,3.45,deg,toes,Half of the reference task excursion used as a symmetric manual offset.,0.0
+Ltoe4fan,Toe 4.L,Lateral spread,-4,4,deg,toes,Small estimated independent adjustment in the transverse plane.,0.0
+Ltoe4MTP,Toe 4.L,MTP flexion,-40,35,deg,toes,,0.0
+Ltoe4PIP,Toe 4.L,PIP flexion,0,35,deg,toes,,0.0
+Ltoe4DIP,Toe 4.L,DIP flexion,0,50,deg,toes,,0.0
+Ltoe5ray,Toe 5.L,TMT plantar motion,-6.65,6.65,deg,toes,Half of the reference task excursion used as a symmetric manual offset.,0.0
+Ltoe5fan,Toe 5.L,Lateral spread,-4,4,deg,toes,Small estimated independent adjustment in the transverse plane.,0.0
+Ltoe5MTP,Toe 5.L,MTP flexion,-40,35,deg,toes,,0.0
+Ltoe5PIP,Toe 5.L,PIP flexion,0,35,deg,toes,,0.0
+Ltoe5DIP,Toe 5.L,DIP flexion,0,50,deg,toes,,0.0
+Rhip,Hip.R,Flexion,-13.5,127.2,deg,limbs,,0.0
+Rabd,Hip.R,Abduction,-13.8,33,deg,limbs,,0.0
+Rrot,Hip.R,External rotation,-42.1,43.9,deg,limbs,Study rotation measured with a flexed hip. Avoid combining end ranges.,0.0
+Rknee,Knee.R,Flexion,-0.5,132.9,deg,knee,"Positive knee flexion drives tibial rotation, glide and patellar motion.",0.0
+Rankle,Ankle.R,Dorsiflexion,-49.4,19,deg,limbs,Negative plantarflexion. Upper setting covers the comparator walking trial. The passive reference is 11.9 degrees.,0.0
+Rinvert,Ankle.R,Inversion,-9,18,deg,ankle,"Oblique axis. Slider endpoints are estimates, not a passive clinical limit.",0.0
+Rarch,Midfoot.R,Arch compression,-1,1,fraction,ankle,Modelled sharing of sagittal motion across the arch. Full walking excursions are not symmetric end stops.,0.0
+Rmidturn,Midfoot.R,Forefoot twist,-1,1,fraction,ankle,Coupled frontal and transverse components with reduced excursion.,0.0
+Rpush,Midfoot.R,Toe off,0.0,1.0,fraction,toes,Sagittal gains by ray from gait measurements. Reduces the swing of the lateral toes.,0.0
+Rclaw,Midfoot.R,Toe curl,0.0,1.0,fraction,toes,"Linked flexion of all rays, manual channels add to the grasp.",0.0
+Rtoespread,Midfoot.R,Toe fan,0.0,1.0,fraction,toes,Small estimated abduction about each metatarsal head,0.0
+Rtoe1ray,Toe 1.R,TMT plantar motion,-2.65,2.65,deg,toes,Half of the reference task excursion used as a symmetric manual offset.,0.0
+Rtoe1fan,Toe 1.R,Lateral spread,-4,4,deg,toes,Small estimated independent adjustment in the transverse plane.,0.0
+Rtoe1MTP,Toe 1.R,MTP flexion,-60,35,deg,toes,,0.0
+Rtoe1IP,Toe 1.R,IP flexion,0,60,deg,toes,,0.0
+Rtoe2ray,Toe 2.R,TMT plantar motion,-1.0,1.0,deg,toes,Half of the reference task excursion used as a symmetric manual offset.,0.0
+Rtoe2fan,Toe 2.R,Lateral spread,-4,4,deg,toes,Small estimated independent adjustment in the transverse plane.,0.0
+Rtoe2MTP,Toe 2.R,MTP flexion,-40,35,deg,toes,,0.0
+Rtoe2PIP,Toe 2.R,PIP flexion,0,35,deg,toes,,0.0
+Rtoe2DIP,Toe 2.R,DIP flexion,0,50,deg,toes,,0.0
+Rtoe3ray,Toe 3.R,TMT plantar motion,-1.4,1.4,deg,toes,Half of the reference task excursion used as a symmetric manual offset.,0.0
+Rtoe3fan,Toe 3.R,Lateral spread,-4,4,deg,toes,Small estimated independent adjustment in the transverse plane.,0.0
+Rtoe3MTP,Toe 3.R,MTP flexion,-40,35,deg,toes,,0.0
+Rtoe3PIP,Toe 3.R,PIP flexion,0,35,deg,toes,,0.0
+Rtoe3DIP,Toe 3.R,DIP flexion,0,50,deg,toes,,0.0
+Rtoe4ray,Toe 4.R,TMT plantar motion,-3.45,3.45,deg,toes,Half of the reference task excursion used as a symmetric manual offset.,0.0
+Rtoe4fan,Toe 4.R,Lateral spread,-4,4,deg,toes,Small estimated independent adjustment in the transverse plane.,0.0
+Rtoe4MTP,Toe 4.R,MTP flexion,-40,35,deg,toes,,0.0
+Rtoe4PIP,Toe 4.R,PIP flexion,0,35,deg,toes,,0.0
+Rtoe4DIP,Toe 4.R,DIP flexion,0,50,deg,toes,,0.0
+Rtoe5ray,Toe 5.R,TMT plantar motion,-6.65,6.65,deg,toes,Half of the reference task excursion used as a symmetric manual offset.,0.0
+Rtoe5fan,Toe 5.R,Lateral spread,-4,4,deg,toes,Small estimated independent adjustment in the transverse plane.,0.0
+Rtoe5MTP,Toe 5.R,MTP flexion,-40,35,deg,toes,,0.0
+Rtoe5PIP,Toe 5.R,PIP flexion,0,35,deg,toes,,0.0
+Rtoe5DIP,Toe 5.R,DIP flexion,0,50,deg,toes,,0.0

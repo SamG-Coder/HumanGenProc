@@ -1,0 +1,68 @@
+scope,metric,value,unit,uncertainty,source
+mesh_inventory,Arm and forearm,6,objects,snapshot count,PSN511-registration/hair-eyes.json
+mesh_inventory,Cranium,1,objects,snapshot count,PSN511-registration/hair-eyes.json
+mesh_inventory,Dentition,32,objects,snapshot count,PSN511-registration/hair-eyes.json
+mesh_inventory,Face,1,objects,snapshot count,PSN511-registration/hair-eyes.json
+mesh_inventory,Foot,52,objects,snapshot count,PSN511-registration/hair-eyes.json
+mesh_inventory,Hand,54,objects,snapshot count,PSN511-registration/hair-eyes.json
+mesh_inventory,Hyoid bone,1,objects,snapshot count,PSN511-registration/hair-eyes.json
+mesh_inventory,Middle ear,6,objects,snapshot count,PSN511-registration/hair-eyes.json
+mesh_inventory,Pelvic girdle,2,objects,snapshot count,PSN511-registration/hair-eyes.json
+mesh_inventory,Shoulder girdle,4,objects,snapshot count,PSN511-registration/hair-eyes.json
+mesh_inventory,Spine,26,objects,snapshot count,PSN511-registration/hair-eyes.json
+mesh_inventory,T01 Cartilage,31,objects,snapshot count,PSN511-registration/hair-eyes.json
+mesh_inventory,T02 Adipose,1,objects,snapshot count,PSN511-registration/hair-eyes.json
+mesh_inventory,T03 Joint tissues,409,objects,snapshot count,PSN511-registration/hair-eyes.json
+mesh_inventory,T04 Muscles and tendons,615,objects,snapshot count,PSN511-registration/hair-eyes.json
+mesh_inventory,T05 Heart and vessels,127,objects,snapshot count,PSN511-registration/hair-eyes.json
+mesh_inventory,T06 Lymphatic,157,objects,snapshot count,PSN511-registration/hair-eyes.json
+mesh_inventory,T07 Neural and sensory,445,objects,snapshot count,PSN511-registration/hair-eyes.json
+mesh_inventory,T08 Viscera,100,objects,snapshot count,PSN511-registration/hair-eyes.json
+mesh_inventory,T09 Skin,1,objects,snapshot count,PSN511-registration/hair-eyes.json
+mesh_inventory,T10 Fascia and coverings,56,objects,snapshot count,PSN511-registration/hair-eyes.json
+mesh_inventory,T11 Ocular lining estimates,2,objects,snapshot count,PSN511-registration/hair-eyes.json
+mesh_inventory,T12 Bulbar surface estimates,2,objects,snapshot count,PSN511-registration/hair-eyes.json
+mesh_inventory,Thigh knee and leg,8,objects,snapshot count,PSN511-registration/hair-eyes.json
+mesh_inventory,Thorax,25,objects,snapshot count,PSN511-registration/hair-eyes.json
+skin_topology,vertices,134709,count,snapshot count,PSN511-registration/hair-eyes.json
+skin_topology,faces,268755,count,snapshot count,PSN511-registration/hair-eyes.json
+preliminary_inventory,bone_slots,206,slots,inventory only,PSN511/bones.csv
+excavation,skeletal_presence,95,percent,approximate,https://pmc.ncbi.nlm.nih.gov/articles/PMC9580237/
+excavation,estimated_stature,173.98,cm,reported +/- 3.27 cm,https://pmc.ncbi.nlm.nih.gov/articles/PMC9580237/
+atlas_registration,bone_and_end_controls,169,points,external accuracy unknown,PSN511-tissues/README.md
+atlas_registration,surface_controls,52,points,external accuracy unknown,PSN511-tissues/README.md
+atlas_registration,grid_spacing,8,mm,external accuracy unknown,PSN511-tissues/README.md
+atlas_registration,median_control_residual,0.76,mm,external accuracy unknown,PSN511-tissues/README.md
+atlas_registration,max_control_residual,4.76,mm,external accuracy unknown,PSN511-tissues/README.md
+rest_volume,12pct,80.95298404250636,L,model only,PSN511-skin/rest.csv
+rest_volume,13pct,82.05997703635418,L,model only,PSN511-skin/rest.csv
+rest_volume,14pct,83.19271409719832,L,model only,PSN511-skin/rest.csv
+rest_volume,15pct,84.35210362782597,L,model only,PSN511-skin/rest.csv
+rest_volume,16pct,85.53909771105187,L,model only,PSN511-skin/rest.csv
+rest_volume,17pct,86.75469412666948,L,model only,PSN511-skin/rest.csv
+rest_volume,18pct,87.99993926214252,L,model only,PSN511-skin/rest.csv
+rest_volume,19pct,89.27593110311865,L,model only,PSN511-skin/rest.csv
+rest_volume,20pct,90.58382282059661,L,model only,PSN511-skin/rest.csv
+rest_volume,21pct,91.92482570587183,L,model only,PSN511-skin/rest.csv
+rest_volume,22pct,93.30021324241086,L,model only,PSN511-skin/rest.csv
+rest_volume,23pct,94.71132498396881,L,model only,PSN511-skin/rest.csv
+rest_volume,24pct,96.15957141391372,L,model only,PSN511-skin/rest.csv
+rest_volume,25pct,97.64643781354172,L,model only,PSN511-skin/rest.csv
+rest_volume,26pct,99.17348973705806,L,model only,PSN511-skin/rest.csv
+rest_volume,27pct,100.74237872400717,L,model only,PSN511-skin/rest.csv
+rest_volume,28pct,102.35484791358785,L,model only,PSN511-skin/rest.csv
+rest_volume,29pct,104.01273887521505,L,model only,PSN511-skin/rest.csv
+rest_volume,30pct,105.71799812629918,L,model only,PSN511-skin/rest.csv
+rest_volume,31pct,107.47268504005245,L,model only,PSN511-skin/rest.csv
+rest_volume,32pct,109.27898043932036,L,model only,PSN511-skin/rest.csv
+blink_study,mean_central_aperture,9.83,mm,"SE 0.17 mm, observed 7.4-12.8 mm",https://api.repository.cam.ac.uk/server/api/core/bitstreams/967eaa0e-abdb-4690-b8d9-f20b00b1f1e8/content
+model_aperture,l,9.837,mm,fit only,PSN511-registration/final-height.log
+model_aperture,r,9.836,mm,fit only,PSN511-registration/final-height.log
+bulbar_contacts,Cornea,0,pairs,repeated observations,PSN511-registration/corners-contact.json
+bulbar_contacts,Inferior rectus muscle,3390,pairs,repeated observations,PSN511-registration/corners-contact.json
+bulbar_contacts,Inferior tarsus,634,pairs,repeated observations,PSN511-registration/corners-contact.json
+bulbar_contacts,Lateral rectus muscle,2695,pairs,repeated observations,PSN511-registration/corners-contact.json
+bulbar_contacts,Medial rectus muscle,3931,pairs,repeated observations,PSN511-registration/corners-contact.json
+bulbar_contacts,Palpebral part of orbicularis oculi,639,pairs,repeated observations,PSN511-registration/corners-contact.json
+bulbar_contacts,Sclera,0,pairs,repeated observations,PSN511-registration/corners-contact.json
+bulbar_contacts,Superior tarsus,250,pairs,repeated observations,PSN511-registration/corners-contact.json
