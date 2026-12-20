@@ -1,5 +1,9 @@
+mod fibres;
+mod ocular;
+mod tissue;
+
 use glam::Vec3;
-use human_assembly::Assembly;
+use human_assembly::{Assembly, Mesh};
 use std::collections::BTreeSet;
 use wgpu::{self as gpu, util::DeviceExt};
 
@@ -21,11 +25,12 @@ pub struct Page {
     pub index: gpu::Buffer,
     pub count: u32,
     pub bit: u32,
+    pub transparent: bool,
 }
 
-// 20-byte interleaved vertex, with signed normalized direction and linear RGBA.
+// Interleaved position, direction, linear RGBA and material parameters.
 // Alpha encodes material class in the vertex buffer. The output is always opaque.
-fn vertex(p: [f32; 3], n: Vec3, colour: [u8; 4]) -> [u32; 5] {
+fn vertex(p: [f32; 3], n: Vec3, colour: [u8; 4], surface: [u8; 4]) -> [u32; 6] {
     let [x, y, z] = p.map(f32::to_bits);
     let [a, b, c] = n.to_array().map(|v| (v * 127.).round() as i8 as u8);
     [
@@ -34,6 +39,7 @@ fn vertex(p: [f32; 3], n: Vec3, colour: [u8; 4]) -> [u32; 5] {
         z,
         u32::from_ne_bytes([a, b, c, 0]),
         u32::from_ne_bytes(colour),
+        u32::from_ne_bytes(surface),
     ]
 }
 
@@ -58,7 +64,7 @@ fn colour(layer: &str) -> [u8; 4] {
 const LIMIT: usize = 32 * 1024 * 1024;
 #[derive(Default)]
 struct Batch {
-    vertices: Vec<[u32; 5]>,
+    vertices: Vec<[u32; 6]>,
     indices: Vec<u32>,
 }
 impl Batch {
@@ -84,6 +90,7 @@ impl Batch {
             ),
             count: self.indices.len() as u32,
             bit,
+            transparent: false,
         });
         self.vertices.clear();
         self.indices.clear();
@@ -97,11 +104,11 @@ impl Batch {
         vertices: usize,
         indices: usize,
     ) -> Result<u32, String> {
-        let size = vertices * 20 + indices * 4;
+        let size = vertices * size_of::<[u32; 6]>() + indices * 4;
         if size > LIMIT {
             return Err("Object exceeds a 32 MiB page".into());
         }
-        if self.vertices.len() * 20 + self.indices.len() * 4 + size > LIMIT {
+        if self.vertices.len() * size_of::<[u32; 6]>() + self.indices.len() * 4 + size > LIMIT {
             self.flush(device, out, bit);
         }
         Ok(self.vertices.len() as u32)
@@ -126,50 +133,95 @@ pub fn upload(device: &gpu::Device, body: &Assembly) -> Result<Vec<Page>, String
     }
     let mut pages = vec![];
     let mut batch = Batch::default();
+    let skin = body
+        .skin_attributes
+        .as_deref()
+        .map(skin_palette)
+        .transpose()?;
+    let mut total = 0;
+    let mut render_total = 0;
+    let bases: Vec<_> = body
+        .meshes
+        .iter()
+        .map(|m| {
+            let offset = total;
+            total += 3 * m.original_vertices * m.original_slots;
+            if m.original_vertices != m.vertices.len() {
+                let start = render_total;
+                render_total += 3 * m.vertices.len() * m.materials.len();
+                (start, true)
+            } else {
+                (offset, false)
+            }
+        })
+        .collect();
+    if body
+        .tissue_attributes
+        .as_ref()
+        .is_some_and(|b| b.len() != total)
+    {
+        return Err("Unexpected tissue colour payload length".to_owned());
+    }
+    if render_total != 0
+        && body
+            .render_tissue_attributes
+            .as_ref()
+            .is_some_and(|b| b.len() != render_total)
+    {
+        return Err("Unexpected render tissue payload length".to_owned());
+    }
     for (k, name) in names.iter().enumerate() {
         let bit = 1 << k;
-        let tint = colour(name);
-        for mesh in body.meshes.iter().filter(|m| &m.layer == name) {
-            let base = batch.append(
-                device,
-                &mut pages,
-                bit,
-                mesh.vertices.len(),
-                3 * mesh.triangles.len(),
-            )?;
-            let mut normals = vec![Vec3::ZERO; mesh.vertices.len()];
-            for face in &mesh.triangles {
-                let [a, b, c] = face.map(|i| Vec3::from(mesh.vertices[i as usize]));
-                let n = (b - a).cross(c - a);
-                for &i in face {
-                    normals[i as usize] += n;
-                    batch.indices.push(base + i);
+        for (id, mesh) in body
+            .meshes
+            .iter()
+            .enumerate()
+            .filter(|(_, m)| &m.layer == name)
+        {
+            let eyes = ocular::colours(mesh, body);
+            let palette = if name.starts_with("T09") {
+                skin.as_deref()
+            } else {
+                eyes.as_deref()
+            };
+            let transparent = palette
+                .is_some_and(|colours| colours.first().is_some_and(|(c, _)| matches!(c[3], 2 | 5)));
+            if transparent {
+                batch.flush(device, &mut pages, bit);
+            }
+            let (offset, upgraded) = bases[id];
+            let attrs = if upgraded {
+                body.render_tissue_attributes.as_deref()
+            } else {
+                body.tissue_attributes
+                    .as_deref()
+                    .filter(|_| mesh.original_slots == mesh.materials.len())
+            };
+            let part = prepare(mesh, palette, attrs, offset)?;
+            let first_page = pages.len();
+            for chunk in partition(part, LIMIT) {
+                let base = batch.append(
+                    device,
+                    &mut pages,
+                    bit,
+                    chunk.vertices.len(),
+                    chunk.indices.len(),
+                )?;
+                batch.vertices.extend(chunk.vertices);
+                batch
+                    .indices
+                    .extend(chunk.indices.into_iter().map(|i| base + i));
+            }
+            if transparent {
+                batch.flush(device, &mut pages, bit);
+                for page in &mut pages[first_page..] {
+                    page.transparent = true;
                 }
             }
-            batch.vertices.extend(
-                mesh.vertices
-                    .iter()
-                    .zip(normals)
-                    .map(|(&p, n)| vertex(p, n.try_normalize().unwrap_or(Vec3::Z), tint)),
-            );
         }
         batch.flush(device, &mut pages, bit);
     }
-    for h in &body.hair {
-        if h.points < 2 || !h.positions.len().is_multiple_of(h.points) {
-            return Err("Invalid groom".into());
-        }
-        let segments = h.positions.len() - h.positions.len() / h.points;
-        let base = batch.append(device, &mut pages, HAIR, h.positions.len(), segments * 2)?;
-        for (i, &p) in h.positions.iter().enumerate() {
-            batch.vertices.push(vertex(p, Vec3::Y, [12, 8, 6, 128]));
-            if i % h.points != 0 {
-                let end = base + i as u32;
-                batch.indices.extend([end - 1, end]);
-            }
-        }
-    }
-    batch.flush(device, &mut pages, HAIR);
+    fibres::upload(device, body, &mut pages, &mut batch)?;
     // A nonselectable cover in the pinned capture space. No underlying silhouette is
     // visible within the central waist and pelvis, even with only hair selected.
     for i in 0..8 {
@@ -181,6 +233,7 @@ pub fn upload(device: &gpu::Device, body: &Assembly) -> Result<Vec<Page>, String
                 sign(4) * 0.24,
             ],
             Vec3::Y,
+            [0; 4],
             [0; 4],
         ));
     }
@@ -197,4 +250,197 @@ pub fn upload(device: &gpu::Device, body: &Assembly) -> Result<Vec<Page>, String
 
 pub(super) fn inside_guard([x, y, z]: [f32; 3]) -> bool {
     x.abs() < 0.238 && (0.52..1.10).contains(&y) && z.abs() < 0.24
+}
+
+type Sample = ([u8; 4], u8);
+
+fn skin_palette(bytes: &[u8]) -> Result<Vec<Sample>, String> {
+    let controls = human_skin::Controls::default();
+    let encode = |x: f32| (x.clamp(0., 1.) * 255.).round() as u8;
+    human_skin::load(bytes)?
+        .iter()
+        .map(|sample| {
+            let surface = controls.shade(sample, 240.)?;
+            let [r, g, b] = surface.linear_rgb.map(encode);
+            Ok(([r, g, b, 1], encode(surface.roughness)))
+        })
+        .collect()
+}
+
+// Weight by corner angle rather than face area. A large triangle at the edge
+// of an anatomical crease should not dominate its smaller neighbours.
+fn smooth_normals(mesh: &Mesh) -> Vec<Vec3> {
+    let mut normals = vec![Vec3::ZERO; mesh.vertices.len()];
+    for face in &mesh.triangles {
+        let [a, b, c] = face.map(|i| Vec3::from(mesh.vertices[i as usize]));
+        let (ab, ac) = (b - a, c - a);
+        let cross = ab.cross(ac);
+        let area = cross.length();
+        if area == 0. {
+            continue;
+        }
+        let n = cross / area;
+        let alpha = area.atan2(ab.dot(ac));
+        let beta = area.atan2((-ab).dot(c - b));
+        let gamma = (std::f32::consts::PI - alpha - beta).max(0.);
+        for (&i, weight) in face.iter().zip([alpha, beta, gamma]) {
+            normals[i as usize] += n * weight;
+        }
+    }
+    for normal in &mut normals {
+        *normal = normal.try_normalize().unwrap_or(Vec3::Z);
+    }
+    normals
+}
+
+fn prepare(
+    mesh: &Mesh,
+    palette: Option<&[Sample]>,
+    attributes: Option<&[u8]>,
+    offset: usize,
+) -> Result<Batch, String> {
+    if palette.is_some_and(|p| p.len() != mesh.vertices.len()) {
+        return Err(format!("Surface count mismatch on {}", mesh.name));
+    }
+    let normals = if mesh.normals.is_empty() {
+        smooth_normals(mesh)
+    } else {
+        if mesh.normals.len() != mesh.vertices.len() {
+            return Err("Inconsistent normal count".into());
+        }
+        mesh.normals.iter().copied().map(Vec3::from).collect()
+    };
+    let mut part = Batch {
+        vertices: Vec::with_capacity(mesh.vertices.len()),
+        indices: Vec::with_capacity(mesh.triangles.len() * 3),
+    };
+    let fallback = (colour(&mesh.layer), [140, 255, 0, 0]);
+    let slots: Vec<_> = mesh
+        .materials
+        .iter()
+        .map(|s| s.as_deref().and_then(tissue::surface))
+        .collect();
+    // Preserve shared normals while splitting only vertices at material seams.
+    // Index by the original polygon's slot, never by triangle order.
+    let mut remap = vec![u32::MAX; mesh.vertices.len() * slots.len()];
+    for (face, &polygon) in mesh.triangles.iter().zip(&mesh.polygon_indices) {
+        let slot = mesh.material_slots[polygon as usize] as usize;
+        let material = slots[slot];
+        for &id in face {
+            let i = id as usize;
+            let index = &mut remap[i * slots.len() + slot];
+            if *index == u32::MAX {
+                let (c, params) = if mesh.layer.starts_with("T09") && i < 8 {
+                    ([0; 4], [0; 4])
+                } else if let Some(p) = palette {
+                    let (colour, roughness) = p[i];
+                    if colour[3] == 5 {
+                        (colour, [54, 255, 0, roughness])
+                    } else {
+                        (colour, [roughness, 255, 0, 0])
+                    }
+                } else if let Some((mut rgba, params)) = material {
+                    if let Some(bytes) = attributes {
+                        rgba[..3].copy_from_slice(&tissue::rgb(
+                            bytes,
+                            offset,
+                            mesh.vertices.len(),
+                            slot,
+                            i,
+                        ));
+                    }
+                    (rgba, params)
+                } else {
+                    fallback
+                };
+                *index = part.vertices.len() as u32;
+                part.vertices
+                    .push(vertex(mesh.vertices[i], normals[i], c, params));
+            }
+            part.indices.push(*index);
+        }
+    }
+    Ok(part)
+}
+
+// Split large tessellated objects at triangle boundaries. Never truncate an index
+// buffer or recompute a normal at a page seam.
+fn partition(part: Batch, limit: usize) -> Vec<Batch> {
+    let vertex_bytes = size_of::<[u32; 6]>();
+    if part.vertices.len() * vertex_bytes + part.indices.len() * 4 <= limit {
+        return vec![part];
+    }
+    let mut chunks = Vec::new();
+    let mut chunk = Batch::default();
+    let mut local = vec![u32::MAX; part.vertices.len()];
+    let mut touched = Vec::new();
+    for face in part.indices.chunks_exact(3) {
+        let extra = face
+            .iter()
+            .filter(|&&id| local[id as usize] == u32::MAX)
+            .count();
+        if (chunk.vertices.len() + extra) * vertex_bytes + (chunk.indices.len() + 3) * 4 > limit {
+            chunks.push(std::mem::take(&mut chunk));
+            for i in touched.drain(..) {
+                local[i] = u32::MAX;
+            }
+        }
+        for &id in face {
+            let i = id as usize;
+            if local[i] == u32::MAX {
+                local[i] = chunk.vertices.len() as u32;
+                chunk.vertices.push(part.vertices[i]);
+                touched.push(i);
+            }
+            chunk.indices.push(local[i]);
+        }
+    }
+    chunks.push(chunk);
+    chunks
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn split_preserves_every_corner() {
+        let part = Batch {
+            vertices: (0..5).map(|id| [id; 6]).collect(),
+            indices: vec![0, 1, 2, 2, 1, 3, 3, 4, 2],
+        };
+        let expected = part.indices.clone();
+        let chunks = partition(part, 84);
+        assert_eq!(chunks.len(), 3);
+        let mut actual = vec![];
+        for batch in chunks {
+            assert_eq!(batch.vertices.len(), 3);
+            actual.extend(batch.indices.iter().map(|&i| batch.vertices[i as usize][0]));
+        }
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn material_seams_keep_normals_and_original_polygon_order() {
+        let mesh = Mesh {
+            name: "test".into(),
+            layer: "T04".into(),
+            original_vertices: 4,
+            original_triangles: 2,
+            original_slots: 2,
+            vertices: vec![[0., 0., 0.], [1., 0., 0.], [0., 1., 0.], [1., 1., 0.]],
+            triangles: vec![[0, 1, 2], [2, 1, 3]],
+            polygon_indices: vec![1, 0],
+            material_slots: vec![0, 1],
+            materials: vec![Some("Ivory".into()), Some("Tissue   |   Cord".into())],
+            normals: vec![],
+        };
+        let data: Vec<u8> = (0..30).collect();
+        let part = prepare(&mesh, None, Some(&data), 6).unwrap();
+        assert_eq!(part.vertices.len(), 6);
+        for (i, pixel) in part.vertices.iter().enumerate() {
+            assert_eq!(pixel[3].to_ne_bytes(), [0, 0, 127, 0]);
+            let start = [18, 21, 24, 12, 9, 15][i];
+            assert_eq!(pixel[4].to_ne_bytes()[..3], data[start..start + 3]);
+        }
+    }
 }

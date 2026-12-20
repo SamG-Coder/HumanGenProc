@@ -931,7 +931,9 @@ dependencies = [
  "eframe",
  "human-assembly",
  "human-body-render",
+ "human-skin",
  "pollster 0.4.0",
+ "sha2",
 ]
 
 [[package]]
@@ -941,6 +943,7 @@ dependencies = [
  "bytemuck",
  "glam",
  "human-assembly",
+ "human-skin",
  "pollster 1.0.3",
  "wasm-bindgen",
  "web-sys",

@@ -1,6 +1,7 @@
 //! Read-only import of the frame-240 assembly. All returned distances are metres.
 //! Geometry remains private. Hand a verified assembly only to a protected viewport.
 
+pub mod quality;
 pub mod states;
 
 use serde::Deserialize;
@@ -10,13 +11,24 @@ use std::io::Read;
 
 #[derive(Debug)]
 pub struct Assembly {
+    /// Optional, digest-checked Blender shader point samples for T09.
+    pub skin_attributes: Option<Vec<u8>>,
+    pub tissue_attributes: Option<Vec<u8>>,
+    pub render_tissue_attributes: Option<Vec<u8>>,
     pub meshes: Vec<Mesh>,
     pub hair: Vec<Hair>,
-    state_applied: bool,
+    state_key: Option<&'static str>,
+    quality_applied: bool,
 }
 
 #[derive(Debug)]
 pub struct Mesh {
+    /// Per-vertex unit normals in canonical space for upgraded surfaces only.
+    pub normals: Vec<[f32; 3]>,
+    /// Original dimensions for indexing the base material streams.
+    pub original_vertices: usize,
+    pub original_slots: usize,
+    pub original_triangles: usize,
     pub name: String,
     pub layer: String,
     pub vertices: Vec<[f32; 3]>,
@@ -174,6 +186,10 @@ impl<R: Read> Streams<R> {
             ));
         }
         Ok(Mesh {
+            normals: Vec::new(),
+            original_vertices: e.vertices,
+            original_triangles: e.triangles,
+            original_slots: e.materials.len(),
             name: e.name,
             layer: e.layer,
             vertices,
@@ -269,9 +285,13 @@ fn decode(m: Manifest, reader: impl Read) -> Result<Assembly, String> {
         return Err("Unexpected trailing bytes or corrupt assembly payload".into());
     }
     Ok(Assembly {
+        skin_attributes: None,
         meshes,
         hair,
-        state_applied: false,
+        state_key: None,
+        quality_applied: false,
+        tissue_attributes: None,
+        render_tissue_attributes: None,
     })
 }
 

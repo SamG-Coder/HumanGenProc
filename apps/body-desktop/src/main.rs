@@ -1,6 +1,7 @@
 //! Desktop assembly inspector. Only protected pixels leave the render worker.
 use eframe::egui;
 use human_body_render::{ALL, HAIR, Renderer, layer_names};
+use sha2::{Digest, Sha256};
 use std::{
     f32::consts::{FRAC_PI_2, PI, TAU},
     fs::File,
@@ -10,7 +11,9 @@ use std::{
     thread,
 };
 
-const SIZE: [usize; 2] = [1100, 1200];
+// Reproject all resident geometry on the GPU at 2160 px high. Zoom never
+// magnifies the previous egui texture. Maintain the web viewport aspect.
+const SIZE: [usize; 2] = [1980, 2160];
 
 fn main() -> eframe::Result {
     eframe::run_native(
@@ -26,7 +29,28 @@ fn main() -> eframe::Result {
 }
 
 #[derive(Clone, Copy, PartialEq)]
+enum Focus {
+    Full,
+    Head,
+    Torso,
+    Legs,
+}
+
+impl Focus {
+    /// (target height in metres, default zoom, maximum zoom)
+    fn projection(self) -> (f32, f32, f32) {
+        match self {
+            Self::Full => (0.865, 1., 6.),
+            Self::Head => (1.598, 7., 16.),
+            Self::Torso => (1.185, 2.7, 6.),
+            Self::Legs => (0.435, 2.1, 6.),
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
 struct View {
+    focus: Focus,
     yaw: f32,
     pitch: f32,
     zoom: f32,
@@ -37,6 +61,7 @@ struct View {
 impl Default for View {
     fn default() -> Self {
         Self {
+            focus: Focus::Full,
             yaw: 0.,
             pitch: 0.,
             zoom: 1.,
@@ -47,6 +72,17 @@ impl Default for View {
 }
 
 impl View {
+    fn focus_on(&mut self, focus: Focus) {
+        self.focus = focus;
+        self.pitch = 0.;
+        self.zoom = focus.projection().1;
+    }
+
+    fn reset_camera(&mut self) {
+        self.focus_on(Focus::Full);
+        self.yaw = 0.;
+    }
+
     fn toggle(&mut self, bit: u32) {
         if self.mask != bit {
             self.mask ^= bit;
@@ -60,6 +96,13 @@ impl View {
 }
 
 struct Inventory {
+    selected: Option<&'static str>,
+    sampled_skin: bool,
+    sampled_tissue: bool,
+    sampled_render_tissue: bool,
+    upgraded: usize,
+    polygons: Vec<(usize, usize)>,
+    states: Vec<&'static str>,
     layers: Vec<(String, usize)>,
     vertices: usize,
     triangles: usize,
@@ -126,7 +169,33 @@ fn read_bounded(path: &Path, limit: u64) -> std::io::Result<Vec<u8>> {
     Ok(data)
 }
 
-fn load(folder: &Path, state: Option<&str>) -> Result<(Inventory, Renderer), String> {
+fn tissue_file(
+    local: &Path,
+    name: &str,
+    size: u64,
+    digest: &str,
+) -> Result<Option<Vec<u8>>, String> {
+    let path = local.join(name);
+    if !path
+        .try_exists()
+        .map_err(|_| format!("Cannot inspect {name}."))?
+    {
+        return Ok(None);
+    }
+    let bytes = read_bounded(&path, size)
+        .map_err(|_| format!("Cannot read bounded tissue capture {name}."))?;
+    if bytes.len() as u64 != size || format!("{:x}", Sha256::digest(&bytes)) != digest {
+        return Err(format!(
+            "Unexpected tissue sample count or digest for {name}."
+        ));
+    }
+    Ok(Some(bytes))
+}
+
+fn prepare(
+    folder: &Path,
+    state: Option<&str>,
+) -> Result<(Inventory, human_assembly::Assembly), String> {
     let manifest = read_bounded(&folder.join("manifest.json"), 1 << 20)
         .map_err(|_| "Cannot read .local/assembly/manifest.json. Start from the project root with the local assembly installed.")?;
     let manifest = String::from_utf8(manifest).map_err(|_| "Invalid manifest text")?;
@@ -156,11 +225,116 @@ fn load(folder: &Path, state: Option<&str>) -> Result<(Inventory, Renderer), Str
         })?;
         human_assembly::states::apply(&mut body, key, &bytes)?;
     }
+    let skin = folder
+        .parent()
+        .ok_or("Missing local data directory")?
+        .join("skin/attributes.bin");
+    if skin
+        .try_exists()
+        .map_err(|_| "Cannot inspect local skin attributes.")?
+    {
+        let bytes = read_bounded(&skin, 6 << 20)
+            .map_err(|_| "Cannot read skin attributes within 6 MiB.")?;
+        human_skin::load(&bytes)?;
+        body.skin_attributes = Some(bytes);
+    }
+    let local = folder.parent().ok_or("Missing local data directory")?;
+    body.tissue_attributes = tissue_file(
+        local,
+        "tissue/attributes.bin",
+        26_697_567,
+        "d0c3dd8d427b64bf04f49d191613ddcc96af7899384ecea8e9a6b45d3b3bd934",
+    )?;
+    body.render_tissue_attributes = tissue_file(
+        local,
+        "tissue/render.bin",
+        38_444_223,
+        "c8e8cfd7aac7175a003be6af0901d17e122223b62e8ef135990abc67a1748d3d",
+    )?;
     let names = layer_names(&body);
     if names.len() != 25 || body.hair.len() != 22 {
         return Err("Incomplete assembly. No partial preview will be displayed.".into());
     }
+    let polygon_totals = |body: &human_assembly::Assembly| {
+        names
+            .iter()
+            .map(|name| {
+                body.meshes
+                    .iter()
+                    .filter(|mesh| &mesh.layer == name)
+                    .map(|mesh| mesh.material_slots.len())
+                    .sum::<usize>()
+            })
+            .collect::<Vec<_>>()
+    };
+    let original = polygon_totals(&body);
+    let quality = local.join("quality_mesh");
+    let json = quality.join("render.json");
+    let data = quality.join("render.bin");
+    let upgraded = match (json.try_exists(), data.try_exists()) {
+        (Ok(false), Ok(false)) => 0,
+        (Ok(true), Ok(true)) => {
+            let bytes = read_bounded(&json, 4 << 20).map_err(|_| "Cannot read render manifest.")?;
+            let manifest =
+                std::str::from_utf8(&bytes).map_err(|_| "Invalid render manifest text.")?;
+            let reader = BufReader::new(File::open(data).map_err(|_| "Cannot read render mesh.")?);
+            let pose = state.and_then(|key| {
+                human_assembly::quality::pose_bytes(key)
+                    .map(|size| (key, size, local.join(format!("render_states/{key}.bin"))))
+            });
+            if let Some((key, size, path)) = pose
+                && path
+                    .try_exists()
+                    .map_err(|_| "Cannot inspect posed render mesh.")?
+            {
+                let file = File::open(path).map_err(|_| "Cannot read posed render mesh.")?;
+                if file
+                    .metadata()
+                    .map_err(|_| "Cannot inspect pose size.")?
+                    .len()
+                    != size
+                {
+                    return Err("Unexpected posed render mesh size.".into());
+                }
+                human_assembly::quality::apply_posed_reader(
+                    &mut body,
+                    manifest,
+                    reader,
+                    key,
+                    BufReader::new(file),
+                )?
+            } else {
+                human_assembly::quality::apply_reader(&mut body, manifest, reader, state)?
+            }
+        }
+        _ => return Err("Incomplete render mesh. Check render.json and render.bin.".into()),
+    };
+    if upgraded != human_assembly::quality::SURFACES {
+        // The colour stream is packed in complete render mesh order. A missing
+        // pose can leave a subset at base detail and invalidate later offsets.
+        body.render_tissue_attributes = None;
+    }
     let inventory = Inventory {
+        polygons: original.into_iter().zip(polygon_totals(&body)).collect(),
+        upgraded,
+        sampled_tissue: body.tissue_attributes.is_some(),
+        sampled_render_tissue: body.render_tissue_attributes.is_some(),
+        selected: state.and_then(|selected| {
+            human_assembly::states::keys()
+                .into_iter()
+                .find(|&k| k == selected)
+        }),
+        sampled_skin: body.skin_attributes.is_some(),
+        states: human_assembly::states::keys()
+            .into_iter()
+            .filter(|&key| {
+                folder.parent().is_some_and(|dir| {
+                    dir.join(format!("{key}.bin")).metadata().is_ok_and(|m| {
+                        m.is_file() && Some(m.len()) == human_assembly::states::state_bytes(key)
+                    })
+                })
+            })
+            .collect(),
         layers: names
             .into_iter()
             .map(|name| {
@@ -174,12 +348,23 @@ fn load(folder: &Path, state: Option<&str>) -> Result<(Inventory, Renderer), Str
         strands: body.hair.iter().map(|group| group.anchors.len()).sum(),
         regions: body.hair.len(),
     };
+    Ok((inventory, body))
+}
+
+fn load(folder: &Path, state: Option<&str>) -> Result<(Inventory, Renderer), String> {
+    let (inventory, body) = prepare(folder, state)?;
     let renderer = pollster::block_on(Renderer::native(SIZE[0] as u32, SIZE[1] as u32, &body))?;
     Ok((inventory, renderer))
 }
 
 fn frame(renderer: &mut Renderer, view: View) -> Result<egui::ColorImage, String> {
-    renderer.draw(view.yaw, view.pitch, view.zoom, view.mask)?;
+    renderer.draw_at(
+        view.yaw,
+        view.pitch,
+        view.zoom,
+        view.mask,
+        view.focus.projection().0,
+    )?;
     let bytes = renderer.read_rgba()?;
     if bytes.len() != SIZE[0] * SIZE[1] * 4 {
         return Err("Invalid frame dimensions.".into());
@@ -302,7 +487,7 @@ impl Studio {
                                 .selected_text(label(self.view.state))
                                 .show_ui(ui, |ui| {
                                     ui.selectable_value(&mut self.view.state, None, label(None));
-                                    for key in human_assembly::states::keys() {
+                                    for &key in &info.states {
                                         ui.selectable_value(
                                             &mut self.view.state,
                                             Some(key),
@@ -311,7 +496,12 @@ impl Studio {
                                     }
                                 });
                         });
-                        controls(ui, info, &mut self.view);
+                        if info.selected == self.view.state {
+                            controls(ui, info, &mut self.view);
+                        } else {
+                            ui.spinner();
+                            ui.label("Verifying selected state and render detail…");
+                        }
                     } else {
                         ui.spinner();
                         ui.label("Verifying the Blender assembly and loading GPU buffers…");
@@ -378,6 +568,24 @@ fn controls(ui: &mut egui::Ui, info: &Inventory, view: &mut View) {
         "{} triangles   ·   {} strands",
         info.triangles, info.strands
     ));
+    ui.label(if info.sampled_skin {
+        "Skin · Blender vertex samples"
+    } else {
+        "Skin · diagnostic colours"
+    });
+    ui.label(if info.sampled_tissue {
+        "Tissues · Blender samples"
+    } else {
+        "Tissues · diagnostic colours"
+    });
+    if info.upgraded > 0 {
+        ui.label(if info.sampled_render_tissue {
+            "Upgraded tissues · Blender samples"
+        } else {
+            "Upgraded tissues · material colours"
+        });
+    }
+    ui.label(format!("Render mesh upgrades   {} / 457", info.upgraded));
     ui.colored_label(egui::Color32::LIGHT_BLUE, "Opaque protection active");
     ui.separator();
     ui.horizontal_wrapped(|ui| {
@@ -402,16 +610,32 @@ fn controls(ui: &mut egui::Ui, info: &Inventory, view: &mut View) {
             }
         }
         if ui.button("Reset").clicked() {
-            *view = View::default();
+            view.reset_camera();
         }
     });
-    ui.add(egui::Slider::new(&mut view.zoom, 0.5..=6.).text("Zoom"));
+    ui.horizontal_wrapped(|ui| {
+        for (name, focus) in [
+            ("Full", Focus::Full),
+            ("Head", Focus::Head),
+            ("Torso", Focus::Torso),
+            ("Legs", Focus::Legs),
+        ] {
+            if ui.selectable_label(view.focus == focus, name).clicked() {
+                view.focus_on(focus);
+            }
+        }
+    });
+    ui.add(egui::Slider::new(&mut view.zoom, 0.5..=view.focus.projection().2).text("Zoom"));
     ui.weak("Drag the model to orbit");
     ui.separator();
     ui.label(format!("{} / 26 groups visible", view.mask.count_ones()));
     egui::ScrollArea::vertical().show(ui, |ui| {
         for (index, (name, n)) in info.layers.iter().enumerate() {
             layer(ui, view, 1 << index, format!("{name}  ·  {n}"));
+            let (before, after) = info.polygons[index];
+            if before != after {
+                ui.weak(format!("     {before} → {after} polygons"));
+            }
         }
         layer(ui, view, HAIR, format!("Hair  ·  {} regions", info.regions));
     });
@@ -480,6 +704,13 @@ mod tests {
     #[test]
     fn groups_match_layer_ids() {
         let info = Inventory {
+            selected: None,
+            sampled_skin: false,
+            sampled_tissue: false,
+            sampled_render_tissue: false,
+            upgraded: 0,
+            polygons: vec![],
+            states: vec![],
             layers: [
                 "T09 Skin",
                 "Thorax",
@@ -516,6 +747,38 @@ mod tests {
     }
 
     #[test]
+    fn camera_presets_preserve_selected_assembly() {
+        let mut view = View {
+            mask: 3,
+            state: Some("fat/25"),
+            pitch: 0.5,
+            yaw: 1.3,
+            ..View::default()
+        };
+        for (focus, height, zoom, limit) in [
+            (Focus::Torso, 1.185, 2.7, 6.),
+            (Focus::Legs, 0.435, 2.1, 6.),
+            (Focus::Head, 1.598, 7., 16.),
+        ] {
+            view.focus_on(focus);
+            assert_eq!(
+                (
+                    view.focus.projection().0,
+                    view.zoom,
+                    view.focus.projection().2
+                ),
+                (height, zoom, limit)
+            );
+            assert_eq!((view.yaw, view.pitch), (1.3, 0.));
+        }
+        view.zoom = 16.;
+        view.reset_camera();
+        assert!(view.focus == Focus::Full);
+        assert_eq!((view.yaw, view.pitch, view.zoom), (0., 0., 1.));
+        assert_eq!((view.mask, view.state), (3, Some("fat/25")));
+    }
+
+    #[test]
     fn state_names_preserve_source_distinctions() {
         assert_eq!(label(None), "Rest · 12% fat");
         assert_eq!(label(Some("fat/18")), "Rest · 18% fat");
@@ -537,6 +800,11 @@ mod tests {
             println!("Checking {key}");
             let (inventory, mut renderer) = load(&dir, Some(key)).unwrap();
             assert_eq!(inventory.mask(Preset::All), ALL);
+            assert_eq!(inventory.selected, Some(key));
+            println!(
+                "   {} upgrades, {} vertices, {} triangles",
+                inventory.upgraded, inventory.vertices, inventory.triangles
+            );
             let image = frame(&mut renderer, View::default()).unwrap();
             assert!(image.pixels().iter().any(|p| p.b() > 220 && p.r() < 30));
             // Eye surface changes can be subpixel in the full-body framing.
@@ -552,6 +820,31 @@ mod tests {
     }
 
     #[test]
+    fn present_invalid_tissue_cannot_select_fallback() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+        assert!(
+            tissue_file(dir, "not-present.bin", 1, "")
+                .unwrap()
+                .is_none()
+        );
+        assert!(tissue_file(dir, "Cargo.toml", 1, "").is_err());
+        let len = dir.join("Cargo.toml").metadata().unwrap().len();
+        assert!(tissue_file(dir, "Cargo.toml", len, "").is_err());
+    }
+
+    #[test]
+    #[ignore = "requires Blender skin, tissue and render mesh captures, CPU only"]
+    fn upgraded_assembly() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.local/assembly");
+        let (info, _) = prepare(&dir, None).unwrap();
+        assert!(info.sampled_skin && info.sampled_tissue && info.sampled_render_tissue);
+        assert_eq!(info.upgraded, 457);
+        assert_eq!((info.vertices, info.triangles), (12_471_853, 24_886_457));
+        let delta = info.polygons.iter().map(|(a, b)| b - a).sum::<usize>();
+        assert_eq!(delta, 4_591_232);
+    }
+
+    #[test]
     fn reject_missing_reference() {
         assert!(load(Path::new("absent-assembly"), None).is_err());
     }
@@ -561,10 +854,13 @@ mod tests {
     fn all_groups_render() {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.local/assembly");
         let (info, mut gpu) = load(&dir, None).unwrap();
-        assert_eq!(
-            (info.meshes, info.vertices, info.triangles, info.strands),
-            (2164, 6730790, 13408377, 204380)
-        );
+        assert_eq!((info.meshes, info.strands), (2164, 204380));
+        if info.upgraded == 0 {
+            assert_eq!((info.vertices, info.triangles), (6730790, 13408377));
+        } else {
+            assert_eq!(info.upgraded, 457);
+            assert!(info.polygons.iter().any(|(before, after)| before != after));
+        }
         assert_eq!(info.mask(Preset::All), ALL);
         let mut previous = None;
         for mode in [

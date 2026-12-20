@@ -5,6 +5,7 @@ edition = "2024"
 license = "MIT"
 
 [dependencies]
+human-skin = { path = "../skin" }
 human-assembly = { path = "../assembly" }
 glam = "0.30"
 bytemuck = "1"

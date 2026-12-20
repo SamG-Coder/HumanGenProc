@@ -26,14 +26,28 @@ pub fn keys() -> Vec<&'static str> {
     table().keys().copied().collect()
 }
 
-/// On any error the input is unchanged. Import a fresh base to switch states.
-pub fn apply(body: &mut Assembly, key: &str, bytes: &[u8]) -> Result<(), String> {
-    let entry = table().get(key).ok_or("Unknown assembly state")?;
-    replace(body, entry, bytes)
+/// Expected transport size for discovering locally installed captures.
+pub fn state_bytes(key: &str) -> Option<u64> {
+    table().get(key).map(|entry| entry.bytes as u64)
 }
 
-fn replace(body: &mut Assembly, entry: &Entry, bytes: &[u8]) -> Result<(), String> {
-    if body.state_applied {
+/// On any error the input is unchanged. Import a fresh base to switch states.
+pub fn apply(body: &mut Assembly, key: &str, bytes: &[u8]) -> Result<(), String> {
+    let (&key, entry) = table().get_key_value(key).ok_or("Unknown assembly state")?;
+    replace(body, key, entry, bytes)
+}
+
+pub(crate) fn changed(key: &str) -> Option<&'static [usize]> {
+    table().get(key).map(|e| e.meshes.as_slice())
+}
+
+fn replace(
+    body: &mut Assembly,
+    key: &'static str,
+    entry: &Entry,
+    bytes: &[u8],
+) -> Result<(), String> {
+    if body.state_key.is_some() || body.quality_applied {
         return Err("A state requires a freshly loaded assembly".into());
     }
     if bytes.len() != entry.bytes || format!("{:x}", Sha256::digest(bytes)) != entry.sha256 {
@@ -109,7 +123,7 @@ fn replace(body: &mut Assembly, entry: &Entry, bytes: &[u8]) -> Result<(), Strin
     for (region, positions) in body.hair.iter_mut().zip(groom) {
         region.positions = positions;
     }
-    body.state_applied = true;
+    body.state_key = Some(key);
     Ok(())
 }
 
@@ -150,7 +164,12 @@ mod tests {
     #[test]
     fn detached_payload_is_atomic_and_valid_state_is_single_use() {
         let mut body = Assembly {
+            skin_attributes: None,
             meshes: vec![crate::Mesh {
+                normals: vec![],
+                original_vertices: 3,
+                original_triangles: 1,
+                original_slots: 1,
                 name: SKIN.into(),
                 layer: "Skin".into(),
                 vertices: vec![[0., 0., 0.], [1., 0., 0.], [0., 0., 1.]],
@@ -167,7 +186,10 @@ mod tests {
                 anchors: vec![[0, 1, 2]],
                 weights: vec![[1., 0., 0.]],
             }],
-            state_applied: false,
+            state_key: None,
+            quality_applied: false,
+            tissue_attributes: None,
+            render_tissue_attributes: None,
         };
         let make = |root: f32| {
             let bytes: Vec<_> = [
@@ -187,16 +209,16 @@ mod tests {
         };
         let (bad, payload) = make(0.99);
         assert!(
-            replace(&mut body, &bad, &payload)
+            replace(&mut body, "test", &bad, &payload)
                 .unwrap_err()
                 .contains("root tolerance")
         );
         assert_eq!(body.meshes[0].vertices[0], [0.; 3]);
         assert_eq!(body.hair[0].positions[0], [0.; 3]);
         let (good, payload) = make(1.);
-        assert!(replace(&mut body, &bad, &payload).is_err());
-        replace(&mut body, &good, &payload).unwrap();
+        assert!(replace(&mut body, "test", &bad, &payload).is_err());
+        replace(&mut body, "test", &good, &payload).unwrap();
         assert_eq!(body.hair[0].positions[0], [0., 1., 0.]);
-        assert!(replace(&mut body, &good, &payload).is_err());
+        assert!(replace(&mut body, "test", &good, &payload).is_err());
     }
 }

@@ -1,0 +1,223 @@
+//! Each evaluated Blender point carries two sides of a camera-facing ribbon.
+//! Preserve the guide centre, radius and ordering through camera changes.
+use super::{Batch, HAIR, Page, gpu};
+use glam::Vec3;
+use human_assembly::Assembly;
+
+const POOLS: &str = include_str!("../../../../research/hair.csv");
+const MAX_RADIUS_M: f32 = 0.00025;
+
+fn pigment(name: &str) -> Result<f32, String> {
+    // The reviewed registry has unquoted region names and melanin in column seven.
+    POOLS
+        .lines()
+        .skip(1)
+        .find_map(|line| {
+            let mut cells = line.split(',');
+            if cells.next()? != name {
+                return None;
+            }
+            cells.nth(5)?.parse::<f32>().ok()
+        })
+        .filter(|x| (0.0..=1.0).contains(x))
+        .ok_or_else(|| format!("Missing hair pigment for {name}"))
+}
+
+fn unorm(x: f32) -> u8 {
+    (255. * x.clamp(0., 1.)).round() as u8
+}
+
+// Study groom.py uses MELANIN mode, redness .24, pigment jitter .21,
+// roughness .37 with .22 jitter and radial roughness .48. Use a stable
+// per-guide sample because Cycles' internal random attribute isn't exported.
+// Invert the Principled Hair absorption fit for an RGB albedo approximation.
+// Source parameters: Cycles kernel/closure/bsdf_util.h and svm/closure.h.
+fn material(melanin: f32, sample: f32) -> (u32, u8) {
+    let concentration = -(1. - melanin * (1. + sample * 0.21)).max(1e-4).ln();
+    let variation = 1. + 0.22 * sample;
+    let r = 0.48 * variation;
+    let scale = 5.969 - 0.215 * r + 2.532 * r * r - 10.73 * r.powi(3)
+        + 5.574 * r.powi(4)
+        + 0.245 * r.powi(5);
+    let extinction = Vec3::new(0.506, 0.841, 1.653).lerp(Vec3::new(0.343, 0.733, 1.924), 0.24);
+    let [red, green, blue] = extinction
+        .to_array()
+        .map(|a| unorm((-scale * (a * concentration).sqrt()).exp()));
+    (
+        u32::from_ne_bytes([red, green, blue, 7]),
+        unorm(0.37 * variation),
+    )
+}
+
+// Use both the signed tangent's fourth channel and the spare UNORM byte.
+// Reserve a nonzero side even when the source tapers to zero at the tip.
+fn pack_radius(radius: f32) -> (i8, u8) {
+    let r = 126. * (radius / MAX_RADIUS_M);
+    (1 + r.floor() as i8, unorm(r.fract()))
+}
+
+fn strand(batch: &mut Batch, points: &[[f32; 3]], radii: &[f32], shade: f32, seed: u32) {
+    let sample = (seed.wrapping_mul(0x9e3779b9) >> 8) as f32 / 8_388_608. - 1.;
+    let (colour, roughness) = material(shade, sample);
+    let last = points.len() - 1;
+    for (i, &[x, y, z]) in points.iter().enumerate() {
+        let tangent =
+            Vec3::from(points[(i + 1).min(last)]) - Vec3::from(points[i.saturating_sub(1)]);
+        let [a, b, c] = tangent
+            .try_normalize()
+            .unwrap_or(Vec3::Y)
+            .to_array()
+            .map(|v| (v * 127.).round() as i8 as u8);
+        let (radius, fine) = pack_radius(radii[i]);
+        let params = u32::from_ne_bytes([roughness, 255, unorm(i as f32 / last as f32), fine]);
+        let k = batch.vertices.len() as u32;
+        for side in [-radius, radius] {
+            batch.vertices.push([
+                x.to_bits(),
+                y.to_bits(),
+                z.to_bits(),
+                u32::from_ne_bytes([a, b, c, side as u8]),
+                colour,
+                params,
+            ]);
+        }
+        if i > 0 {
+            batch.indices.extend([k - 2, k - 1, k, k, k - 1, k + 1]);
+        }
+    }
+}
+
+pub(super) fn upload(
+    device: &gpu::Device,
+    body: &Assembly,
+    pages: &mut Vec<Page>,
+    batch: &mut Batch,
+) -> Result<(), String> {
+    for h in &body.hair {
+        if !(2..=32).contains(&h.points)
+            || h.radii.len() != h.positions.len()
+            || !h.positions.len().is_multiple_of(h.points)
+            || h.radii.iter().any(|r| !(0.0..=MAX_RADIUS_M).contains(r))
+        {
+            return Err(format!("Unexpected curve geometry for {}", h.name));
+        }
+        let shade = pigment(&h.name)?;
+        let seed = h
+            .name
+            .bytes()
+            .fold(0u32, |s, c| s.wrapping_mul(31).wrapping_add(c.into()));
+        let count = h.positions.len() / h.points;
+        // Never split a guide across pages, including high-density regional pools.
+        for start in (0..count).step_by(4096) {
+            let end = (start + 4096).min(count);
+            batch.append(
+                device,
+                pages,
+                HAIR,
+                2 * h.points * (end - start),
+                6 * (h.points - 1) * (end - start),
+            )?;
+            for i in start..end {
+                let range = i * h.points..(i + 1) * h.points;
+                strand(
+                    batch,
+                    &h.positions[range.clone()],
+                    &h.radii[range],
+                    shade,
+                    seed.wrapping_add(i as u32),
+                );
+            }
+        }
+    }
+    batch.flush(device, pages, HAIR);
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tips_survive_radius_quantization() {
+        for nm in [0, 129, 650, 14239, 59000, 250000] {
+            let r = nm as f32 * 1e-9;
+            let (coarse, fine) = pack_radius(r);
+            let decoded = (f32::from(coarse) - 1. + f32::from(fine) / 255.) * MAX_RADIUS_M / 126.;
+            assert!(coarse > 0 && (decoded - r).abs() < 4e-9);
+        }
+    }
+
+    #[test]
+    fn region_pigment_changes_albedo() {
+        let lash = pigment("Upper lashes L").unwrap();
+        assert_eq!(lash, 0.76);
+        let light = pigment("Fine facial hair").unwrap();
+        assert_eq!(light, 0.28);
+        assert!(pigment("missing").is_err());
+        let (dark, roughness) = material(lash, 0.);
+        assert!(material(light, 0.).0.to_ne_bytes()[0] > dark.to_ne_bytes()[0]);
+        assert_eq!(roughness, 94);
+        assert_eq!(dark.to_ne_bytes()[3], 7);
+    }
+
+    #[test]
+    fn each_guide_has_separate_tapered_geometry() {
+        let mut batch = Batch::default();
+        for i in 0..2 {
+            strand(
+                &mut batch,
+                &[[0.; 3], [0., 1., 0.], [1., 2., 0.]],
+                &[40e-6, 20e-6, 1e-6],
+                0.7,
+                i,
+            );
+        }
+        assert_eq!(batch.vertices.len(), 12);
+        assert_eq!(batch.indices.len(), 24);
+        assert!(batch.indices[..12].iter().all(|&i| i < 6));
+        assert!(batch.indices[12..].iter().all(|&i| (6..12).contains(&i)));
+        for pair in batch.vertices.chunks_exact(2) {
+            assert_eq!(pair[0][..3], pair[1][..3]);
+            assert_eq!(
+                pair[0][3].to_ne_bytes()[3] as i8,
+                -(pair[1][3].to_ne_bytes()[3] as i8)
+            );
+        }
+    }
+
+    #[test]
+    #[ignore = "requires private Blender assembly"]
+    fn measured_fibres_keep_centres_and_radii() {
+        let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.local/assembly");
+        let source = human_assembly::load_reader(
+            &std::fs::read_to_string(data.join("manifest.json")).unwrap(),
+            std::fs::File::open(data.join("data.bin")).unwrap(),
+        )
+        .unwrap();
+        let mut total = 0;
+        let mut batch = Batch::default();
+        for h in &source.hair {
+            let shade = pigment(&h.name).unwrap();
+            let guides = h
+                .positions
+                .chunks_exact(h.points)
+                .zip(h.radii.chunks_exact(h.points));
+            for (points, radii) in guides {
+                batch.vertices.clear();
+                batch.indices.clear();
+                strand(&mut batch, points, radii, shade, total);
+                for ((pair, xyz), &radius) in batch.vertices.chunks_exact(2).zip(points).zip(radii)
+                {
+                    assert_eq!(pair[1][..3], xyz.map(f32::to_bits));
+                    let coarse = pair[1][3].to_ne_bytes()[3];
+                    let fine = pair[1][5].to_ne_bytes()[3];
+                    let decoded =
+                        (f32::from(coarse) - 1. + f32::from(fine) / 255.) * MAX_RADIUS_M / 126.;
+                    assert!(decoded > 0. && (decoded - radius).abs() < 4e-9);
+                    total += 1;
+                }
+            }
+        }
+        assert_eq!(total, 1_433_542);
+    }
+}

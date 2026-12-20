@@ -6,11 +6,13 @@ use human_assembly::Assembly;
 pub use pages::{ALL, HAIR, layer_names};
 use wgpu as gpu;
 
-const DEPTH: Format = Format::Depth24Plus;
+const DEPTH: Format = Format::Depth32Float;
+const LINEAR: Format = Format::Rgba16Float;
 const SAMPLES: u32 = 4;
 
 struct Targets {
     color: gpu::TextureView,
+    resolved: gpu::TextureView,
     depth: gpu::TextureView,
     #[cfg(not(target_arch = "wasm32"))]
     output: gpu::Texture,
@@ -32,7 +34,7 @@ fn dimensions(width: u32, height: u32) -> Result<(), String> {
 }
 
 impl Targets {
-    fn new(device: &gpu::Device, w: u32, h: u32, format: Format) -> Self {
+    fn new(device: &gpu::Device, w: u32, h: u32, _format: Format) -> Self {
         let make = |format, sample_count, usage| {
             device.create_texture(&gpu::TextureDescriptor {
                 label: Some("body viewport"),
@@ -47,10 +49,13 @@ impl Targets {
         };
         let render = gpu::TextureUsages::RENDER_ATTACHMENT;
         Self {
-            color: make(format, SAMPLES, render).create_view(&Default::default()),
-            depth: make(DEPTH, SAMPLES, render).create_view(&Default::default()),
+            color: make(LINEAR, SAMPLES, render).create_view(&Default::default()),
+            resolved: make(LINEAR, 1, render | gpu::TextureUsages::TEXTURE_BINDING)
+                .create_view(&Default::default()),
+            depth: make(DEPTH, SAMPLES, render | gpu::TextureUsages::TEXTURE_BINDING)
+                .create_view(&Default::default()),
             #[cfg(not(target_arch = "wasm32"))]
-            output: make(format, 1, render | gpu::TextureUsages::COPY_SRC),
+            output: make(_format, 1, render | gpu::TextureUsages::COPY_SRC),
         }
     }
 }
@@ -64,7 +69,8 @@ pub struct Renderer {
     device: gpu::Device,
     queue: gpu::Queue,
     surfaces: Pipeline,
-    fibres: Pipeline,
+    transparent: Pipeline,
+    finish: gpu::RenderPipeline,
     pages: Vec<pages::Page>,
     camera: gpu::Buffer,
     targets: Targets,
@@ -129,11 +135,11 @@ impl Renderer {
         let shader = device.create_shader_module(gpu::include_wgsl!("body.wgsl"));
         let camera = device.create_buffer(&gpu::BufferDescriptor {
             label: Some("camera"),
-            size: 64,
+            size: 80,
             usage: Usage::UNIFORM | Usage::COPY_DST,
             mapped_at_creation: false,
         });
-        let make = |topology: gpu::PrimitiveTopology| -> Pipeline {
+        let make = |blended: bool| -> Pipeline {
             let descriptor = gpu::RenderPipelineDescriptor {
                 label: Some("body"),
                 layout: None,
@@ -142,13 +148,13 @@ impl Renderer {
                     entry_point: Some("vs"),
                     compilation_options: Default::default(),
                     buffers: &[Some(gpu::VertexBufferLayout {
-                        array_stride: 20,
+                        array_stride: 24,
                         step_mode: gpu::VertexStepMode::Vertex,
-                        attributes: &gpu::vertex_attr_array![0=>Float32x3,1=>Snorm8x4,2=>Unorm8x4],
+                        attributes: &gpu::vertex_attr_array![0=>Float32x3,1=>Snorm8x4,2=>Unorm8x4,3=>Unorm8x4],
                     })],
                 },
                 primitive: gpu::PrimitiveState {
-                    topology,
+                    topology: gpu::PrimitiveTopology::TriangleList,
                     ..Default::default()
                 },
                 depth_stencil: Some(gpu::DepthStencilState {
@@ -166,7 +172,11 @@ impl Renderer {
                     module: &shader,
                     entry_point: Some("fs"),
                     compilation_options: Default::default(),
-                    targets: &[Some(format.into())],
+                    targets: &[Some(gpu::ColorTargetState {
+                        format: LINEAR,
+                        blend: blended.then_some(gpu::BlendState::ALPHA_BLENDING),
+                        write_mask: gpu::ColorWrites::ALL,
+                    })],
                 }),
                 multiview_mask: None,
                 cache: None,
@@ -182,15 +192,37 @@ impl Renderer {
             });
             Pipeline { pipeline, group }
         };
-        let surfaces = make(gpu::PrimitiveTopology::TriangleList);
-        let fibres = make(gpu::PrimitiveTopology::LineList);
+        let surfaces = make(false);
+        let transparent = make(true);
+        let finish = device.create_render_pipeline(&gpu::RenderPipelineDescriptor {
+            label: Some("Depth contact shading"),
+            layout: None,
+            vertex: gpu::VertexState {
+                module: &shader,
+                entry_point: Some("fullscreen"),
+                compilation_options: Default::default(),
+                buffers: &[],
+            },
+            primitive: Default::default(),
+            depth_stencil: None,
+            multisample: Default::default(),
+            fragment: Some(gpu::FragmentState {
+                module: &shader,
+                entry_point: Some("finish"),
+                compilation_options: Default::default(),
+                targets: &[Some(format.into())],
+            }),
+            multiview_mask: None,
+            cache: None,
+        });
         let pages = pages::upload(&device, body)?;
         let targets = Targets::new(&device, width, height, format);
         Ok(Self {
             device,
             queue,
             surfaces,
-            fibres,
+            transparent,
+            finish,
             pages,
             camera,
             targets,
@@ -264,24 +296,26 @@ impl Renderer {
             !srgb,
             focus_y,
         );
+        let scene = [
+            camera[0],
+            camera[1],
+            camera[2],
+            camera[3],
+            [self.width as f32, self.height as f32, 0., 0.],
+        ];
         self.queue
-            .write_buffer(&self.camera, 0, bytemuck::bytes_of(&camera));
+            .write_buffer(&self.camera, 0, bytemuck::bytes_of(&scene));
 
         let mut encoder = self.device.create_command_encoder(&Default::default());
         {
-            let [r, g, b] = if srgb {
-                [0.004, 0.009, 0.014]
-            } else {
-                [0.051, 0.093, 0.123]
-            };
             let mut pass = encoder.begin_render_pass(&gpu::RenderPassDescriptor {
                 label: Some("body preview"),
                 color_attachments: &[Some(gpu::RenderPassColorAttachment {
                     view: &self.targets.color,
-                    resolve_target: Some(&output),
+                    resolve_target: Some(&self.targets.resolved),
                     depth_slice: None,
                     ops: gpu::Operations {
-                        load: gpu::LoadOp::Clear(gpu::Color { r, g, b, a: 1. }),
+                        load: gpu::LoadOp::Clear(gpu::Color::TRANSPARENT),
                         store: gpu::StoreOp::Discard,
                     },
                 })],
@@ -289,7 +323,7 @@ impl Renderer {
                     view: &self.targets.depth,
                     depth_ops: Some(gpu::Operations {
                         load: gpu::LoadOp::Clear(1.),
-                        store: gpu::StoreOp::Discard,
+                        store: gpu::StoreOp::Store,
                     }),
                     stencil_ops: None,
                 }),
@@ -297,11 +331,13 @@ impl Renderer {
             });
             // Cover first. Draw surfaces and fibres only after the depth
             // buffer has the opaque guard. No independent toggle exists.
-            for (pipeline, hair) in [(&self.surfaces, false), (&self.fibres, true)] {
+            for (pipeline, blended) in [(&self.surfaces, false), (&self.transparent, true)] {
                 pass.set_pipeline(&pipeline.pipeline);
                 pass.set_bind_group(0, &pipeline.group, &[]);
                 for page in self.pages.iter().rev() {
-                    if (page.bit == HAIR) != hair || (page.bit != 0 && mask & page.bit == 0) {
+                    if (page.bit == HAIR || page.transparent) != blended
+                        || (page.bit != 0 && mask & page.bit == 0)
+                    {
                         continue;
                     }
                     pass.set_vertex_buffer(0, page.vertex.slice(..));
@@ -309,6 +345,42 @@ impl Renderer {
                     pass.draw_indexed(0..page.count, 0, 0..1);
                 }
             }
+        }
+        {
+            let group = self.device.create_bind_group(&gpu::BindGroupDescriptor {
+                label: Some("Contact pass inputs"),
+                layout: &self.finish.get_bind_group_layout(0),
+                entries: &[
+                    gpu::BindGroupEntry {
+                        binding: 0,
+                        resource: self.camera.as_entire_binding(),
+                    },
+                    gpu::BindGroupEntry {
+                        binding: 1,
+                        resource: gpu::BindingResource::TextureView(&self.targets.resolved),
+                    },
+                    gpu::BindGroupEntry {
+                        binding: 2,
+                        resource: gpu::BindingResource::TextureView(&self.targets.depth),
+                    },
+                ],
+            });
+            let mut pass = encoder.begin_render_pass(&gpu::RenderPassDescriptor {
+                label: Some("Contact pass"),
+                color_attachments: &[Some(gpu::RenderPassColorAttachment {
+                    view: &output,
+                    resolve_target: None,
+                    depth_slice: None,
+                    ops: gpu::Operations {
+                        load: gpu::LoadOp::Clear(gpu::Color::BLACK),
+                        store: gpu::StoreOp::Store,
+                    },
+                })],
+                ..Default::default()
+            });
+            pass.set_pipeline(&self.finish);
+            pass.set_bind_group(0, &group, &[]);
+            pass.draw(0..3, 0..1);
         }
         self.queue.submit([encoder.finish()]);
         #[cfg(target_arch = "wasm32")]
@@ -442,7 +514,7 @@ mod tests {
             gpu.pages
                 .iter()
                 .filter(|p| p.bit == HAIR)
-                .map(|p| p.count / 2)
+                .map(|p| p.count / 6)
                 .sum::<u32>(),
             1_433_542 - 204_380
         );
@@ -530,6 +602,45 @@ mod tests {
             }
             assert!(gpu.draw_at(0., 0., 1., ALL, f32::NAN).is_err());
             println!("{key} passed");
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    #[ignore = "renders protected local material checks into .local/appearance"]
+    fn inspect_materials() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.local");
+        let m = std::fs::read_to_string(dir.join("assembly/manifest.json")).unwrap();
+        let mut body = human_assembly::load_reader(
+            &m,
+            std::fs::File::open(dir.join("assembly/data.bin")).unwrap(),
+        )
+        .unwrap();
+        body.skin_attributes = Some(std::fs::read(dir.join("skin/attributes.bin")).unwrap());
+        body.tissue_attributes = Some(std::fs::read(dir.join("tissue/attributes.bin")).unwrap());
+        body.render_tissue_attributes = Some(std::fs::read(dir.join("tissue/render.bin")).unwrap());
+        let quality = std::fs::read_to_string(dir.join("quality_mesh/render.json")).unwrap();
+        let upgraded = human_assembly::quality::apply_reader(
+            &mut body,
+            &quality,
+            std::fs::File::open(dir.join("quality_mesh/render.bin")).unwrap(),
+            None,
+        )
+        .unwrap();
+        assert_eq!(upgraded, human_assembly::quality::SURFACES);
+        let mut gpu = pollster::block_on(Renderer::native(1100, 1200, &body)).unwrap();
+        let out = dir.join("appearance");
+        std::fs::create_dir_all(&out).unwrap();
+        for (label, zoom, height, mask) in [
+            ("assembly", 1., 0.865, ALL),
+            ("head", 7., 1.598, ALL),
+            ("eyes", 14., 1.598, ALL),
+            ("muscles", 1., 0.865, 0x7ff | (1 << 14)),
+        ] {
+            gpu.draw_at(0., 0., zoom, mask, height).unwrap();
+            let rgba = gpu.read_rgba().unwrap();
+            assert!(rgba.chunks_exact(4).all(|px| px[3] == 255));
+            std::fs::write(out.join(format!("gpu-{label}.rgba")), rgba).unwrap();
         }
     }
 }
