@@ -1,0 +1,708 @@
+{
+  "frame": 240,
+  "layers": {
+    "046897e9a8e50102": {
+      "front": {
+        "covered_occupied_px": 369105,
+        "depth_mm": [
+          -209.4918975830078,
+          -83.42760467529297,
+          79.83589172363281
+        ],
+        "masked_ppm_sha256": "dd1de05af754507e24825ee8fbc33dbac023f9c8402ffa842c2f531e837f3fa7",
+        "occupied_px": 585885
+      },
+      "inventory": {
+        "meshes": 1,
+        "triangles": 268845
+      },
+      "side": {
+        "covered_occupied_px": 212553,
+        "depth_mm": [
+          -325.8650817871094,
+          -150.81033325195312,
+          119.73135375976562
+        ],
+        "masked_ppm_sha256": "9867a415798a1e9317dfaed2dbbd57043392434c630faee4507cc1536fcfaa0a",
+        "occupied_px": 368862
+      }
+    },
+    "0ae71842d58abc4e": {
+      "front": {
+        "covered_occupied_px": 0,
+        "depth_mm": [
+          -57.618831634521484,
+          -53.422101974487305,
+          -23.945842742919922
+        ],
+        "masked_ppm_sha256": "992c1658179818d795cfea906d97a8ddee99c3c5d6d40bb5e01a9838dc491aae",
+        "occupied_px": 380
+      },
+      "inventory": {
+        "meshes": 1,
+        "triangles": 44006
+      },
+      "side": {
+        "covered_occupied_px": 0,
+        "depth_mm": [
+          -22.226593017578125,
+          -18.879789352416992,
+          -0.03363337367773056
+        ],
+        "masked_ppm_sha256": "6b2d740a5494c790c260e77fd22d958c214e8d09b6f6b48cd3ea5df92c41add7",
+        "occupied_px": 177
+      }
+    },
+    "2417736088433b42": {
+      "front": {
+        "covered_occupied_px": 0,
+        "depth_mm": [
+          -203.07373046875,
+          -83.52721405029297,
+          43.08870315551758
+        ],
+        "masked_ppm_sha256": "ce0cfb9e070e4ad09c6b47a266ea5c6aa6aa83d9c918cbc5dcaa5eca05cd5e53",
+        "occupied_px": 9015
+      },
+      "inventory": {
+        "meshes": 52,
+        "triangles": 1348640
+      },
+      "side": {
+        "covered_occupied_px": 0,
+        "depth_mm": [
+          -140.0645294189453,
+          -99.32917022705078,
+          124.42459869384766
+        ],
+        "masked_ppm_sha256": "da638b7547bb1a8994ff015e2094ad633db93d88003b8ed72eaa5c869b2e625a",
+        "occupied_px": 9423
+      }
+    },
+    "284426c3f93e16d2": {
+      "front": {
+        "covered_occupied_px": 47521,
+        "depth_mm": [
+          -63.03378677368164,
+          -20.15193271636963,
+          25.18778419494629
+        ],
+        "masked_ppm_sha256": "742cd6e45930bcbb12165cb5645864a77a0a9bac266bb2dd253e0c011c5d70a0",
+        "occupied_px": 77584
+      },
+      "inventory": {
+        "meshes": 8,
+        "triangles": 829190
+      },
+      "side": {
+        "covered_occupied_px": 24100,
+        "depth_mm": [
+          -163.0779266357422,
+          -111.33720397949219,
+          145.24462890625
+        ],
+        "masked_ppm_sha256": "eddc0d81c003bcd26ebd8c9842d2ce1e155dfe5b8fc2122fb2e82c6d6e135289",
+        "occupied_px": 37965
+      }
+    },
+    "304afc32b7ff2e23": {
+      "front": {
+        "covered_occupied_px": 0,
+        "depth_mm": [
+          -103.20488739013672,
+          -51.79151153564453,
+          -14.684992790222168
+        ],
+        "masked_ppm_sha256": "2945aa0867d2b921006460d1d8238d2195a99889adcf6bf3da31f292b2a740d0",
+        "occupied_px": 4413
+      },
+      "inventory": {
+        "meshes": 1,
+        "triangles": 216130
+      },
+      "side": {
+        "covered_occupied_px": 0,
+        "depth_mm": [
+          -63.26070785522461,
+          -45.80854797363281,
+          39.093910217285156
+        ],
+        "masked_ppm_sha256": "52f0104d4a43ee83630979c5e82f6d7df6b2dc48dc0abf8ecb8a8608620ae525",
+        "occupied_px": 3169
+      }
+    },
+    "3668255731ca0f36": {
+      "front": {
+        "covered_occupied_px": 19684,
+        "depth_mm": [
+          -10.188568115234375,
+          27.168421745300293,
+          91.8363037109375
+        ],
+        "masked_ppm_sha256": "44ab3c2d7a5eca59a9bf8017616f9fb638d3b5c514e120e6ee74a8edd085c1be",
+        "occupied_px": 36326
+      },
+      "inventory": {
+        "meshes": 26,
+        "triangles": 1412452
+      },
+      "side": {
+        "covered_occupied_px": 18629,
+        "depth_mm": [
+          -45.69400405883789,
+          -15.281264305114746,
+          35.590431213378906
+        ],
+        "masked_ppm_sha256": "4f89c48c9775334e562c0fd78ee21133ea140c664d6a0cfd92be99bcabaf5769",
+        "occupied_px": 34815
+      }
+    },
+    "4a1277a5effe0b79": {
+      "front": {
+        "covered_occupied_px": 0,
+        "depth_mm": [
+          -106.23696899414062,
+          -102.44736099243164,
+          -96.79241180419922
+        ],
+        "masked_ppm_sha256": "480f54ca4ac879c18319c158afed71e4818d253055330127fd06ec47a2328a58",
+        "occupied_px": 616
+      },
+      "inventory": {
+        "meshes": 2,
+        "triangles": 49152
+      },
+      "side": {
+        "covered_occupied_px": 0,
+        "depth_mm": [
+          -45.28388595581055,
+          -40.3926887512207,
+          27.39081382751465
+        ],
+        "masked_ppm_sha256": "c603afd79929c24a5cf06d3ecd5a2ac98ab0bcbf8625b32581b57a09b1a00414",
+        "occupied_px": 175
+      }
+    },
+    "537b663b09dd623d": {
+      "front": {
+        "covered_occupied_px": 0,
+        "depth_mm": [
+          -105.03743743896484,
+          -72.93620300292969,
+          72.00289154052734
+        ],
+        "masked_ppm_sha256": "8e573e9a0a050196baf2f033fc68e8a6b064f830174cf4268b85cf082553f58f",
+        "occupied_px": 19588
+      },
+      "inventory": {
+        "meshes": 1,
+        "triangles": 1065152
+      },
+      "side": {
+        "covered_occupied_px": 0,
+        "depth_mm": [
+          -71.76823425292969,
+          -53.684349060058594,
+          -0.24985185265541077
+        ],
+        "masked_ppm_sha256": "e5adf89c8b010d602805c197fca41e886fc6573063d113051ae4cd0883eb98eb",
+        "occupied_px": 22961
+      }
+    },
+    "5e8dc7f7e02f79c9": {
+      "front": {
+        "covered_occupied_px": 0,
+        "depth_mm": [
+          -89.1611099243164,
+          72.4930419921875,
+          120.10002136230469
+        ],
+        "masked_ppm_sha256": "b443fb532f080e264e44291ed1b914726d56ea54c73c231a8ba3821daafb149e",
+        "occupied_px": 25623
+      },
+      "inventory": {
+        "meshes": 4,
+        "triangles": 524036
+      },
+      "side": {
+        "covered_occupied_px": 0,
+        "depth_mm": [
+          -182.63418579101562,
+          -114.60869598388672,
+          170.31593322753906
+        ],
+        "masked_ppm_sha256": "97405eab2fc04b12f37de0d3db31dcb1f80e2895ec17967208e4f8c526b10802",
+        "occupied_px": 10238
+      }
+    },
+    "655572733c4f0e82": {
+      "front": {
+        "covered_occupied_px": 26655,
+        "depth_mm": [
+          -27.2220401763916,
+          -3.8830615282058716,
+          22.825300216674805
+        ],
+        "masked_ppm_sha256": "bc5ce0ebdf6d2b38746cedeacfcc0b8ce71dae29624979008f0061cec66943bd",
+        "occupied_px": 37136
+      },
+      "inventory": {
+        "meshes": 6,
+        "triangles": 529480
+      },
+      "side": {
+        "covered_occupied_px": 9795,
+        "depth_mm": [
+          -269.0869140625,
+          -209.4236297607422,
+          266.345703125
+        ],
+        "masked_ppm_sha256": "eb43d58d25d8433f9353414846fe9149e820c59dbde1622bf85f8c9755b7822e",
+        "occupied_px": 15285
+      }
+    },
+    "6e05c0e69e3123a2": {
+      "front": {
+        "covered_occupied_px": 361924,
+        "depth_mm": [
+          -208.119384765625,
+          -82.37388610839844,
+          88.88957214355469
+        ],
+        "masked_ppm_sha256": "9fdbc5c3515568ccec72c3f86c2c1dbe60b94c232772549e28a4b5ee872e5433",
+        "occupied_px": 574267
+      },
+      "inventory": {
+        "meshes": 1,
+        "triangles": 532372
+      },
+      "side": {
+        "covered_occupied_px": 210228,
+        "depth_mm": [
+          -324.3917236328125,
+          -149.7965316772461,
+          119.46885681152344
+        ],
+        "masked_ppm_sha256": "3c34cb6320cfc5485b332ade1bbb5992af91025e55de5d93841ef70e1cab0056",
+        "occupied_px": 362846
+      }
+    },
+    "71076f5092b33b78": {
+      "front": {
+        "covered_occupied_px": 1653,
+        "depth_mm": [
+          -111.95140075683594,
+          -45.23385238647461,
+          87.86293029785156
+        ],
+        "masked_ppm_sha256": "de9cfb7c9236a3f0d8cbd3ad1538455cd72af8a93fd8157b338a04b071986801",
+        "occupied_px": 4684
+      },
+      "inventory": {
+        "meshes": 157,
+        "triangles": 125008
+      },
+      "side": {
+        "covered_occupied_px": 1385,
+        "depth_mm": [
+          -214.8233642578125,
+          -20.963706016540527,
+          213.3506317138672
+        ],
+        "masked_ppm_sha256": "0c5faa2e8a62e82a0c35b47d48e15f41568ff48bc9e7e85e78575ed8986a9ed2",
+        "occupied_px": 3926
+      }
+    },
+    "73f1e97d8f326f22": {
+      "front": {
+        "covered_occupied_px": 27324,
+        "depth_mm": [
+          -74.81206512451172,
+          -1.7481964826583862,
+          95.24224853515625
+        ],
+        "masked_ppm_sha256": "b4c597fb96e24061cceb27ff5013349c21286f89df4bb76bce48e4cb164406bb",
+        "occupied_px": 27324
+      },
+      "inventory": {
+        "meshes": 2,
+        "triangles": 197364
+      },
+      "side": {
+        "covered_occupied_px": 20988,
+        "depth_mm": [
+          -148.38827514648438,
+          -82.75141525268555,
+          139.32603454589844
+        ],
+        "masked_ppm_sha256": "b4c597fb96e24061cceb27ff5013349c21286f89df4bb76bce48e4cb164406bb",
+        "occupied_px": 20988
+      }
+    },
+    "796a83511105b143": {
+      "front": {
+        "covered_occupied_px": 16674,
+        "depth_mm": [
+          -110.69656372070312,
+          -18.670169830322266,
+          96.15025329589844
+        ],
+        "masked_ppm_sha256": "2c8d4cab546c0bc2c96d74df29509a20ffe89b51c32fc13d13a1490245d78ee1",
+        "occupied_px": 48223
+      },
+      "inventory": {
+        "meshes": 25,
+        "triangles": 582828
+      },
+      "side": {
+        "covered_occupied_px": 12471,
+        "depth_mm": [
+          -153.129150390625,
+          -115.0361328125,
+          10.083287239074707
+        ],
+        "masked_ppm_sha256": "8e753825f59d117d8783002b6c19b4d4810c33bda7a703cb39a3b2c9ad18aad1",
+        "occupied_px": 32277
+      }
+    },
+    "7f055daf3fc56272": {
+      "front": {
+        "covered_occupied_px": 14593,
+        "depth_mm": [
+          -142.9644012451172,
+          -111.13644409179688,
+          -20.02419090270996
+        ],
+        "masked_ppm_sha256": "820116b38107905b0e4f629f162e1489d1e597e0e4480b339126e25338e63a3e",
+        "occupied_px": 24502
+      },
+      "inventory": {
+        "meshes": 31,
+        "triangles": 26912
+      },
+      "side": {
+        "covered_occupied_px": 4337,
+        "depth_mm": [
+          -142.69232177734375,
+          -68.97049713134766,
+          139.64454650878906
+        ],
+        "masked_ppm_sha256": "b1c77888fb773cc791be2a39cd4f9e97d3470afd607eda5e69d8b4a725d01d45",
+        "occupied_px": 8382
+      }
+    },
+    "8396967bc1082cc3": {
+      "front": {
+        "covered_occupied_px": 302148,
+        "depth_mm": [
+          -191.5354766845703,
+          -48.53695297241211,
+          121.2369155883789
+        ],
+        "masked_ppm_sha256": "501613dc3a820f18d7a2ffa7630139839526202c64cb9e4d6d67ad36dd4e5f94",
+        "occupied_px": 488363
+      },
+      "inventory": {
+        "meshes": 615,
+        "triangles": 2131902
+      },
+      "side": {
+        "covered_occupied_px": 139412,
+        "depth_mm": [
+          -314.43121337890625,
+          -121.46048736572266,
+          120.30032348632812
+        ],
+        "masked_ppm_sha256": "f103cc0098dec963fc5dddb5b40bb023e87a5f3b73de99bd6ea585c25980a082",
+        "occupied_px": 272774
+      }
+    },
+    "859c271311b2690a": {
+      "front": {
+        "covered_occupied_px": 0,
+        "depth_mm": [
+          -2.2998173236846924,
+          -1.5454065799713135,
+          0.9793309569358826
+        ],
+        "masked_ppm_sha256": "52b9146af79eb8892fe14dc877f9571282fe90761ec3d1c445256adb97f97717",
+        "occupied_px": 34
+      },
+      "inventory": {
+        "meshes": 6,
+        "triangles": 210000
+      },
+      "side": {
+        "covered_occupied_px": 0,
+        "depth_mm": [
+          -51.24673843383789,
+          -50.6201057434082,
+          -47.768428802490234
+        ],
+        "masked_ppm_sha256": "f61e81823abe75ecc6c76b1ff3d4779ae9dc132f48d5a321ab40ae859058a59f",
+        "occupied_px": 21
+      }
+    },
+    "bf631ac9f4740544": {
+      "front": {
+        "covered_occupied_px": 0,
+        "depth_mm": [
+          -101.73279571533203,
+          -94.4427261352539,
+          -52.83597183227539
+        ],
+        "masked_ppm_sha256": "1e05f403a4cfcea4a32bba89eb1306524ad9b87644bf9c82e3efcdc465383dbe",
+        "occupied_px": 2279
+      },
+      "inventory": {
+        "meshes": 32,
+        "triangles": 691594
+      },
+      "side": {
+        "covered_occupied_px": 0,
+        "depth_mm": [
+          -32.94615173339844,
+          -25.71712303161621,
+          29.092079162597656
+        ],
+        "masked_ppm_sha256": "387ce508b23518391839660e83aab2faf0d21d42aaf6474d57490e3ca21c694a",
+        "occupied_px": 1750
+      }
+    },
+    "cb65820b9b90da2a": {
+      "front": {
+        "covered_occupied_px": 0,
+        "depth_mm": [
+          -108.25965118408203,
+          -103.26091003417969,
+          -99.07904052734375
+        ],
+        "masked_ppm_sha256": "09822f6e4725d4b2f9f65f6bb1ac9bb7ed3e38066990dc02e53861686ddf912b",
+        "occupied_px": 78
+      },
+      "inventory": {
+        "meshes": 2,
+        "triangles": 12096
+      },
+      "side": {
+        "covered_occupied_px": 0,
+        "depth_mm": [
+          -43.13505935668945,
+          -20.247547149658203,
+          -18.662052154541016
+        ],
+        "masked_ppm_sha256": "c12db7dfcbfbc0b987455d95657949a38ac8ef90c7eed6500d0808baa9893a4a",
+        "occupied_px": 12
+      }
+    },
+    "ceb4c84c47d1d434": {
+      "front": {
+        "covered_occupied_px": 76475,
+        "depth_mm": [
+          -192.9535675048828,
+          -8.359166145324707,
+          109.5554428100586
+        ],
+        "masked_ppm_sha256": "82531e16f10a40e73915c2d460754e08fe1f6fa9cc6efcaf278529183888ec89",
+        "occupied_px": 123549
+      },
+      "inventory": {
+        "meshes": 409,
+        "triangles": 159930
+      },
+      "side": {
+        "covered_occupied_px": 36600,
+        "depth_mm": [
+          -317.6290588378906,
+          -38.3842658996582,
+          302.76202392578125
+        ],
+        "masked_ppm_sha256": "6a1a2a95cd9123911922805b129c42e61a5b6c0186443a2a5bf250c010639f48",
+        "occupied_px": 69753
+      }
+    },
+    "combined": {
+      "front": {
+        "covered_occupied_px": 376710,
+        "depth_mm": [
+          -209.4918975830078,
+          -81.3201675415039,
+          48.59065628051758
+        ],
+        "masked_ppm_sha256": "f1ec79a372e8d63caab9538b387ba86e4c3c1f16d503af37c58246495fdfbc8d",
+        "occupied_px": 599417
+      },
+      "inventory": {
+        "triangles": 13408377
+      },
+      "side": {
+        "covered_occupied_px": 215967,
+        "depth_mm": [
+          -327.8702697753906,
+          -150.25057983398438,
+          119.73135375976562
+        ],
+        "masked_ppm_sha256": "0ee5e08d5ecc7df1717281c7eb8785dc3ced083529e7aecfedf410652c2b0dc3",
+        "occupied_px": 376326
+      }
+    },
+    "d1a18b27860184f6": {
+      "front": {
+        "covered_occupied_px": 40285,
+        "depth_mm": [
+          -92.91398620605469,
+          -31.96613883972168,
+          50.784610748291016
+        ],
+        "masked_ppm_sha256": "1b4b45a1373be06d5743ab4e4184069df32cf602ea4af138522b60adcd1b786d",
+        "occupied_px": 64405
+      },
+      "inventory": {
+        "meshes": 127,
+        "triangles": 402208
+      },
+      "side": {
+        "covered_occupied_px": 21278,
+        "depth_mm": [
+          -257.85748291015625,
+          -49.99380683898926,
+          234.7220001220703
+        ],
+        "masked_ppm_sha256": "9adf0c95065c3da4a1aa73b6d2704b47291d4b5aaf14545f52c1b721ac156a87",
+        "occupied_px": 40560
+      }
+    },
+    "eea90fa89113a3ed": {
+      "front": {
+        "covered_occupied_px": 84972,
+        "depth_mm": [
+          -134.7268524169922,
+          -73.26741027832031,
+          83.01824951171875
+        ],
+        "masked_ppm_sha256": "7a23bc15e9b84e1316311e0998a1b9714e139dc3a9db6d6c7eed98171c8fd228",
+        "occupied_px": 130041
+      },
+      "inventory": {
+        "meshes": 100,
+        "triangles": 281634
+      },
+      "side": {
+        "covered_occupied_px": 50140,
+        "depth_mm": [
+          -145.2334442138672,
+          -95.96371459960938,
+          98.6215591430664
+        ],
+        "masked_ppm_sha256": "d7355cebe7f9098a1f811eac4ac17ff5f520beed5f426d30e2c1af0ed0b93181",
+        "occupied_px": 89240
+      }
+    },
+    "f4fe7484b8ff4551": {
+      "front": {
+        "covered_occupied_px": 26898,
+        "depth_mm": [
+          -108.67890930175781,
+          -7.42453145980835,
+          93.80296325683594
+        ],
+        "masked_ppm_sha256": "59dff453d2d0eceb64d28cde0f0729492a367ff38e8ca090df9aa3fbe3205349",
+        "occupied_px": 54772
+      },
+      "inventory": {
+        "meshes": 445,
+        "triangles": 1122052
+      },
+      "side": {
+        "covered_occupied_px": 16343,
+        "depth_mm": [
+          -317.30548095703125,
+          -52.85159683227539,
+          296.34722900390625
+        ],
+        "masked_ppm_sha256": "054861d43272de54f33027561115185ad6c3a3184dc96612b6f845c2de8da0e4",
+        "occupied_px": 44495
+      }
+    },
+    "fa18c06733fbbf41": {
+      "front": {
+        "covered_occupied_px": 15136,
+        "depth_mm": [
+          -57.655059814453125,
+          -17.668306350708008,
+          -5.614702224731445
+        ],
+        "masked_ppm_sha256": "b4c597fb96e24061cceb27ff5013349c21286f89df4bb76bce48e4cb164406bb",
+        "occupied_px": 15136
+      },
+      "inventory": {
+        "meshes": 54,
+        "triangles": 493056
+      },
+      "side": {
+        "covered_occupied_px": 4613,
+        "depth_mm": [
+          -322.0408630371094,
+          -267.1434326171875,
+          -199.02426147460938
+        ],
+        "masked_ppm_sha256": "b4c597fb96e24061cceb27ff5013349c21286f89df4bb76bce48e4cb164406bb",
+        "occupied_px": 4613
+      }
+    },
+    "fbd6593c276b1860": {
+      "front": {
+        "covered_occupied_px": 301181,
+        "depth_mm": [
+          -201.35072326660156,
+          -50.032243728637695,
+          108.6418685913086
+        ],
+        "masked_ppm_sha256": "8b087f0b3d93077f1962acd7e32083e16236d37db67687f03c1525a681350675",
+        "occupied_px": 476064
+      },
+      "inventory": {
+        "meshes": 56,
+        "triangles": 152338
+      },
+      "side": {
+        "covered_occupied_px": 139723,
+        "depth_mm": [
+          -315.8038635253906,
+          -122.7004165649414,
+          154.87417602539062
+        ],
+        "masked_ppm_sha256": "33ef5584bb4e8bf9c443d299687132835c18f1f9c51afdd0060069d322212f30",
+        "occupied_px": 259130
+      }
+    },
+    "groom": {
+      "front": {
+        "covered_occupied_px": 176172,
+        "depth_mm": [
+          -194.27955627441406,
+          -31.66405963897705,
+          171.7940216064453
+        ],
+        "masked_ppm_sha256": "d642c0984ea278a898fccd508b5314d93276daad1b6ad276178c21a73ebf9f38",
+        "occupied_px": 316532
+      },
+      "inventory": {
+        "active": 204380,
+        "points": 1433542,
+        "regions": 22
+      },
+      "side": {
+        "covered_occupied_px": 104831,
+        "depth_mm": [
+          -327.8702697753906,
+          -127.67865753173828,
+          329.32135009765625
+        ],
+        "masked_ppm_sha256": "a00c4673adfb0c6d0b85a9d8ec47998f333a26a3669e7dbdd924ba2caeb7fcf1",
+        "occupied_px": 191037
+      }
+    }
+  },
+  "mapping_sha256": "c6f13bff77d6dbba2c9859ed502d0503975dd90d07a5352a463cc60ae705ce4b"
+}
