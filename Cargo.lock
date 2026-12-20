@@ -990,6 +990,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "human-life"
+version = "0.1.0"
+
+[[package]]
 name = "human-model"
 version = "0.1.0"
 dependencies = [

@@ -24,4 +24,4 @@ jobs:
           done
       - run: node --test tests/agent.test.mjs tests/assembly-agent.test.mjs
       - run: cargo fmt --all --check
-      - run: cargo test --locked -p human-model -p human-assembly -p human-skin -p human-resistance -p human-compare
+      - run: cargo test --locked -p human-life -p human-model -p human-assembly -p human-skin -p human-resistance -p human-compare
