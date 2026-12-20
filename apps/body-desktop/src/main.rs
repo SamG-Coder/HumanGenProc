@@ -309,10 +309,12 @@ fn prepare(
         }
         _ => return Err("Incomplete render mesh. Check render.json and render.bin.".into()),
     };
-    if upgraded != human_assembly::quality::SURFACES {
-        // The colour stream is packed in complete render mesh order. A missing
-        // pose can leave a subset at base detail and invalidate later offsets.
-        body.render_tissue_attributes = None;
+    if upgraded != human_assembly::quality::SURFACES
+        || body.skin_attributes.is_none()
+        || body.tissue_attributes.is_none()
+        || body.render_tissue_attributes.is_none()
+    {
+        return Err("Full render geometry, posed surfaces and sampled materials required.".into());
     }
     let inventory = Inventory {
         polygons: original.into_iter().zip(polygon_totals(&body)).collect(),
@@ -787,6 +789,22 @@ mod tests {
         assert_eq!(label(Some("eyes/blink")), "Blink");
     }
 
+    // Frontal privacy core can translate during gait. Require an opaque neutral
+    // block in the pelvic band, independently of the renderer tests at its projected centre.
+    fn assert_covered(image: &egui::ColorImage) {
+        let [width, height] = SIZE;
+        let covered = (height * 45 / 100..height * 60 / 100).step_by(8).any(|y| {
+            (width * 45 / 100..width * 55 / 100).step_by(8).any(|x| {
+                (y..y + 32).all(|row| {
+                    image.pixels()[row * width + x..row * width + x + 32]
+                        .iter()
+                        .all(|p| p.to_array() == [89, 89, 89, 255])
+                })
+            })
+        });
+        assert!(covered, "Missing neutral privacy core");
+    }
+
     #[test]
     #[ignore = "requires the local verified Blender state files and native GPU"]
     fn state_switch_rebuilds_the_base() {
@@ -806,7 +824,7 @@ mod tests {
                 inventory.upgraded, inventory.vertices, inventory.triangles
             );
             let image = frame(&mut renderer, View::default()).unwrap();
-            assert!(image.pixels().iter().any(|p| p.b() > 220 && p.r() < 30));
+            assert_covered(&image);
             // Eye surface changes can be subpixel in the full-body framing.
             if key.starts_with("fat/") || key.starts_with("motion/") {
                 assert!(
@@ -855,12 +873,9 @@ mod tests {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.local/assembly");
         let (info, mut gpu) = load(&dir, None).unwrap();
         assert_eq!((info.meshes, info.strands), (2164, 204380));
-        if info.upgraded == 0 {
-            assert_eq!((info.vertices, info.triangles), (6730790, 13408377));
-        } else {
-            assert_eq!(info.upgraded, 457);
-            assert!(info.polygons.iter().any(|(before, after)| before != after));
-        }
+        assert_eq!(info.upgraded, 457);
+        assert_eq!((info.vertices, info.triangles), (12_471_853, 24_886_457));
+        assert!(info.polygons.iter().any(|(before, after)| before != after));
         assert_eq!(info.mask(Preset::All), ALL);
         let mut previous = None;
         for mode in [
@@ -878,12 +893,7 @@ mod tests {
                 },
             )
             .unwrap();
-            assert!(
-                image
-                    .pixels()
-                    .iter()
-                    .any(|pixel| pixel.b() > 220 && pixel.r() < 30)
-            );
+            assert_covered(&image);
             if let Some(old) = previous {
                 assert!(image.pixels() != old);
             }

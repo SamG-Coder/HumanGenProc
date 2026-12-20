@@ -605,9 +605,10 @@ mod tests {
             if yaw == 0. && mask == 0 {
                 let row = &pixels[4 * 480 * 430..];
                 let luma = |x: usize| row[4 * x];
-                assert!(luma(140) < luma(165) && luma(165) < luma(190) && luma(190) < luma(225));
+                // Light studio backdrop fades into the darker neutral replacement.
+                assert!(luma(140) > luma(165) && luma(165) > luma(190) && luma(190) > luma(225));
                 for x in 135..220 {
-                    assert!(luma(x).abs_diff(luma(x + 1)) <= 3);
+                    assert!(luma(x).abs_diff(luma(x + 1)) <= 5, "edge jump at {x}");
                 }
             }
             if yaw == 0. && mask == ALL {

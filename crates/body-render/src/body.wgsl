@@ -172,8 +172,16 @@ fn edge_distance(pixel: vec2f) -> f32 {
 }
 
 fn backdrop(pixel:vec2f) -> vec3f {
-    let q=(pixel/camera.viewport.xy-vec2f(0.58,0.39))*vec2f(1.1,0.9);
-    return mix(vec3f(0.001,0.003,0.004),vec3f(0.024,0.046,0.06),exp(-dot(q,q)*8.));
+    let uv=pixel/camera.viewport.xy;
+    let q=(uv-vec2f(0.5,0.4))*vec2f(1.1,1.);
+    let base=mix(vec3f(0.716,0.784,0.761),vec3f(0.93,0.947,0.939),exp(-dot(q,q)*7.));
+    // Studio floor guides, in screen space. Keep them outside the model shading.
+    let depth=max(0.01,uv.y-0.5);
+    let plane=vec2f((uv.x-0.5)*4.,1.8)/depth;
+    let width=max(fwidth(plane),vec2f(0.0001));
+    let lines=abs(fract(plane+0.5)-0.5)/width;
+    let grid=1.-smoothstep(0.12,0.95,min(lines.x,lines.y));
+    return base*(1.-smoothstep(0.05,0.44,depth)*(0.04+grid*0.11));
 }
 
 // Three standard deviations per side. Integer taps avoid requiring a
@@ -244,6 +252,9 @@ fn convolve(p:vec2i,axis:vec2i,source:texture_2d<f32>) -> vec4f {
         let opacity=1.-smoothstep(f32(radius)-feather,f32(radius)+feather,distance);
         c=mix(c,blurred.rgb+(1.-blurred.a)*bg,opacity);
     }
+    // The kernel lies entirely within the projected replacement. Avoid
+    // half-float alpha roundoff leaking the light backdrop into its core.
+    if distance < -f32(radius) { c=vec3f(0.10); }
     if camera.origin.w > 0.5 {
         c = select(1.055 * pow(c,vec3f(1./2.4))-0.055, c*12.92, c <= vec3f(0.0031308));
     }
