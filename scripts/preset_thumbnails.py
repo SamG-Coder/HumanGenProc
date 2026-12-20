@@ -11,11 +11,14 @@ def verify(png, seen):
     img = Image.open(BytesIO(png)).convert("RGB")
     if img.size != (330, 360) or img.getcolors(500) is not None:
         raise ValueError("Unexpected thumbnail size or blank frame")
-    # At the reference camera, the opaque guard is a constant skin tone.
-    core = img.crop((150, 177, 180, 212))
-    if any(low < value - 4 or high > value + 4
-           for (low, high), value in zip(core.getextrema(), (170, 118, 92))):
-        raise ValueError("Expected protected core missing")
+    # Check a swatch of the dark, blue-tinted fabric above the leg split.
+    core = img.crop((162, 193, 168, 197))
+    pixels = core.load()
+    for row in range(core.height):
+        for col in range(core.width):
+            r, _, b = pixels[col, row]
+            if r >= 110 or b <= r:
+                raise ValueError("Expected shorts missing")
     if png in seen:
         raise ValueError("Duplicate frame")
     seen.add(png)
@@ -40,9 +43,9 @@ def generate(page, url):
                 el.value = key;
                 if (el.value !== key) throw Error('Missing ' + key);
                 el.dispatchEvent(new Event('change'));
-                if (!document.querySelector('#studio').hidden) throw Error('Load did not start');
+                if (!document.querySelector('#studio[aria-busy]')) throw Error('Load did not start');
             }""", key)
-        page.wait_for_function("""() => !document.querySelector('#studio').hidden ||
+        page.wait_for_function("""() => document.querySelector('#studio:not([hidden]):not([aria-busy])') !== null ||
             document.querySelector('#entryStatus').classList.contains('error')""")
         if not page.is_visible("#studio"):
             raise RuntimeError(page.inner_text("#entryStatus"))

@@ -85,12 +85,10 @@ def exercise(page, url):
     assert "1.0142" in page.inner_text("#heightResult")
     page.click("#reset")
     edit("fatValue", 32)
-    page.click("#fatApply")
     ready()
     assert page.input_value("#state") == "fat/32"
     capture("fat32")
     page.select_option("#muscleFrame","18")
-    page.click("#muscleApply")
     ready()
     assert page.input_value("#state") == "motion/18"
     page.click("#inspectMuscle")
@@ -98,7 +96,6 @@ def exercise(page, url):
     capture("walk")
     page.click("label[for=viewSimulation]")
     edit("fatValue", 22)
-    page.click("#fatApply")
     ready()
     assert page.input_value("#state") == "fat/22"
     assert page.get_attribute("#muscles", "aria-pressed") == "true"

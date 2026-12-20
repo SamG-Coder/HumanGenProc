@@ -11,17 +11,19 @@ from playwright.sync_api import sync_playwright
 from serve import server
 
 
-def check_image(path, extension):
+def check_image(path, extension, angle):
     with Image.open(path) as image:
         assert image.format == extension.upper()
         assert image.size == (1100, 1200), image.size
         frame = image.convert("RGBA")
-        # Interior of the front-facing guard in the default full-body framing.
-        band = frame.crop((540, 642, 560, 656)).getextrema()
-        assert band[3] == (255, 255), band
-        tolerance = 3 if extension == "webp" else 1
-        assert all(value - tolerance <= lo <= hi <= value + tolerance
-                   for (lo, hi), value in zip(band[:3], (170, 118, 92))), band
+        # Offset the side swatch to avoid sampling the foreground fingers.
+        x = 490 if angle == "side" else 540
+        band = frame.crop((x, 642, x + 20, 656))
+        pixels = band.load()
+        for row in range(band.height):
+            for col in range(band.width):
+                r, _, b, a = pixels[col, row]
+                assert a == 255 and r < 110 and b > r, (angle, extension, col, row, pixels[col, row])
         lo, hi = frame.convert("L").getextrema()
         assert hi - lo > 100, "Empty viewport"
 
@@ -87,8 +89,10 @@ def exercise(page, url):
         return file.path()
 
     page.click("#reset")
-    for extension in ("png", "webp"):
-        check_image(download(extension), extension)
+    for angle in ("side", "back", "front"):
+        page.click("#" + angle)
+        check_image(download("png"), "png", angle)
+    check_image(download("webp"), "webp", "front")
     recipe = json.loads(download("json").read_bytes())
     assert (recipe["version"], recipe["seed"], recipe["state"], recipe["detail"]) == (1, 334, "fat/14", "full")
     assert recipe["view"]["focus"] == "full" and recipe["view"]["yaw"] == 0
@@ -99,6 +103,14 @@ def exercise(page, url):
                        ("regions", 22), ("strands", 204380), ("points", int(page.text_content("#points").replace(",", "")))):
         assert sum(int(row[key]) for row in rows) == total, key
     check_rig(download("glb").read_bytes())
+    page.reload()
+    ready("full", "12,471,853", "24,886,457")
+    with page.expect_navigation():
+        page.click("#lock")
+    page.reload(wait_until="networkidle")
+    assert page.is_visible("#gate") and page.is_hidden("#studio")
+    assert not page.is_checked("#age") and page.is_disabled("#continue")
+    assert page.request.get(url + "local/manifest.json").status == 403
     assert not errors, errors
     print("Gate, detail cache and five studio downloads passed.")
 

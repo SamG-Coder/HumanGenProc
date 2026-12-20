@@ -1,5 +1,6 @@
 mod fibres;
 mod ocular;
+mod shorts;
 mod tissue;
 
 use glam::Vec3;
@@ -255,29 +256,8 @@ fn build_pages(
         batch.flush(device, &mut pages, bit);
     }
     fibres::upload(device, &body.hair, &mut pages, &mut batch)?;
-    // Duplicate the Blender replacement even when the user hides skin.
-    // The evaluated corners already include the 14 mm source padding.
-    for i in 0..8 {
-        batch.vertices.push(vertex(
-            std::array::from_fn(|axis| {
-                if i & (1 << axis) == 0 {
-                    lo[axis]
-                } else {
-                    hi[axis]
-                }
-            }),
-            Vec3::Y,
-            [0; 4],
-            [0; 4],
-        ));
-    }
-    for (a, b, c) in [(1, 2, 4), (2, 4, 1), (4, 1, 2)] {
-        for i in [0, c] {
-            batch
-                .indices
-                .extend([i, i + a, i + b, i + b, i + a, i + a + b]);
-        }
-    }
+    // Keep the fitted garment independent of every layer toggle.
+    shorts::build(&mut batch, body, lo, hi)?;
     batch.flush(device, &mut pages, 0);
     Ok(pages)
 }
@@ -407,29 +387,32 @@ fn prepare(
             let i = id as usize;
             let index = &mut remap[i * slots.len() + slot];
             if *index == u32::MAX {
-                let (c, params) = if mesh.layer.starts_with("T09") && i < 8 {
-                    ([0; 4], [0; 4])
-                } else if let Some(p) = palette {
-                    let (colour, roughness) = p[i];
-                    if colour[3] == 5 {
-                        (colour, [54, 255, 0, roughness])
+                let (c, params) =
+                    // T02 comprises two equal shells. Each has its own eight box corners.
+                    if (mesh.layer.starts_with("T09") && i < 8)
+                        || (mesh.layer.starts_with("T02") && (i < 8 || (133099..133107).contains(&i))) {
+                        ([0; 4], [0; 4])
+                    } else if let Some(p) = palette {
+                        let (colour, roughness) = p[i];
+                        if colour[3] == 5 {
+                            (colour, [54, 255, 0, roughness])
+                        } else {
+                            (colour, [roughness, 255, 0, 0])
+                        }
+                    } else if let Some((mut rgba, params)) = material {
+                        if let Some(bytes) = attributes {
+                            rgba[..3].copy_from_slice(&tissue::rgb(
+                                bytes,
+                                offset,
+                                mesh.vertices.len(),
+                                slot,
+                                i,
+                            ));
+                        }
+                        (rgba, params)
                     } else {
-                        (colour, [roughness, 255, 0, 0])
-                    }
-                } else if let Some((mut rgba, params)) = material {
-                    if let Some(bytes) = attributes {
-                        rgba[..3].copy_from_slice(&tissue::rgb(
-                            bytes,
-                            offset,
-                            mesh.vertices.len(),
-                            slot,
-                            i,
-                        ));
-                    }
-                    (rgba, params)
-                } else {
-                    fallback
-                };
+                        fallback
+                    };
                 *index = part.vertices.len() as u32;
                 part.vertices
                     .push(vertex(mesh.vertices[i], normals[i], c, params));

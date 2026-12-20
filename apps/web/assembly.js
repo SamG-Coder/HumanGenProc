@@ -22,8 +22,20 @@ let current;
 let request;
 let activeSeed = null;
 const defaultView = {yaw: 0, pitch: 0, zoom: 1, panX: 0, panY: 0, mask: all, focus: 'full'};
-function regenerate(seed) {
-  openState('', defaultView, seed);
+// The acknowledgement is local to this browser origin. No model data,
+// measurements or age are stored. Private storage may be unavailable.
+const ageKey = 'HumanGenProc.adult-confirmed.v1';
+function rememberAge(accepted) {
+  try {
+    if (accepted) localStorage.setItem(ageKey, 'yes');
+    else localStorage.removeItem(ageKey);
+  } catch {
+    // Storage disabled: the checkbox remains mandatory on every new visit.
+  }
+}
+function rememberedAge() {
+  try { return localStorage.getItem(ageKey) === 'yes'; }
+  catch { return false; }
 }
 
 for (let i = 0; i < 32; i++) {
@@ -40,6 +52,7 @@ function lock(reason = '') {
   request?.abort();
   request = null;
   dispose();
+  releaseFrame();
   studio.removeAttribute('aria-busy');
   clearPack();
   gate.hidden = false;
@@ -59,30 +72,72 @@ function progress(label, fraction) {
   el('progress').value = fraction;
 }
 
-el('age').addEventListener('change', () => { el('continue').disabled = !el('age').checked; });
-el('leave').addEventListener('click', () => location.replace('about:blank'));
-el('lock').addEventListener('click', () => { lock(); location.reload(); });
-window.addEventListener('pagehide', () => lock());
-window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
-el('entry').addEventListener('submit', async event => {
-  event.preventDefault();
-  if (!event.isTrusted || !el('age').checked || request || top !== self) return;
+async function enter() {
+  if (request || top !== self) return;
   const preset = /^#preset=(1[2-9]|2[0-9]|3[0-2])$/.exec(location.hash);
   if (preset) openState(preset[1] === '12' ? '' : 'fat/' + preset[1], defaultView, null);
-  else regenerate(initialSeed());
+  else openState('', defaultView, initialSeed());
+}
+
+el('age').addEventListener('change', () => { el('continue').disabled = !el('age').checked; });
+el('leave').addEventListener('click', () => {
+  rememberAge(false);
+  location.replace('about:blank');
 });
+el('lock').addEventListener('click', () => {
+  rememberAge(false);
+  lock();
+  location.reload();
+});
+window.addEventListener('storage', event => {
+  if ((event.key === ageKey || event.key === null) && !rememberedAge()) lock();
+});
+window.addEventListener('pagehide', () => lock());
+window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
+el('entry').addEventListener('submit', event => {
+  event.preventDefault();
+  if (!event.isTrusted || !el('age').checked || request || top !== self) return;
+  rememberAge(true);
+  enter();
+});
+if (rememberedAge()) enter();
 
 function dispose() {
   session?.abort();
   session = null;
-  current?.body.free();
+  current?.body?.free();
   current = null;
 }
 
-const rest = key => !key || key.startsWith('fat/');
+// A motion capture or detail change can replace the entire GPU surface.
+// Keep only the last privacy-filtered frame until the replacement is drawn.
+function holdFrame() {
+  current.draw();
+  const still = document.createElement('canvas');
+  still.id = 'retainedFrame';
+  still.setAttribute('aria-hidden', 'true');
+  still.width = canvas.width;
+  still.height = canvas.height;
+  Object.assign(still.style, {position: 'absolute', inset: '0', width: '100%', height: '100%',
+    objectFit: 'contain', background: '#e6ece9'});
+  still.getContext('2d').drawImage(canvas, 0, 0);
+  canvas.after(still);
+  for (const id of ['inspector', 'stage', 'exportMenu', 'reference']) el(id).inert = true;
+}
+
+function releaseFrame() {
+  const still = el('retainedFrame');
+  if (!still) return;
+  still.width = 0;
+  still.remove();
+  for (const id of ['inspector', 'stage', 'exportMenu', 'reference']) el(id).inert = false;
+}
+
+function rest(key) { return !key || key.startsWith('fat/'); }
 
 async function openState(key, view, seed) {
   const detail = el('detail').value;
+  if (current && !current.body) return;
   const reuse = current && current.detail === detail && rest(current.state) && rest(key);
   request?.abort();
   request = new AbortController();
@@ -96,29 +151,44 @@ async function openState(key, view, seed) {
   }
   // Retain the current frame while reading the next delta. Superseding
   // requests cancel reads without tearing down the active camera or device.
-  if (!reuse) {
-    dispose();
-    el('state').disabled = true;
-  }
   let published = false;
   try {
+    if (!reuse && current) {
+      holdFrame();
+      if (detail !== current.detail) dispose();
+      el('state').disabled = true;
+    }
     const {body, recipe} = reuse
       ? await switchPreset(current.body, signal, key, seed)
-      : await loadBody(signal, key, seed, progress, detail);
+      : await loadBody(signal, key, seed, progress, detail, () => {
+          if (!current) return undefined;
+          // wasm-bindgen consumes the previous handle on entry. Delay the
+          // transfer until the requested state has arrived in full.
+          const previous = current.body;
+          current.body = null;
+          return previous;
+        });
     if (signal.aborted) {
       if (!reuse) body.free();
       return;
     }
     published = true;
-    session?.abort();
-    session = new AbortController();
-    current = {body, detail, state: el('state').value};
     if (seed !== undefined) {
       activeSeed = seed;
       const restLink = key.startsWith('fat/') ? '#preset=' + key.slice(4) : '#reference';
       history.replaceState(null, '', seed === null ? restLink : '#seed=' + seed);
     }
-    start(body, session.signal, view, seed === undefined ? undefined : recipe);
+    const nextRecipe = seed === undefined ? undefined : recipe;
+    if (current) {
+      current.body = body;
+      current.state = el('state').value;
+      current.refresh(nextRecipe, view);
+    } else {
+      session = new AbortController();
+      current = {body, detail, state: el('state').value};
+      Object.assign(current, start(body, session.signal, view, nextRecipe));
+    }
+    releaseFrame();
     studio.removeAttribute('aria-busy');
   } catch (err) {
     if (signal.aborted) return;
@@ -141,7 +211,7 @@ function start(body, signal, initial, recipe) {
   const {layers, strands} = inventory;
   const detail = el('detail').value;
   const viewport = detail === 'viewport';
-  const state = el('state').value;
+  let state = el('state').value;
   const total = key => layers.reduce((sum, row) => sum + row[key], 0);
   if (layers.length !== 25 || total('meshes') !== 2164 ||
       total('vertices') !== (viewport ? 6730790 : 12471853) ||
@@ -185,9 +255,12 @@ function start(body, signal, initial, recipe) {
 
   function draw() {
     pending = 0;
-    if (signal.aborted) return;
+    if (signal.aborted || !current?.body) return;
     try {
-      body.draw(view.yaw, view.pitch, view.zoom, view.mask, focusPresets[view.focus].height, view.panX, view.panY);
+      // A partially typed number must not invalidate the current WebGPU frame.
+      const cm = el('heightCm').dataset.validCm;
+      body.draw(view.yaw, view.pitch, view.zoom, view.mask, focusPresets[view.focus].height,
+        view.panX, view.panY, cm === undefined ? undefined : Number(cm));
     } catch (error) {
       lock('WebGPU stopped. Reopen the assembly to continue.');
       throw error;
@@ -310,29 +383,49 @@ function start(body, signal, initial, recipe) {
     else return;
     event.preventDefault();
   });
-  bindSeed({on, regenerate: seed => openState('', view, seed), active: activeSeed});
-  if (activeSeed === null && state.startsWith('fat/')) {
-    el('seedStatus').textContent = state.slice(4) + '% preset';
-  }
-  const changed = () => {
-    el('seedStatus').textContent = activeSeed === null ? 'Custom settings' : 'Edited seed ' + activeSeed;
-  };
-  // Restore the current groom before presenting the first frame. Its
-  // initial change notification would otherwise submit the same draw twice.
-  let ready = false;
-  const simulation = bindSimulation({body, inventory, on, signal, recipe, changed,
-    draw: () => { if (ready) draw(); },
-    load: key => openState(key, view)});
-  ready = true;
+  let simulation;
+  let controls;
   const available = new Set(Array.from(el('state').options, option => option.value));
   on(el('detail'), 'change', () => openState(state, view));
-  el('poseName').textContent = el('state').selectedOptions[0].text;
-  const gaze = activeSeed === null ? null : JSON.parse(body.constructor.recipe(activeSeed)).gaze;
-  el('seedGaze').hidden = !gaze;
-  if (gaze) {
-    el('seedGaze').disabled = !available.has(gaze);
-    el('seedGaze').textContent = 'View seeded gaze · ' + gaze.slice(5);
-    click('seedGaze', () => openState(gaze, {...defaultView, focus: 'head', zoom: focusPresets.head.zoom}));
+  signal.addEventListener('abort', () => controls?.abort(), {once: true});
+
+  // Only the recipe-dependent controls need a new snapshot. Keep the
+  // viewport, tools, layer hierarchy and export menu alive across seeds.
+  function refresh(nextRecipe, nextView) {
+    body = current.body;
+    Object.assign(view, nextView);
+    el('state').disabled = false;
+    controls?.abort();
+    controls = new AbortController();
+    const scoped = (node, type, fn, options = {}) =>
+      node.addEventListener(type, fn, {...options, signal: controls.signal});
+    state = el('state').value;
+    Object.assign(inventory, JSON.parse(body.inventory()));
+    for (const key of ['strands', 'points']) el(key).textContent = format(inventory[key]);
+    bindSeed({on: scoped, regenerate: seed => openState('', view, seed), active: activeSeed});
+    const changed = () => {
+      el('seedStatus').textContent = activeSeed === null ? 'Custom settings' : 'Edited seed ' + activeSeed;
+    };
+    if (nextRecipe === undefined) changed();
+    else if (activeSeed === null && state.startsWith('fat/')) {
+      el('seedStatus').textContent = state.slice(4) + '% preset';
+    }
+    let ready = false;
+    simulation = bindSimulation({body, inventory, on: scoped, signal: controls.signal,
+      recipe: nextRecipe, changed, draw: () => { if (ready) draw(); },
+      load: key => openState(key, view)});
+    ready = true;
+    el('poseName').textContent = el('state').selectedOptions[0].text;
+    const gaze = activeSeed === null ? null : JSON.parse(body.constructor.recipe(activeSeed)).gaze;
+    el('seedGaze').hidden = !gaze;
+    if (gaze) {
+      el('seedGaze').disabled = !available.has(gaze);
+      el('seedGaze').textContent = 'View seeded gaze · ' + gaze.slice(5);
+      scoped(el('seedGaze'), 'click', () => openState(gaze,
+        {...defaultView, focus: 'head', zoom: focusPresets.head.zoom}));
+    }
+    cancelAnimationFrame(pending);
+    draw();
   }
   bindExport({on, signal, inventory, render: () => {draw(); return canvas;}, recipe: () => {
     const {cuts, beard, step, beardDays, ...controls} = simulation.snapshot();
@@ -342,14 +435,15 @@ function start(body, signal, initial, recipe) {
   gate.hidden = true;
   gate.removeAttribute('aria-busy');
   studio.hidden = false;
-  draw();
+  refresh(recipe, initial);
   el('agent').textContent = 'WebMCP pending';
   import('./assembly-agent.js')
     .then(({registerAssemblyAgent}) => signal.aborted ? null : registerAssemblyAgent({
-      signal, inventory, state: el('state').value || 'rest', getView: () => ({...view}), setView,
+      signal, inventory, state: () => state || 'rest', getView: () => ({...view}), setView,
     }))
     .then(agent => {
       if (!signal.aborted) el('agent').textContent = agent.available ? 'WebMCP ready' : 'WebMCP unavailable';
     })
     .catch(() => { if (!signal.aborted) el('agent').textContent = 'WebMCP unavailable'; });
+  return {refresh, draw};
 }

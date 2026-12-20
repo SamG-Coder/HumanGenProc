@@ -99,7 +99,7 @@ export async function registerAssemblyAgent({ signal, inventory, state = 'rest',
         const view = viewOf(getView());
         if (validate(view, fields)) throw new Error('Invalid camera');
         if (revoked()) return stopped();
-        return { ok: true, view, ...(inspect ? { ...publicInventory(inventory), state } : {}) };
+        return { ok: true, view, ...(inspect ? { ...publicInventory(inventory), state: typeof state === 'function' ? state() : state } : {}) };
       } catch {
         return revoked() ? stopped() : failure('VIEW_FAILURE', 'Check the assembly workspace.');
       }

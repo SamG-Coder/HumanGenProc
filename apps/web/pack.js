@@ -105,7 +105,7 @@ async function readRender(info, signal, progress) {
   return {renderInfo, geometry, high};
 }
 
-export async function loadBody(signal, key, seed, progress, detail = 'full') {
+export async function loadBody(signal, key, seed, progress, detail = 'full', takeBody) {
   const viewport = detail === 'viewport';
   if (!viewport && detail !== 'full') throw new Error('Unknown assembly detail.');
   if (!['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) {
@@ -142,7 +142,7 @@ export async function loadBody(signal, key, seed, progress, detail = 'full') {
   await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   signal.throwIfAborted();
   const body = await wasm.Body.open(document.getElementById('viewport'), manifest, bytes,
-    key, override, renderInfo, geometry, pose, skin, tissues, high, beard, viewport);
+    key, override, renderInfo, geometry, pose, skin, tissues, high, beard, viewport, takeBody?.());
 
   // The current full pack is ~816 MiB. Keep a single verified snapshot
   // until lock, never state-specific buffers, and skip caching larger packs.

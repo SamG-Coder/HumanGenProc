@@ -4,6 +4,7 @@ import {bindSimulation} from '../apps/web/simulation.js';
 
 class Control extends EventTarget {
   value = '';
+  dataset = {};
   validity = {valid: true};
   get valueAsNumber() { return this.value === '' ? NaN : Number(this.value); }
   reportValidity() { return this.validity.valid; }
@@ -27,6 +28,7 @@ function editor() {
   }
   const calls = [];
   const inventory = {};
+  const loads = [];
   let controller;
   const body = {
     measurements: () => JSON.stringify({height: 180, beardMax: 8.2, regions: [
@@ -48,11 +50,11 @@ function editor() {
     controller = new AbortController();
     field('state').value = state;
     return bindSimulation({
-      recipe, body, inventory, draw() {}, load() {}, changed() { calls.push('changed'); },
+      recipe, body, inventory, draw() {}, load(key) { loads.push(key); }, changed() { calls.push('changed'); },
       on: (node, event, fn) => node.addEventListener(event, fn, {signal: controller.signal}),
     });
   }
-  return {calls, body, bind, field, inventory};
+  return {calls, body, bind, field, inventory, loads};
 }
 
 const seed = {
@@ -129,4 +131,32 @@ test('disabled beard keeps seeded settings until re-enabled, with no automatic s
   const oldSeed = bind({step: 4, beard: false, cuts: []});
   assert.equal(oldSeed.snapshot().protein, 100);
   assert.equal(oldSeed.snapshot().heightCm, 180);
+});
+
+test('release publishes the selected body state once and frame selection loads immediately', () => {
+  const {bind, field, loads} = editor();
+  bind(seed);
+  field('fatPercent').value = '20';
+  field('fatPercent').emit('input');
+  assert.deepEqual(loads, []);
+  field('fatPercent').emit('change');
+  assert.deepEqual(loads, ['fat/20']);
+  bind(undefined, 'fat/20');
+  field('muscleFrame').value = '18';
+  field('muscleFrame').emit('input');
+  field('muscleFrame').emit('change');
+  assert.deepEqual(loads, ['fat/20', 'motion/18']);
+});
+
+test('invalid height keeps the most recent valid scale and restores it on blur', () => {
+  const {bind, field} = editor();
+  bind(seed);
+  const height = field('heightCm');
+  height.value = '190';
+  height.emit('input');
+  height.value = '220';
+  height.emit('input');
+  assert.equal(height.dataset.validCm, '190');
+  height.emit('blur');
+  assert.equal(height.valueAsNumber, 190);
 });

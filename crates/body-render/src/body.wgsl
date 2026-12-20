@@ -1,7 +1,3 @@
-// Median sRGB (170,118,92) of the reference abdomen above the guard,
-// converted to linear colour. No concealed surface is sampled.
-const privacy_colour = vec3f(0.40197778,0.18116424,0.10702310);
-
 struct Scene {
     right: vec4f,
     up: vec4f,
@@ -13,7 +9,7 @@ struct Scene {
 }
 @group(0) @binding(0) var<uniform> camera: Scene;
 @group(0) @binding(1) var resolved: texture_2d<f32>;
-@group(0) @binding(3) var softened: texture_2d<f32>;
+
 @group(0) @binding(2) var depths: texture_depth_multisampled_2d;
 
 struct Vertex {
@@ -57,12 +53,12 @@ fn unit(n:vec3f) -> vec3f {
 }
 
 @fragment fn fs(v: Vertex, @builtin(front_facing) front: bool) -> @location(0) vec4f {
-    // No layer, camera or material can remove the privacy guard.
-    if v.material == 0u || (all(v.world >= camera.guard_low.xyz) &&
-        all(v.world <= camera.guard_high.xyz)) {
-        return vec4f(privacy_colour,1.);
-    }
-    if v.material == 9u { discard; }
+    // Original tissue boxes are only fitting landmarks. Never shade their
+    // surfaces or the interior of the protected volume under the shorts.
+    if v.material == 0u || v.material == 9u { discard; }
+    if v.material != 10u && camera.guard_high.y>0. &&
+        v.world.y>camera.guard_low.y+0.015 && v.world.y<camera.guard_high.y-0.015 &&
+        all(v.world.xz>=camera.guard_low.xz) && all(v.world.xz<=camera.guard_high.xz) { discard; }
     let n = unit(v.normal);
     let normal = select(-n,n,n.z >= 0.);
     let basis=mat3x3f(camera.right.xyz,camera.up.xyz,camera.eye.xyz);
@@ -70,6 +66,11 @@ fn unit(n:vec3f) -> vec3f {
     let h = normalize(light+vec3f(0.,0.,1.));
     let edge = pow(max(0.,1.-normal.z),4.);
     let rough = clamp(v.params.r,0.08,1.);
+    if v.material == 10u {
+        let diffuse = 0.43 + 0.64*max(dot(normal,light),0.);
+        let weave = 1.+0.025*sin(1800.*v.world.y)*sin(1650.*(v.world.x+v.world.z));
+        return vec4f(v.colour*(diffuse*weave+0.18*edge),1.);
+    }
     if v.material == 7u {
         let tangent_h = dot(n,h);
         let glint = pow(max(0.,1.-tangent_h*tangent_h),mix(48.,6.,rough));
@@ -148,33 +149,6 @@ fn nearer(pt:vec2i,z:f32,scale:f32) -> f32 {
     return clamp(d/scale,-1.,1.)*(1.-smoothstep(0.012,0.045,abs(d)));
 }
 
-// Study compositor profile in output pixels. Coverage is geometry based.
-// Blur is purely cosmetic and cannot reveal the replaced region.
-const radius = 54;
-const feather = 0.65 * f32(radius);
-
-// Orthographic box projection. Each world axis contributes a pair of
-// parallel edges. Their maximum signed support distance gives a conservative
-// expansion at corners, with the same feather width for any camera angle.
-fn edge_distance(pixel: vec2f) -> f32 {
-    let center = (camera.guard_high.xyz + camera.guard_low.xyz)*0.5-camera.origin.xyz;
-    let half_size = (camera.guard_high.xyz-camera.guard_low.xyz)*0.5;
-    let ppm = camera.up.w*camera.viewport.y*0.5;
-    let x = camera.right.xyz;
-    let y = -camera.up.xyz;
-    let offset = pixel-camera.viewport.xy*0.5-ppm*vec2f(dot(center,x), dot(center,y));
-    var dist = -1e9;
-    for(var i=0;i<3;i++) {
-        let perp=vec2f(-y[i],x[i]);
-        if dot(perp,perp)>1e-10 {
-            let n=normalize(perp);
-            let extent=ppm*dot(abs(x*n.x+y*n.y),half_size);
-            dist=max(dist,abs(dot(offset,n))-extent);
-        }
-    }
-    return dist;
-}
-
 fn backdrop(pixel:vec2f) -> vec3f {
     let uv=pixel/camera.viewport.xy;
     let q=(uv-vec2f(0.5,0.4))*vec2f(1.1,1.);
@@ -188,44 +162,17 @@ fn backdrop(pixel:vec2f) -> vec3f {
     return base*(1.-smoothstep(0.05,0.44,depth)*(0.04+grid*0.11));
 }
 
-// Three standard deviations per side. Integer taps avoid requiring a
-// filterable floating point texture or feature-dependent sampler support.
-fn convolve(p:vec2i,axis:vec2i,source:texture_2d<f32>) -> vec4f {
-    var sum=vec4f(0.);
-    var total=0.;
-    for(var i=-radius;i<=radius;i++){
-        let d=f32(i)/f32(radius);
-        let weight=exp(-4.5*d*d);
-        let q=clamp(p+i*axis,vec2i(0),vec2i(camera.viewport.xy)-1);
-        sum+=weight*textureLoad(source,q,0);
-        total+=weight;
-    }
-    return sum/total;
-}
-
-@fragment fn horizontal(@builtin(position) pixel:vec4f) -> @location(0) vec4f {
-    // Retain a vertical halo for the following pass.
-    if edge_distance(pixel.xy)>2.*f32(radius)+feather {discard;}
-    return convolve(vec2i(pixel.xy),vec2i(1,0),resolved);
-}
-
 @fragment fn finish(@builtin(position) pixel:vec4f) -> @location(0) vec4f {
     let p=vec2i(pixel.xy);
     let z=textureLoad(depths,p,0);
     let rgba=textureLoad(resolved,p,0);
     let colour=rgba.rgb;
     var c=colour;
-    let distance=edge_distance(pixel.xy);
+
     let ndc=vec2f(pixel.x,camera.viewport.y-pixel.y)*2./camera.viewport.xy-1.;
     let world=camera.origin.xyz+camera.right.xyz*(ndc.x/camera.right.w)
         +camera.up.xyz*(ndc.y/camera.up.w)+camera.eye.xyz*((0.5-z)/camera.eye.w);
-    // The box is already opaque in the depth pass. Keep unrelated visible
-    // surfaces sharp, even when a forearm crosses its projected silhouette.
-    let outside=abs(world-clamp(world,camera.guard_low.xyz,camera.guard_high.xyz));
-    // Across the waist and thighs, keep the original feather. On either
-    // side, the hands sit beyond the lateral bounds of the replacement.
-    let foreground=z<1. && (outside.x>0.002 || (distance < -1. && outside.z>0.002));
-    if foreground {
+    if z<1. {
         let mpp=2./(camera.viewport.y*camera.up.w);
         var sum=0.;
         for(var i=0; i<12; i++){
@@ -257,14 +204,6 @@ fn convolve(p:vec2i,axis:vec2i,source:texture_2d<f32>) -> vec4f {
     // partially covered hair and silhouette pixels, too.
     let bg=backdrop(pixel.xy);
     c+=(1.-rgba.a)*bg;
-    if !foreground && distance<f32(radius)+feather {
-        let blurred=convolve(p,vec2i(0,1),softened);
-        let opacity=1.-smoothstep(f32(radius)-feather,f32(radius)+feather,distance);
-        c=mix(c,blurred.rgb+(1.-blurred.a)*bg,opacity);
-    }
-    // The kernel lies entirely within the projected replacement. Avoid
-    // half-float alpha roundoff leaking the light backdrop into its core.
-    if !foreground && distance < -f32(radius) { c=privacy_colour; }
     if camera.origin.w > 0.5 {
         c = select(1.055 * pow(c,vec3f(1./2.4))-0.055, c*12.92, c <= vec3f(0.0031308));
     }

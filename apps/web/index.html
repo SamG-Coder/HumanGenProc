@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="color-scheme" content="light">
-  <title>HumanGenProc · Anatomy studio</title>
+  <title>HumanGenProc · Character editor</title>
   <link rel="stylesheet" href="./export.css">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="./assembly.css">
@@ -34,8 +34,8 @@
         <svg viewBox="0 0 440 130" id="contours" preserveAspectRatio="xMidYMid slice"></svg>
       </div>
       <div class="label">Local workspace</div>
-      <h1>Anatomy studio</h1>
-      <p>Explore the complete adult male reconstruction. This study contains anatomical detail and requires a local Blender assembly.</p>
+      <h1>Character editor</h1>
+      <p>Create an adult male character in your browser. Your age confirmation is remembered on this device until you lock the studio.</p>
       <label class="consent"><input id="age" type="checkbox" required>I confirm I am older than 18</label>
       <div class="row">
         <button id="leave" type="button">Leave</button>
@@ -48,7 +48,7 @@
   <main id="studio" hidden>
     <header>
       <div class="brand"><svg><use href="#mark"/></svg>HumanGenProc <em>Studio</em></div>
-      <span class="workspace"><svg aria-hidden="true"><use href="#box"/></svg>Anatomy studio</span>
+      <span class="workspace"><svg aria-hidden="true"><use href="#box"/></svg>Character editor</span>
       <button id="reference"><svg aria-hidden="true"><use href="#restore"/></svg>Blender original</button>
       <div id="exportMenu"></div>
       <button id="lock"><svg><use href="#padlock"/></svg>Lock</button>
@@ -58,7 +58,7 @@
         <div class="row" id="angles">
           <button id="front">Front</button><button id="side">Side</button><button id="back">Back</button>
         </div>
-        <select id="detail" aria-label="Geometry detail" title="Blender subdivision level">
+        <select id="detail" aria-label="Geometry detail" title="Geometry detail">
           <option value="full">Full detail</option>
           <option value="viewport">Viewport</option>
         </select>
@@ -85,19 +85,18 @@
       <h2 class="dock">Inspector</h2>
       <div class="identity">
         <h2>Adult male</h2>
-        <p>Study 511</p>
-        <div class="tags"><span>Human</span><span>Reconstruction</span><span>Blender</span></div>
+        <p>Study 511 &middot; Reconstruction</p>
       </div>
       <div class="switcher" role="radiogroup" aria-label="Inspector view">
         <input type="radio" id="viewSimulation" name="inspectorView" aria-controls="simulation" checked>
-        <label for="viewSimulation"><svg aria-hidden="true"><use href="#tune"/></svg>Simulation</label>
+        <label for="viewSimulation"><svg aria-hidden="true"><use href="#tune"/></svg>Character</label>
         <input type="radio" id="viewLayers" name="inspectorView" aria-controls="layerPanel">
         <label for="viewLayers"><svg aria-hidden="true"><use href="#stack"/></svg>Layers</label>
       </div>
       <div id="simulation">
         <div class="seedPanel">
           <div class="seedRow">
-            <label for="seed"><span aria-hidden="true">#</span><input type="number" id="seed" aria-label="Seed" min="0" max="999999" step="1" value="511"></label>
+            <label for="seed"><span aria-hidden="true">Seed</span><input type="number" id="seed" aria-label="Seed" min="0" max="999999" step="1" value="511"></label>
             <button id="randomSeed" type="button"><svg aria-hidden="true"><use href="#shuffle"/></svg>Randomise</button>
           </div>
           <div class="seedAction">
@@ -105,17 +104,17 @@
             <button id="applySeed" type="button">Apply seed</button>
           </div>
         </div>
+        <h3>Body and motion <button id="expandAll" type="button">Expand all</button></h3>
         <details>
           <summary><svg aria-hidden="true"><use href="#body"/></svg>Pose and gaze <span id="poseName"></span></summary>
           <div class="fields">
-            <label for="state">Blender capture</label>
+            <label for="state">Saved pose</label>
             <select id="state"></select>
             <button id="seedGaze">Use seeded gaze</button>
-            <p>Gaze and walk captures use 12% body fat. Load body composition to return to rest.</p>
+            <p>Walk and gaze use 12% body fat. Choose a rest pose to return.</p>
           </div>
         </details>
-        <h3>Body and motion <button id="expandAll" type="button">Expand all</button></h3>
-        <details open>
+        <details>
           <summary><svg aria-hidden="true"><use href="#profile"/></svg>Body fat <span id="fatSummary"></span></summary>
           <div class="fields">
             <label for="fatPercent">Body fat (%)</label>
@@ -132,11 +131,29 @@
               <p>Estimated volume gain in the earlier skin study</p>
               <dl id="gains"></dl>
             </details>
-            <button class="load" id="fatApply" type="button">Load state</button>
+            <button class="load" id="fatApply" type="button">Return to rest</button>
           </div>
         </details>
-        <details open>
-          <summary><svg aria-hidden="true"><use href="#body"/></svg>Muscle motion <span id="motionSummary"></span></summary>
+        <details>
+          <summary><svg aria-hidden="true"><use href="#measure"/></svg>Height <span id="heightSummary"></span></summary>
+          <div class="fields">
+            <label for="heightRange">Height (cm)</label>
+            <div class="adjust">
+              <input type="range" id="heightRange" min="140" max="200" step="0.01">
+              <input type="number" id="heightCm" aria-label="Height (cm)" min="140" max="200" step="any">
+              <button type="button" class="revert" data-reset="height" aria-label="Reset height" title="Reset height"><svg aria-hidden="true"><use href="#restore"/></svg></button>
+            </div>
+            <output id="heightResult" for="heightCm"></output>
+            <button id="compareHeight" type="button">Use England male mean (2024)</button>
+            <details class="metrics">
+              <summary>Estimated leg lengths</summary>
+              <p>Height scales the whole model uniformly.</p>
+              <dl id="legLengths"></dl>
+            </details>
+          </div>
+        </details>
+        <details>
+          <summary><svg aria-hidden="true"><use href="#body"/></svg>Walk poses <span id="motionSummary"></span></summary>
           <div class="fields">
             <div class="frame">
               <label for="muscleFrame">Frame</label>
@@ -152,12 +169,13 @@
               <p>Root mean square across muscles, fascia and tendons. Shape change excludes movement of each mesh as a whole.</p>
               <dl id="movement"></dl>
             </details>
-            <button class="load" id="muscleApply" type="button">Load pose</button>
-            <button id="inspectMuscle" type="button">Show affected anatomy</button>
+            <button class="load" id="muscleApply" type="button">Show frame</button>
+            <button id="inspectMuscle" type="button">Show bones and muscles</button>
           </div>
         </details>
-        <details open>
-          <summary><svg aria-hidden="true"><use href="#cut"/></svg>Body hair <span>Length in mm</span></summary>
+        <h3>Hair and grooming <button id="groomReset" type="button" title="Reset body hair and beard"><svg aria-hidden="true"><use href="#restore"/></svg>Reset both</button></h3>
+        <details>
+          <summary><svg aria-hidden="true"><use href="#cut"/></svg>Body hair <span id="hairSummary"></span></summary>
           <div class="fields">
             <label for="hairRegion">Hair region</label>
             <select id="hairRegion"></select>
@@ -171,7 +189,7 @@
           </div>
         </details>
         <details>
-          <summary><svg aria-hidden="true"><use href="#profile"/></svg>Beard <span>Length in mm</span></summary>
+          <summary><svg aria-hidden="true"><use href="#profile"/></svg>Beard <span id="beardSummary"></span></summary>
           <div class="fields">
             <label class="toggle"><input id="beardEnable" type="checkbox">Enable beard</label>
             <label for="beardMm">Beard length (mm)</label>
@@ -183,14 +201,13 @@
             <label class="frame">Days since trim<input id="beardDays" type="number" min="0" max="365" step="1" value="0"></label>
             <output id="beardResult" for="beardEnable beardMm beardDays"></output>
             <button id="inspectBeard" type="button">View face</button>
-            <button id="groomReset" type="button"><svg aria-hidden="true"><use href="#restore"/></svg>Reset groom</button>
           </div>
         </details>
-        <h3>Measurements</h3>
+        <h3>Calculators <small>Model unchanged</small></h3>
         <details>
-          <summary><svg aria-hidden="true"><use href="#energy"/></svg>Diet <span>Energy only</span></summary>
+          <summary><svg aria-hidden="true"><use href="#energy"/></svg>Diet <span id="dietSummary"></span></summary>
           <div class="fields">
-            <p>Daily grams by weight. Exclude fibre and polyols from carbs. Intake alone does not determine tissue gain.</p>
+            <p>Enter daily amounts. Exclude fibre and polyols from carbs.</p>
             <div class="nutrients">
               <label>Protein (g)<input type="number" id="dietProtein" min="0" step="any" value="100"></label>
               <label>Carbs (g)<input type="number" id="dietCarbs" min="0" step="any" value="250"></label>
@@ -200,20 +217,6 @@
             <div class="result">
               <output id="dietResult" for="dietProtein dietCarbs dietFat dietDays"></output>
               <button type="button" class="revert" data-reset="diet" aria-label="Reset diet" title="Reset diet"><svg aria-hidden="true"><use href="#restore"/></svg></button>
-            </div>
-          </div>
-        </details>
-        <details>
-          <summary><svg aria-hidden="true"><use href="#measure"/></svg>Height <span>Measurements</span></summary>
-          <div class="fields">
-            <p>Preview proportional leg measurements. The 3D model stays at its original height.</p>
-            <button id="compareHeight" type="button">Use England male mean (2024)</button>
-            <label for="heightCm">Target height (cm)</label>
-            <input type="number" id="heightCm" min="0" step="any">
-            <dl id="legLengths"></dl>
-            <div class="result">
-              <output id="heightResult" for="heightCm"></output>
-              <button type="button" class="revert" data-reset="height" aria-label="Reset height" title="Reset height"><svg aria-hidden="true"><use href="#restore"/></svg></button>
             </div>
           </div>
         </details>
@@ -229,7 +232,8 @@
         </div>
         <p>Visibility only. All layers stay loaded.</p>
         <div id="layers"></div>
-        <div class="geometry">      <section>
+        <div class="geometry">
+          <section>
         <h3>Loaded geometry</h3>
         <dl>
           <dt>Meshes</dt><dd id="meshes"></dd>
@@ -255,7 +259,7 @@
       <span>WebGPU</span>
       <span id="agent">WebMCP pending</span>
       <span id="visible"></span>
-      <span id="privacyStatus">Privacy blur on</span>
+      <span id="privacyStatus">Shorts on</span>
     </footer>
   </main>
 </body>

@@ -78,9 +78,11 @@ function bindDiet(context) {
     }
   }
   const update = report(context, ids, 'dietResult', () => {
+    el('dietSummary').textContent = '';
     const [protein, carbs, fat, days] = ids.map(id => number(el(id)));
     if (!Number.isInteger(days) || days > 0xffffffff) throw new Error('Day count out of range.');
     const [daily, total] = JSON.parse(body.diet(protein, carbs, fat, days));
+    el('dietSummary').textContent = count(daily) + ' kcal/day';
     return count(daily) + ' kcal/day · ' + count(total) + ' kcal total';
   });
   return () => { restore(); update(); changed(); };
@@ -90,12 +92,24 @@ function bindHeight(context) {
   const {body, data, on, fresh, recipe, changed} = context;
   const field = el('heightCm');
   const reference = data.height;
-  if (fresh) field.value = recipe?.heightCm ?? reference;
+  const slider = el('heightRange');
+  on(slider, 'input', () => set(slider.value));
+  if (fresh || !field.dataset.validCm) {
+    field.value = recipe?.heightCm ?? reference;
+    field.dataset.validCm = String(field.value);
+  } else {
+    field.value = field.dataset.validCm;
+  }
   const update = report(context, ['heightCm'], 'heightResult', () => {
+    el('heightSummary').textContent = '';
     el('legLengths').replaceChildren();
     const cm = number(field);
-    if (cm <= 0) throw new Error('Enter a positive height.');
+    if (cm < 140 || cm > 200) throw new Error('Use 140 to 200 cm.');
     const [scale, l, r, a, b] = JSON.parse(body.height(cm));
+    field.dataset.validCm = String(cm);
+    slider.value = cm;
+    el('heightSummary').textContent = count(cm) + ' cm';
+    context.draw();
     const sides = (left, right) => left.toFixed(1) + ' / ' + right.toFixed(1) + ' mm';
     measurements('legLengths', [['Segment', 'Left / right'], ['Thigh', sides(l, r)], ['Shank', sides(a, b)]]);
     return 'Scale ' + scale.toFixed(4) + '× from ' + data.height.toFixed(2) + ' cm';
@@ -105,6 +119,9 @@ function bindHeight(context) {
     update();
     changed();
   }
+  on(field, 'blur', () => {
+    if (field.valueAsNumber !== Number(field.dataset.validCm)) set(field.dataset.validCm);
+  });
   on(el('compareHeight'), 'click', () => set(data.england));
   return () => set(reference);
 }
@@ -114,28 +131,50 @@ function bindTarget(context, field, prefix, metrics, compute) {
   const button = el(prefix + 'Apply');
   const summary = el(prefix === 'fat' ? 'fatSummary' : 'motionSummary');
   let target;
-  report(context, [field], prefix + 'Result', () => {
+  let loading = false;
+  const update = report(context, [field], prefix + 'Result', () => {
     target = undefined;
     button.disabled = true;
-    button.textContent = 'Unavailable';
+    button.hidden = true;
     summary.textContent = '';
     for (const id of metrics) el(id).replaceChildren();
     const {key, title, label, description} = compute();
     summary.textContent = title;
     button.textContent = label;
-    if (!available.has(key)) return 'Unavailable · ' + description;
-    if (key === state) return 'Loaded · ' + description;
+    if (!available.has(key)) return 'This state is unavailable.';
+    if (key === state && !loading) return '';
     target = key;
     button.disabled = false;
+    button.hidden = prefix === 'fat' && !state.startsWith('motion/') && !state.startsWith('eyes/');
     return description;
   });
-  on(button, 'click', () => {
-    if (target !== undefined) load(target);
-  });
+  // Dragging previews the measurement. Release, numeric confirmation or
+  // selecting a frame publishes exactly one evaluated state.
+  const apply = async () => {
+    if (target === undefined) return;
+    const pending = target;
+    const request = {};
+    loading = request;
+
+    button.disabled = true;
+    el(prefix + 'Result').textContent = 'Updating model…';
+    await load(pending);
+    if (context.signal?.aborted || request !== loading) return;
+    loading = false;
+    if (pending !== target) return;
+    // A failed warm swap leaves this session alive. Restore the saved state.
+    if (prefix === 'fat') {
+      el(field).value = state.startsWith('fat/') ? state.slice(4) : 12;
+      el('fatValue').value = el(field).value;
+    }
+    update();
+  };
+  on(el(field), 'change', apply);
+  on(button, 'click', apply);
 }
 
 function bindFat(context) {
-  const {body, state, on, load} = context;
+  const {body, state, on} = context;
   const field = el('fatPercent');
   field.value = state.startsWith('fat/') ? state.slice(4) : 12;
   pair(on, field, el('fatValue'));
@@ -147,14 +186,14 @@ function bindFat(context) {
       .map(([name, litres]) => [name, litres.toFixed(2) + ' L']));
     return {
       key, title: value + '%',
-      label: state === key ? 'Current composition' : 'Apply ' + value + '% body fat',
-      description: 'Rest pose at ' + value + '% body fat',
+      label: value === 12 ? 'Return to rest' : 'Show ' + value + '% body fat',
+      description: state.startsWith('motion/') || state.startsWith('eyes/') ? 'Changing body fat returns to rest.' : 'Release to update the rest pose.',
     };
   });
   return () => {
     field.value = 12;
     field.dispatchEvent(new Event('input'));
-    if (state) load('');
+    field.dispatchEvent(new Event('change'));
   };
 }
 
@@ -169,7 +208,8 @@ function bindMotion(context) {
     measurements('movement', [['Tissue meshes', count(meshes)], ['Movement', motion.toFixed(2) + ' mm'],
       ['Shape change', shape.toFixed(2) + ' mm']]);
     return {
-      key: 'motion/' + frame, title: 'Frame ' + frame, label: 'Load walk frame ' + frame,
+      key: 'motion/' + frame, title: state.startsWith('motion/') ? 'Frame ' + state.slice(7) : 'Off',
+      label: 'Show frame ' + frame,
       description: 'Walk poses use the 12% body fat model.',
     };
   });
@@ -230,6 +270,8 @@ function bindGroom(context) {
 
   function hairLabel() {
     const r = selected();
+    el('hairSummary').textContent = current.cuts.size ? count(current.cuts.size) +
+      (current.cuts.size === 1 ? ' region trimmed' : ' regions trimmed') : 'Original';
     el('hairResult').textContent = (hair.value === hair.max ? 'Original' : hair.value + ' mm') +
       ' · ' + count(r.count) + ' guides · Mean at rest ' + r.mean.toFixed(2) + ' mm';
   }
@@ -246,7 +288,9 @@ function bindGroom(context) {
     days.value = current.days;
     cut.disabled = days.disabled = el('beardValue').disabled = !current.enabled;
     syncCut();
-    label.textContent = !max ? 'Beard pack unavailable' : !current.enabled ? 'Off in Blender source' :
+    el('beardSummary').textContent = !max ? 'Unavailable' : !current.enabled ? 'Off' :
+      current.days ? 'Mean ' + stats.mean.toFixed(1) + ' mm' : cut.value + ' mm cut';
+    label.textContent = !max ? 'Beard pack unavailable' : !current.enabled ? '' :
       cut.value + ' mm cut · ' + count(stats.guides) + ' guides · Mean ' +
       stats.mean.toFixed(2) + ' mm · Growth capped at original';
   }

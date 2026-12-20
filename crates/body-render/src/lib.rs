@@ -53,7 +53,6 @@ impl Lod {
 struct Targets {
     color: gpu::TextureView,
     resolved: gpu::TextureView,
-    softened: gpu::TextureView,
     depth: gpu::TextureView,
     #[cfg(not(target_arch = "wasm32"))]
     output: gpu::Texture,
@@ -91,8 +90,6 @@ impl Targets {
         let render = gpu::TextureUsages::RENDER_ATTACHMENT;
         Self {
             color: make(LINEAR, SAMPLES, render).create_view(&Default::default()),
-            softened: make(LINEAR, 1, render | gpu::TextureUsages::TEXTURE_BINDING)
-                .create_view(&Default::default()),
             resolved: make(LINEAR, 1, render | gpu::TextureUsages::TEXTURE_BINDING)
                 .create_view(&Default::default()),
             depth: make(DEPTH, SAMPLES, render | gpu::TextureUsages::TEXTURE_BINDING)
@@ -114,7 +111,6 @@ pub struct Renderer {
     surfaces: Pipeline,
     transparent: Pipeline,
     finish: gpu::RenderPipeline,
-    horizontal: gpu::RenderPipeline,
     bounds: [[f32; 3]; 2],
     pages: Vec<pages::Page>,
     camera: gpu::Buffer,
@@ -285,7 +281,6 @@ impl Renderer {
                 cache: None,
             })
         };
-        let horizontal = screen_pipeline("horizontal", LINEAR);
         let finish = screen_pipeline("finish", format);
         let bounds = pages::privacy_bounds(body)?;
         let pages = pages::upload(&device, body)?;
@@ -296,7 +291,6 @@ impl Renderer {
             surfaces,
             transparent,
             finish,
-            horizontal,
             bounds,
             pages,
             camera,
@@ -311,6 +305,16 @@ impl Renderer {
             #[cfg(target_arch = "wasm32")]
             config,
         })
+    }
+
+    /// Reuse the device, pipelines, surface and targets for a complete pose.
+    /// Consuming self ensures a failed upload cannot present a partial body.
+    pub fn with_pose(mut self, body: &Assembly, lod: Lod) -> Result<Self, String> {
+        lod.validate(body)?;
+        self.bounds = pages::privacy_bounds(body)?;
+        self.pages.clear();
+        self.pages = pages::upload(&self.device, body)?;
+        Ok(self)
     }
 
     pub fn geometry_bytes(&self) -> u64 {
@@ -347,11 +351,30 @@ impl Renderer {
         focus_y: f32,
         pan: [f32; 2],
     ) -> Result<(), String> {
+        self.draw_scaled(yaw, pitch, zoom, mask, focus_y, pan, 1.)
+    }
+
+    /// Uniform display transform about the model origin. The caller supplies
+    /// the transformed focus height, including any support-plane adjustment.
+    /// Pull the camera back into model space to retain source-space lighting,
+    /// depth reconstruction and guard bounds without re-uploading geometry.
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_scaled(
+        &mut self,
+        yaw: f32,
+        pitch: f32,
+        zoom: f32,
+        mask: u32,
+        focus_y: f32,
+        pan: [f32; 2],
+        scale: f32,
+    ) -> Result<(), String> {
         if !pan.iter().all(|v| (-100.0..=100.0).contains(v))
             || !yaw.is_finite()
             || !pitch.is_finite()
             || !(0.01..=100.).contains(&zoom)
-            || !(-0.1..=2.0).contains(&focus_y)
+            || !(-0.1..=2.5).contains(&focus_y)
+            || !(0.5..=1.5).contains(&scale)
         {
             return Err("Invalid camera".into());
         }
@@ -381,10 +404,10 @@ impl Renderer {
         let mut camera = camera(
             yaw,
             pitch,
-            zoom,
+            zoom * scale,
             self.width as f32 / self.height as f32,
             !srgb,
-            focus_y,
+            focus_y / scale,
         );
         let right = Vec3::from_slice(&camera[0]);
         let up = Vec3::from_slice(&camera[1]);
@@ -443,39 +466,6 @@ impl Renderer {
                 }
             }
         }
-        // The blur reads only the resolved image after opaque replacement.
-        {
-            let group = self.device.create_bind_group(&gpu::BindGroupDescriptor {
-                label: Some("Privacy blur inputs"),
-                layout: &self.horizontal.get_bind_group_layout(0),
-                entries: &[
-                    gpu::BindGroupEntry {
-                        binding: 0,
-                        resource: self.camera.as_entire_binding(),
-                    },
-                    gpu::BindGroupEntry {
-                        binding: 1,
-                        resource: gpu::BindingResource::TextureView(&self.targets.resolved),
-                    },
-                ],
-            });
-            let mut pass = encoder.begin_render_pass(&gpu::RenderPassDescriptor {
-                label: Some("Privacy horizontal convolution"),
-                color_attachments: &[Some(gpu::RenderPassColorAttachment {
-                    view: &self.targets.softened,
-                    resolve_target: None,
-                    depth_slice: None,
-                    ops: gpu::Operations {
-                        load: gpu::LoadOp::Clear(gpu::Color::TRANSPARENT),
-                        store: gpu::StoreOp::Store,
-                    },
-                })],
-                ..Default::default()
-            });
-            pass.set_pipeline(&self.horizontal);
-            pass.set_bind_group(0, &group, &[]);
-            pass.draw(0..3, 0..1);
-        }
         {
             let group = self.device.create_bind_group(&gpu::BindGroupDescriptor {
                 label: Some("Contact pass inputs"),
@@ -488,10 +478,6 @@ impl Renderer {
                     gpu::BindGroupEntry {
                         binding: 1,
                         resource: gpu::BindingResource::TextureView(&self.targets.resolved),
-                    },
-                    gpu::BindGroupEntry {
-                        binding: 3,
-                        resource: gpu::BindingResource::TextureView(&self.targets.softened),
                     },
                     gpu::BindGroupEntry {
                         binding: 2,
@@ -595,6 +581,14 @@ fn camera(
 mod tests {
     use super::*;
 
+    #[cfg(not(target_arch = "wasm32"))]
+    fn assert_cloth(p: &[u8]) {
+        assert!(
+            p[3] == 255 && p[0] > 5 && p[0] < 110 && p[2] > p[0],
+            "Expected opaque charcoal cloth, got {p:?}"
+        );
+    }
+
     #[test]
     fn lod_default_and_subdivision_delta() {
         assert_eq!(Lod::default(), Lod::Full);
@@ -646,7 +640,10 @@ mod tests {
                     _ => 2,
                 }] += page.count as usize / 3;
             }
-            assert_eq!(triangles, [12, 2 * (1_433_542 - 204_380), lod.topology().1]);
+            assert_eq!(
+                triangles,
+                [24960, 2 * (1_433_542 - 204_380), lod.topology().1]
+            );
             println!("{lod:?} {} geometry bytes", gpu.geometry_bytes());
             sizes.push(gpu.geometry_bytes());
             for mask in [0, ALL] {
@@ -655,7 +652,7 @@ mod tests {
                 for y in 427..439 {
                     for x in 241..252 {
                         let offset = 4 * (y * 480 + x);
-                        assert_eq!(&pixels[offset..offset + 4], &[170, 118, 92, 255]);
+                        assert_cloth(&pixels[offset..offset + 4]);
                     }
                 }
             }
@@ -739,28 +736,20 @@ mod tests {
         ] {
             gpu.draw(yaw, pitch, 1., mask).unwrap();
             let pixels = gpu.read_rgba().unwrap();
-            // Limbs can occlude the box from the side. Test its centre with
-            // all masks except that case and its softened edge in isolation.
-            if yaw != std::f32::consts::FRAC_PI_2 || mask != ALL {
+            // Limbs can occlude the shorts from the side. Test its centre with
+            // all masks except when a nearer limb is visible.
+            if yaw != std::f32::consts::FRAC_PI_2 || mask == 0 {
                 for y in 427..439 {
                     for x in 241..252 {
                         let offset = 4 * (y * 480 + x);
-                        assert_eq!(
-                            &pixels[offset..offset + 4],
-                            &[170, 118, 92, 255],
-                            "coverage at {x},{y} yaw {yaw}"
-                        );
+                        assert_cloth(&pixels[offset..offset + 4]);
                     }
                 }
             }
             if yaw == 0. && mask == 0 {
                 let row = &pixels[4 * 480 * 430..];
-                let luma = |x: usize| row[4 * x];
-                // Light studio backdrop fades into the darker skin-tone replacement.
-                assert!(luma(140) > luma(165) && luma(165) > luma(190) && luma(190) > luma(225));
-                for x in 135..220 {
-                    assert!(luma(x).abs_diff(luma(x + 1)) <= 5, "edge jump at {x}");
-                }
+                assert!(row[4 * 110] > 180);
+                assert_cloth(&row[4 * 230..4 * 231]);
             }
             if yaw == 0. && mask == ALL {
                 if let Some(prev) = &front {
@@ -799,14 +788,12 @@ mod tests {
             let frame = gpu.read_rgba().unwrap();
             assert!(frame.chunks_exact(4).all(|p| p[3] == 255));
             let [lo, hi] = gpu.bounds;
-            // At least 54 pixels of opaque replacement on every side
-            // ensure the entire blur kernel samples only the guard.
             let cx = (240. + 396. * (lo[0] + hi[0]) * 0.5).round() as usize;
             let cy = (400. + 396. * (0.865 - (lo[1] + hi[1]) * 0.5)).round() as usize;
             for y in cy - 3..cy + 3 {
                 for x in cx - 3..cx + 3 {
                     let i = 4 * (y * 480 + x);
-                    assert_eq!(&frame[i..i + 4], &[170, 118, 92, 255], "{key} {x},{y}");
+                    assert_cloth(&frame[i..i + 4]);
                 }
             }
             gpu.draw_at(0.75, -0.52, 3., 0, (lo[1] + hi[1]) * 0.5)
@@ -815,11 +802,7 @@ mod tests {
             for y in 380..420 {
                 for x in 220..260 {
                     let i = 4 * (y * 480 + x);
-                    assert_eq!(
-                        &close[i..i + 4],
-                        &[170, 118, 92, 255],
-                        "{key} close {x},{y}"
-                    );
+                    assert_cloth(&close[i..i + 4]);
                 }
             }
             assert!(gpu.draw_at(0., 0., 1., ALL, f32::NAN).is_err());

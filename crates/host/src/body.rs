@@ -83,6 +83,7 @@ impl Body {
         high_tissues: Uint8Array,
         beard_pack: Uint8Array,
         viewport: bool,
+        previous: Option<Body>,
     ) -> Result<Body, String> {
         if bytes.length() != 368_354_628
             || changes.length() > 128 * 1024 * 1024
@@ -90,6 +91,9 @@ impl Body {
         {
             return Err("Unexpected assembly or state size".into());
         }
+        // Move the renderer only. Release old scratch data before decoding
+        // a complete pose in the bounded WASM address space.
+        let resident = previous.map(|old| old.renderer);
         let mut body = load_reader(&manifest, Input { bytes, offset: 0 })?;
         let mut presets = (key.is_empty() || key.starts_with("fat/"))
             .then(|| states::Presets::capture(&body))
@@ -154,7 +158,10 @@ impl Body {
             })
             .collect();
         let lod = if viewport { Lod::Viewport } else { Lod::Full };
-        let renderer = Renderer::web_with_lod(canvas, &body, lod).await?;
+        let renderer = match resident {
+            Some(renderer) => renderer.with_pose(&body, lod)?,
+            None => Renderer::web_with_lod(canvas, &body, lod).await?,
+        };
         let inventory = json!({
             "layers":layers, "regions":body.hair.len(),
             "strands":body.hair.iter().map(|h|h.anchors.len()).sum::<usize>(),
@@ -222,19 +229,10 @@ impl Body {
     }
 
     pub fn diet(&self, protein: f64, carbs: f64, fat: f64, days: u32) -> Result<String, String> {
-        let v = diet::simulate(protein, carbs, fat, days)?;
-        Ok(json!([v.kcal_per_day, v.total_kcal]).to_string())
+        diet_report(protein, carbs, fat, days)
     }
     pub fn height(&self, cm: f64) -> Result<String, String> {
-        let v = height::preview(cm * 10.)?;
-        Ok(json!([
-            v.scale,
-            v.left_thigh_mm,
-            v.right_thigh_mm,
-            v.left_shank_mm,
-            v.right_shank_mm
-        ])
-        .to_string())
+        height_report(cm)
     }
     pub fn fat(&self, percent: f64) -> Result<String, String> {
         let v = fat::sample(percent)?;
@@ -334,16 +332,84 @@ impl Body {
         focus_y: Option<f32>,
         pan_x: Option<f32>,
         pan_y: Option<f32>,
+        height_cm: Option<f64>,
     ) -> Result<(), String> {
-        self.renderer.draw_panned(
+        draw_stature(
+            &mut self.renderer,
             yaw,
             pitch,
             zoom,
             mask,
-            focus_y.unwrap_or(0.865),
-            [pan_x.unwrap_or_default(), pan_y.unwrap_or_default()],
+            focus_y,
+            pan_x,
+            pan_y,
+            height_cm,
         )
     }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn draw_stature(
+    renderer: &mut Renderer,
+    yaw: f32,
+    pitch: f32,
+    zoom: f32,
+    mask: u32,
+    focus_y: Option<f32>,
+    pan_x: Option<f32>,
+    pan_y: Option<f32>,
+    height_cm: Option<f64>,
+) -> Result<(), String> {
+    let cm = height_cm.unwrap_or(height::REFERENCE_MM / 10.);
+    let scale = studio_height(cm)?.scale as f32;
+    let sole = (height::SOLE_MM / 1000.) as f32;
+    // Regional cameras follow their original anatomical anchor. In the full
+    // view the feet stay grounded, with a little extra room for tall builds.
+    let (focus, fit) = match focus_y {
+        Some(anchor) => (anchor * scale, 1.),
+        None => {
+            // The fixed camera has 188.7 cm of headroom above the sole.
+            // Compress the last 16 cm to 3.2 cm of screen height, so the
+            // silhouette still grows monotonically instead of clipping.
+            let cm = cm as f32;
+            let fit = (cm - 0.8 * (cm - 184.).max(0.)) / cm;
+            // Offset the scaled model around the measured sole instead of zero.
+            ((0.865 - sole) / fit + sole * scale, fit)
+        }
+    };
+    renderer.draw_scaled(
+        yaw,
+        pitch,
+        zoom * fit,
+        mask,
+        focus,
+        [pan_x.unwrap_or_default(), pan_y.unwrap_or_default()],
+        scale,
+    )
+}
+
+pub(super) fn diet_report(protein: f64, carbs: f64, fat: f64, days: u32) -> Result<String, String> {
+    let v = diet::simulate(protein, carbs, fat, days)?;
+    Ok(json!([v.kcal_per_day, v.total_kcal]).to_string())
+}
+pub(super) fn height_report(cm: f64) -> Result<String, String> {
+    let v = studio_height(cm)?;
+    Ok(json!([
+        v.scale,
+        v.left_thigh_mm,
+        v.right_thigh_mm,
+        v.left_shank_mm,
+        v.right_shank_mm
+    ])
+    .to_string())
+}
+
+// This is a framing limit for this editor, not a population range.
+fn studio_height(cm: f64) -> Result<height::Preview, &'static str> {
+    if !(140.0..=200.0).contains(&cm) {
+        return Err("Choose a height between 140 and 200 cm");
+    }
+    height::preview(cm * 10.)
 }
 
 fn is_beard(name: &str) -> bool {

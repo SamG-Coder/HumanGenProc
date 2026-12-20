@@ -791,7 +791,7 @@ mod tests {
         assert_eq!(label(Some("eyes/blink")), "Blink");
     }
 
-    // Frontal privacy core can translate during gait. Require an opaque skin-tone
+    // Frontal privacy core can translate during gait. Require an opaque charcoal
     // block in the pelvic band, independently of the renderer tests at its projected centre.
     fn assert_covered(image: &egui::ColorImage) {
         let [width, height] = SIZE;
@@ -800,11 +800,11 @@ mod tests {
                 (y..y + 32).all(|row| {
                     image.pixels()[row * width + x..row * width + x + 32]
                         .iter()
-                        .all(|p| p.to_array() == [170, 118, 92, 255])
+                        .all(|p| p.a() == 255 && p.r() < 110 && p.b() > p.r())
                 })
             })
         });
-        assert!(covered, "Missing skin-tone privacy core");
+        assert!(covered, "Missing charcoal privacy core");
     }
 
     #[test]
