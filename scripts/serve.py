@@ -12,6 +12,8 @@ WEB = ROOT / "apps/web"
 TYPES = {
     "/index.html": "text/html",
     "/assembly.css": "text/css",
+    "/seed.js": "text/javascript",
+    "/simulation.js": "text/javascript",
     "/assembly.js": "text/javascript",
     "/assembly-agent.js": "text/javascript",
     "/groom.html": "text/html",
@@ -76,7 +78,7 @@ def server(port, reference):
             if path.is_file():
                 httpd.extras.append(name)
                 httpd.assets["/local/" + name] = path
-        for name in ("skin/attributes.bin", "tissue/attributes.bin", "tissue/render.bin",
+        for name in ("beard/guides.bin", "skin/attributes.bin", "tissue/attributes.bin", "tissue/render.bin",
                      "quality_mesh/render.json", "quality_mesh/render.bin"):
             extra(name)
         for name in ("manifest.json", "data.bin"):

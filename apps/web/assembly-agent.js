@@ -80,7 +80,7 @@ export async function registerAssemblyAgent({ signal, inventory, state = 'rest',
   try {
     const api = globalThis.document?.modelContext;
     if (typeof api?.registerTool !== 'function') return handle;
-    const counts = { ...publicInventory(inventory), state };
+    publicInventory(inventory);
     if (validate(viewOf(getView()), fields)) return handle;
     signal.throwIfAborted();
     signal.addEventListener('abort', dispose, { once: true });
@@ -99,7 +99,7 @@ export async function registerAssemblyAgent({ signal, inventory, state = 'rest',
         const view = viewOf(getView());
         if (validate(view, fields)) throw new Error('Invalid camera');
         if (revoked()) return stopped();
-        return { ok: true, view, ...(inspect ? structuredClone(counts) : {}) };
+        return { ok: true, view, ...(inspect ? { ...publicInventory(inventory), state } : {}) };
       } catch {
         return revoked() ? stopped() : failure('VIEW_FAILURE', 'Check the assembly workspace.');
       }

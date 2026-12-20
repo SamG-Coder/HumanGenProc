@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="color-scheme" content="dark">
+  <meta name="color-scheme" content="light">
   <title>HumanGenProc · Anatomy studio</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="./assembly.css">
@@ -14,12 +14,21 @@
     <symbol id="mark" viewBox="0 0 32 32">
       <path d="M3 23C4 12 8 7 12 4M6 28C8 12 15 6 20 3M12 29C14 14 20 9 28 6M19 28C20 19 25 14 30 12"/>
     </symbol>
+    <symbol id="box" viewBox="0 0 24 24"><path d="M3 7l9-5 9 5v10l-9 5-9-5ZM3 7l9 5 9-5M12 12v10"/></symbol>
+    <symbol id="stack" viewBox="0 0 24 24"><path d="M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></symbol>
+    <symbol id="tune" viewBox="0 0 24 24"><path d="M2 6h4m4 0h12M2 12h12m4 0h4M2 18h7m4 0h9M8 4v4m8 2v4m-5 2v4"/></symbol>
+    <symbol id="shuffle" viewBox="0 0 24 24"><path d="M3 6h2c5 0 7 12 12 12h4m-3-3 3 3-3 3M3 18h2c2 0 3-1 5-4m4-5c1-2 2-3 4-3h3m-3-3 3 3-3 3"/></symbol>
+    <symbol id="body" viewBox="0 0 24 24"><path d="M15 5a3 3 0 1 1-6 0 3 3 0 1 1 6 0ZM3 9l9 2 9-2M12 11v4m-5 7 5-7 5 7"/></symbol>
+    <symbol id="profile" viewBox="0 0 24 24"><path d="M4 20v-3c0-3 2-5 5-5h6c3 0 5 2 5 5v3M16 6a4 4 0 1 1-8 0 4 4 0 1 1 8 0Z"/></symbol>
+    <symbol id="cut" viewBox="0 0 24 24"><path d="M5 3a3 3 0 1 1 0 6 3 3 0 1 1 0-6ZM5 15a3 3 0 1 1 0 6 3 3 0 1 1 0-6ZM7 8l14 13M7 16 21 3"/></symbol>
+    <symbol id="energy" viewBox="0 0 24 24"><path d="M14 2 4 14h7l-1 8 10-12h-7l1-8Z"/></symbol>
+    <symbol id="measure" viewBox="0 0 24 24"><path d="M2 16 16 2l6 6L8 22zM6 12l3 3m1-7 3 3m1-7 3 3"/></symbol>
     <symbol id="padlock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="12" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3M12 15v2"/></symbol>
     <symbol id="restore" viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 1 6M4 4v6h6"/></symbol>
   </svg>
   <main id="gate">
     <form id="entry" autocomplete="off">
-      <div class="brand"><svg><use href="#mark"/></svg>HumanGenProc</div>
+      <div class="brand"><svg><use href="#mark"/></svg>HumanGenProc <em>Studio</em></div>
       <div class="print" aria-hidden="true">
         <svg viewBox="0 0 440 130" id="contours" preserveAspectRatio="xMidYMid slice"></svg>
       </div>
@@ -37,24 +46,24 @@
   </main>
   <main id="studio" hidden>
     <header>
-      <div class="brand"><svg><use href="#mark"/></svg>HumanGenProc</div>
-      <span>Anatomy studio</span>
+      <div class="brand"><svg><use href="#mark"/></svg>HumanGenProc <em>Studio</em></div>
+      <span class="workspace"><svg aria-hidden="true"><use href="#box"/></svg>Anatomy studio</span>
+      <button id="reference"><svg aria-hidden="true"><use href="#restore"/></svg>Blender original</button>
       <button id="lock"><svg><use href="#padlock"/></svg>Lock</button>
     </header>
     <aside>
-      <div class="label">Study 511</div>
-      <h2>Adult male</h2>
+      <h2 class="dock">Asset library <small>5</small></h2>
       <label for="state" class="stateLabel">Blender state</label>
       <select id="state"></select>
-      <p>One evaluated state at a time.</p>
+
       <section>
         <h3>Visibility presets</h3>
         <div id="presets">
-          <button id="all">Full assembly</button>
-          <button id="skeleton">Skeleton</button>
-          <button id="muscles">Bones &amp; muscles</button>
-          <button id="organs">Organs</button>
-          <button id="skin">Skin &amp; hair</button>
+          <button id="all"><img data-thumb="all" alt="">Full assembly</button>
+          <button id="skeleton"><img data-thumb="skeleton" alt="">Skeleton</button>
+          <button id="muscles"><img data-thumb="muscles" alt="">Bones &amp; muscles</button>
+          <button id="organs"><img data-thumb="organs" alt="">Organs</button>
+          <button id="skin"><img data-thumb="skin" alt="">Skin &amp; hair</button>
         </div>
       </section>
       <section>
@@ -98,16 +107,132 @@
         </div>
       </div>
     </div>
-    <section id="inspector">
-      <div class="row"><h2>Layers</h2><span id="visible"></span></div>
-      <p>Visibility only. All layers stay loaded.</p>
-      <div id="layers"></div>
+    <section id="inspector" aria-label="Inspector">
+      <h2 class="dock">Inspector</h2>
+      <div class="identity">
+        <h2>Adult male</h2>
+        <p>Study 511</p>
+        <div class="tags"><span>Human</span><span>Reconstruction</span><span>Blender</span></div>
+      </div>
+      <div class="switcher" role="radiogroup" aria-label="Inspector view">
+        <input type="radio" id="viewSimulation" name="inspectorView" aria-controls="simulation" checked>
+        <label for="viewSimulation"><svg aria-hidden="true"><use href="#tune"/></svg>Simulation</label>
+        <input type="radio" id="viewLayers" name="inspectorView" aria-controls="layerPanel">
+        <label for="viewLayers"><svg aria-hidden="true"><use href="#stack"/></svg>Layers</label>
+      </div>
+      <div id="simulation">
+        <div class="seedPanel">
+          <div class="seedRow">
+            <label for="seed"><span aria-hidden="true">#</span><input type="number" id="seed" aria-label="Seed" min="0" max="999999" step="1" value="511"></label>
+            <button id="randomSeed" type="button"><svg aria-hidden="true"><use href="#shuffle"/></svg>Randomise</button>
+          </div>
+          <div class="seedAction">
+            <output id="seedStatus" for="seed"></output>
+            <button id="applySeed" type="button">Apply seed</button>
+          </div>
+        </div>
+        <h3>Body and motion <button id="expandAll" type="button">Expand all</button></h3>
+        <details open>
+          <summary><svg aria-hidden="true"><use href="#profile"/></svg>Body fat <span>Blender states</span></summary>
+          <div class="fields">
+            <label for="fatPercent">Body fat (%)</label>
+            <div class="adjust">
+              <input id="fatPercent" type="range" min="12" max="32" step="1" value="12">
+              <input id="fatValue" type="number" aria-label="Body fat (%)" min="12" max="32" step="1" value="12">
+              <button type="button" class="revert" data-reset="fat" aria-label="Reset fat" title="Reset fat"><svg aria-hidden="true"><use href="#restore"/></svg></button>
+            </div>
+            <output id="fatResult" for="fatPercent"></output>
+            <button id="fatApply" type="button">Load state</button>
+          </div>
+        </details>
+        <details open>
+          <summary><svg aria-hidden="true"><use href="#body"/></svg>Muscle motion <span>Walk cycle</span></summary>
+          <div class="fields">
+            <div class="frame">
+              <label for="muscleFrame">Frame</label>
+              <select id="muscleFrame">
+                <option>1</option>
+                <option>18</option>
+                <option>35</option>
+              </select>
+            </div>
+            <output id="muscleResult" for="muscleFrame"></output>
+            <button id="muscleApply" type="button">Load pose</button>
+            <button id="inspectMuscle" type="button">Show affected anatomy</button>
+          </div>
+        </details>
+        <details open>
+          <summary><svg aria-hidden="true"><use href="#cut"/></svg>Body hair <span>Length in mm</span></summary>
+          <div class="fields">
+            <label for="hairRegion">Hair region</label>
+            <select id="hairRegion"></select>
+            <label for="hairMm">Trim length (mm)</label>
+            <div class="adjust">
+              <input id="hairMm" type="range" min="0" max="100" step="0.1" value="100">
+              <input id="hairValue" type="number" aria-label="Trim length (mm)" min="0" max="100" step="0.1" value="100">
+              <button type="button" class="revert" data-reset="hair" aria-label="Reset hair" title="Reset hair"><svg aria-hidden="true"><use href="#restore"/></svg></button>
+            </div>
+            <output id="hairResult" for="hairRegion hairMm"></output>
+          </div>
+        </details>
+        <details>
+          <summary><svg aria-hidden="true"><use href="#profile"/></svg>Beard <span>Length in mm</span></summary>
+          <div class="fields">
+            <label class="toggle"><input id="beardEnable" type="checkbox">Enable beard</label>
+            <label for="beardMm">Beard length (mm)</label>
+            <div class="adjust">
+              <input id="beardMm" type="range" min="0" max="100" step="0.5" value="100">
+              <input id="beardValue" type="number" aria-label="Beard length (mm)" min="0" max="100" step="0.5" value="100">
+              <button type="button" class="revert" data-reset="beard" aria-label="Reset beard" title="Reset beard"><svg aria-hidden="true"><use href="#restore"/></svg></button>
+            </div>
+            <label class="frame">Days since trim<input id="beardDays" type="number" min="0" max="365" step="1" value="0"></label>
+            <output id="beardResult" for="beardEnable beardMm beardDays"></output>
+            <button id="groomReset" type="button"><svg aria-hidden="true"><use href="#restore"/></svg>Reset groom</button>
+          </div>
+        </details>
+        <h3>Measurements</h3>
+        <details>
+          <summary><svg aria-hidden="true"><use href="#energy"/></svg>Diet <span>Energy only</span></summary>
+          <div class="fields">
+            <p>Daily grams by weight. Exclude fibre and polyols from carbs. Intake alone does not determine tissue gain.</p>
+            <div class="nutrients">
+              <label>Protein (g)<input type="number" id="dietProtein" min="0" step="any" value="100"></label>
+              <label>Carbs (g)<input type="number" id="dietCarbs" min="0" step="any" value="250"></label>
+              <label>Fat (g)<input type="number" id="dietFat" min="0" step="any" value="80"></label>
+              <label>Days<input type="number" id="dietDays" min="1" step="1" value="1"></label>
+            </div>
+            <div class="result">
+              <output id="dietResult" for="dietProtein dietCarbs dietFat dietDays"></output>
+              <button type="button" class="revert" data-reset="diet" aria-label="Reset diet" title="Reset diet"><svg aria-hidden="true"><use href="#restore"/></svg></button>
+            </div>
+          </div>
+        </details>
+        <details>
+          <summary><svg aria-hidden="true"><use href="#measure"/></svg>Height <span>Measurements</span></summary>
+          <div class="fields">
+            <button id="compareHeight" type="button">Use England mean</button>
+            <label for="heightCm">Target height (cm)</label>
+            <input type="number" id="heightCm" min="0" step="any">
+            <div class="result">
+              <output id="heightResult" for="heightCm"></output>
+              <button type="button" class="revert" data-reset="height" aria-label="Reset height" title="Reset height"><svg aria-hidden="true"><use href="#restore"/></svg></button>
+            </div>
+          </div>
+        </details>
+      </div>
+      <div id="layerPanel">
+        <h2>Layers</h2>
+        <p>Visibility only. All layers stay loaded.</p>
+        <div id="layers"></div>
+      </div>
       <div id="notice" role="status"></div>
     </section>
     <footer>
+      <span><svg aria-hidden="true"><use href="#box"/></svg>Mesh</span>
       <span>WebGPU</span>
       <span id="agent">WebMCP pending</span>
-      <span>Opaque cover</span>
+      <span id="visible"></span>
+      <span id="privacyStatus">Privacy blur on</span>
     </footer>
   </main>
 </body>

@@ -11,7 +11,7 @@ def exercise(page, url, tools, states):
     page.on("pageerror", lambda error: failures.append(str(error)))
     page.on("request", lambda r: requests.append(r.url))
     page.set_default_timeout(90000)
-    page.goto(url, wait_until="networkidle")
+    page.goto(url+"#reference", wait_until="networkidle")
     assert page.is_disabled("#continue")
     assert not any(k in u for u in requests for k in ("/local/", "/pkg/", "assembly-agent"))
     assert page.request.get(url+"local/manifest.json").status == 403
@@ -33,6 +33,7 @@ def exercise(page, url, tools, states):
         assert page.inner_text("#strands") == "204,380"
 
     def screenshot(name):
+        page.mouse.move(1, 1)
         page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))")
         page.screenshot(path=ROOT/".local"/f"body-{name}.png")
         return page.locator("#viewport").screenshot()
@@ -46,9 +47,12 @@ def exercise(page, url, tools, states):
     directory.mkdir(exist_ok=True)
     page.set_viewport_size({"width": 2000,"height": 1580})
     page.locator("#viewport").evaluate("el => {el.style.width='1100px';el.style.height='1200px';el.style.placeSelf='center';const r=el.getBoundingClientRect();el.style.translate=(Math.round(r.x)-r.x)+'px '+(Math.round(r.y)-r.y)+'px'}")
+    bars = page.locator("#stage .bar")
+    bars.evaluate_all("nodes => nodes.forEach(n => n.style.visibility='hidden')")
     for preset, name in (("full", "body"), ("head", "head")):
-        page.select_option("#focus", preset)
+        page.locator("#focus").evaluate("(n,key)=>{n.value=key;n.dispatchEvent(new Event('change'))}",preset)
         page.locator("#viewport").screenshot(path=directory / f"web-{name}.png")
+    bars.evaluate_all("nodes => nodes.forEach(n => n.style.removeProperty('visibility'))")
     page.click("#reset")
     page.locator("#viewport").evaluate("el=>el.removeAttribute('style')")
     page.set_viewport_size({"width": 1536,"height": 980})

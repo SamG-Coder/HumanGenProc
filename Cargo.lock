@@ -977,6 +977,7 @@ version = "0.1.0"
 dependencies = [
  "human-assembly",
  "human-body-render",
+ "human-life",
  "human-model",
  "human-render",
  "js-sys",

@@ -1,3 +1,5 @@
+import {initialSeed, bindSeed} from './seed.js';
+import {bindSimulation} from './simulation.js';
 const el = id => document.getElementById(id);
 const canvas = el('viewport');
 const gate = el('gate');
@@ -14,6 +16,11 @@ const focusPresets = {
   legs: {height: .435, zoom: 2.1},
 };
 let session;
+let activeSeed = null;
+const defaultView = {yaw: 0, pitch: 0, zoom: 1, mask: all, focus: 'full'};
+function regenerate(seed) {
+  openState('', defaultView, seed);
+}
 
 for (let i = 0; i < 32; i++) {
   const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
@@ -63,7 +70,7 @@ function stateLabel(key) {
   return key;
 }
 
-async function loadBody(signal, key) {
+async function loadBody(signal, key, seed) {
   if (!['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) {
     throw new Error('The Blender assembly is available on loopback only.');
   }
@@ -72,6 +79,8 @@ async function loadBody(signal, key) {
   const wasm = await import('./pkg/human_host.js');
   await wasm.default();
   signal.throwIfAborted();
+  const recipe = seed == null ? null : JSON.parse(wasm.Body.recipe(seed));
+  if (recipe) key = recipe.fat === 12 ? '' : 'fat/' + recipe.fat;
   const responseInfo = await fetchLocal('manifest.json', signal);
   const installed = new Set((responseInfo.headers.get('X-Assembly-States') || '').split(','));
   const keys = JSON.parse(wasm.Body.keys()).filter(k => installed.has(k));
@@ -122,7 +131,7 @@ async function loadBody(signal, key) {
     if (payload.length !== n) throw new Error('Truncated detail stream.');
     return payload;
   }
-  progress('Loading Blender render surfaces and materials…', .84);
+  progress('Loading Blender render surfaces and materialsâ€¦', .84);
   const renderInfo = new TextDecoder().decode(await readExtra('quality_mesh/render.json'));
   const geometry = await readExtra('quality_mesh/render.bin');
   if (Boolean(renderInfo) !== Boolean(geometry.length)) throw new Error('Missing render detail pair.');
@@ -130,9 +139,11 @@ async function loadBody(signal, key) {
   const skin = await readExtra('skin/attributes.bin');
   const tissues = await readExtra('tissue/attributes.bin');
   const high = await readExtra('tissue/render.bin');
+  const beard = await readExtra('beard/guides.bin');
   signal.throwIfAborted();
-  progress('Checking topology, shading and coverage…', .94);
-  return wasm.Body.open(canvas, manifest, bytes, key, override, renderInfo, geometry, pose, skin, tissues, high);
+  progress('Checking topology, shading and coverageâ€¦', .94);
+  const body = await wasm.Body.open(canvas, manifest, bytes, key, override, renderInfo, geometry, pose, skin, tissues, high, beard);
+  return {body, recipe};
 }
 
 el('age').addEventListener('change', () => { el('continue').disabled = !el('age').checked; });
@@ -143,10 +154,10 @@ window.addEventListener('pageshow', event => { if (event.persisted) location.rel
 el('entry').addEventListener('submit', async event => {
   event.preventDefault();
   if (!event.isTrusted || !el('age').checked || session || top !== self) return;
-  openState('', {yaw: 0, pitch: 0, zoom: 1, mask: all, focus: 'full'});
+  regenerate(initialSeed());
 });
 
-async function openState(key, view) {
+async function openState(key, view, seed) {
   // Dispose the previous controller and GPU surface before allocating a new pack.
   studio.hidden = true;
   gate.hidden = false;
@@ -157,16 +168,20 @@ async function openState(key, view) {
   const {signal} = session;
   el('age').disabled = el('continue').disabled = true;
   try {
-    const body = await loadBody(signal, key);
+    const {body, recipe} = await loadBody(signal, key, seed);
     if (signal.aborted) return body.free();
     signal.addEventListener('abort', () => body.free(), {once: true});
-    start(body, signal, view);
+    if (seed !== undefined) {
+      activeSeed = seed;
+      history.replaceState(null, '', seed === null ? '#reference' : '#seed=' + seed);
+    }
+    start(body, signal, view, seed === undefined ? undefined : recipe);
   } catch (err) {
     if (!signal.aborted) lock('Cannot open assembly. ' + String(err.message ?? err));
   }
 }
 
-function start(body, signal, initial) {
+function start(body, signal, initial, recipe) {
   const inventory = JSON.parse(body.inventory());
   const {layers, strands} = inventory;
   const total = key => layers.reduce((sum, row) => sum + row[key], 0);
@@ -180,7 +195,7 @@ function start(body, signal, initial) {
   el('materials').textContent = (inventory.sampledSkin && inventory.sampledTissues
     ? 'Sampled skin and tissue colours. Approximate real-time shading.'
     : 'Diagnostic materials in use. Some local samples are missing.');
-  if (inventory.upgraded < 457) el('materials').textContent += ' Some surfaces use viewport detail.';
+
   const entries = layers.map(({name, meshes}, i) => ({
     name: name.replace(/\s+/g, ' ').replace(/^T\d\d /, ''),
     type: name.match(/^T\d\d/)?.[0] ?? 'bone',
@@ -315,6 +330,19 @@ function start(body, signal, initial) {
     else return;
     event.preventDefault();
   });
+  bindSeed({on, regenerate, active: activeSeed});
+  bindSimulation({body, inventory, on, recipe, draw, load: key => openState(key, view)});
+  // Capture only the protected WebGPU output in the same frame as the draw.
+  // The library does not need a second device, model or geometry export.
+  const thumb = document.createElement('canvas');
+  thumb.width = 180;
+  thumb.height = 180;
+  const context = thumb.getContext('2d');
+  for (const image of document.querySelectorAll('img[data-thumb]')) {
+    body.draw(0, 0, 1, presets[image.dataset.thumb], undefined);
+    context.drawImage(canvas, 50, 100, 1000, 1000, 0, 0, 180, 180);
+    image.src = thumb.toDataURL();
+  }
   gate.hidden = true;
   studio.hidden = false;
   draw();

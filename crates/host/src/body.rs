@@ -1,6 +1,7 @@
 //! Browser bridge for the complete protected assembly. Only counts leave the renderer.
-use human_assembly::{load_reader, quality, states};
+use human_assembly::{Hair, load_reader, quality, states};
 use human_body_render::{Renderer, layer_names};
+use human_life::{beard, diet, fat, hair, height, muscle};
 use js_sys::Uint8Array;
 use serde_json::json;
 use sha2::{Digest, Sha256};
@@ -44,10 +45,19 @@ fn tissue(bytes: Uint8Array, size: u32, digest: &str) -> Result<Option<Vec<u8>>,
 pub struct Body {
     renderer: Renderer,
     inventory: String,
+    guides: Vec<Hair>,
 }
 
 #[wasm_bindgen]
 impl Body {
+    pub fn recipe(seed: u32) -> Result<String, String> {
+        let v = human_life::recipe::generate(seed)?;
+        Ok(
+            json!({"fat":v.fat_percent,"beard":v.beard,"step":v.beard_step,"cuts":v.cuts})
+                .to_string(),
+        )
+    }
+
     pub fn keys() -> String {
         json!(states::keys()).to_string()
     }
@@ -65,6 +75,7 @@ impl Body {
         skin: Uint8Array,
         tissues: Uint8Array,
         high_tissues: Uint8Array,
+        beard_pack: Uint8Array,
     ) -> Result<Body, String> {
         if bytes.length() != 368_354_628
             || changes.length() > 128 * 1024 * 1024
@@ -99,12 +110,18 @@ impl Body {
         } else {
             0
         };
-        if skin.length() != 0 {
-            if skin.length() != 5927196 {
-                return Err("Incorrect skin attribute size".into());
-            }
-            body.skin_attributes = Some(skin.to_vec());
+        if upgraded != quality::SURFACES
+            || skin.length() == 0
+            || tissues.length() == 0
+            || high_tissues.length() == 0
+        {
+            return Err("Full detail geometry and sampled materials are required".into());
         }
+        body.skin_attributes = tissue(
+            skin,
+            5_927_196,
+            "fdfc88cf6f722bccc81784ecf907da4944b19103e8320f3b5813656ffea3d7ef",
+        )?;
         body.tissue_attributes = tissue(
             tissues,
             26_697_567,
@@ -136,10 +153,120 @@ impl Body {
             "sampledTissues":body.tissue_attributes.is_some() && body.render_tissue_attributes.is_some()
         })
         .to_string();
+        if beard_pack.length() != 0 {
+            if beard_pack.length() as usize != human_assembly::beard::SIZE {
+                return Err("Incorrect beard pack size".into());
+            }
+            human_assembly::beard::activate(&mut body, &beard_pack.to_vec())?;
+        }
         Ok(Self {
+            guides: body.hair,
             renderer,
             inventory,
         })
+    }
+
+    pub fn measurements(&self) -> String {
+        let regions: Vec<_> = hair::REGIONS
+            .iter()
+            .map(|r| json!({"name":r.name,"max":r.max_mm,"mean":r.mean_mm,"count":r.active}))
+            .collect();
+        let beard_max = self
+            .guides
+            .iter()
+            .filter(|g| is_beard(&g.name))
+            .flat_map(|g| g.positions.chunks_exact(g.points))
+            .map(length_mm)
+            .fold(0., f64::max);
+        json!({"regions":regions,"beardMax":beard_max,"height":height::REFERENCE_MM/10.,"england":height::ENGLAND_2024_MM/10.})
+            .to_string()
+    }
+
+    pub fn diet(&self, protein: f64, carbs: f64, fat: f64, days: u32) -> Result<String, String> {
+        let v = diet::simulate(protein, carbs, fat, days)?;
+        Ok(json!([v.kcal_per_day, v.total_kcal]).to_string())
+    }
+    pub fn height(&self, cm: f64) -> Result<String, String> {
+        let v = height::preview(cm * 10.)?;
+        Ok(json!([
+            v.scale,
+            v.left_thigh_mm,
+            v.right_thigh_mm,
+            v.left_shank_mm,
+            v.right_shank_mm
+        ])
+        .to_string())
+    }
+    pub fn fat(&self, percent: f64) -> Result<String, String> {
+        let v = fat::sample(percent)?;
+        Ok(json!([
+            v.key,
+            v.skin_mm,
+            v.envelope_mm,
+            v.trunk_gain_l,
+            v.arm_gain_l,
+            v.leg_gain_l,
+            v.head_neck_gain_l
+        ])
+        .to_string())
+    }
+    pub fn muscle(&self, frame: u32) -> Result<String, String> {
+        let v = muscle::sample(frame)?;
+        Ok(json!([v.rms_motion_mm, v.rms_deformation_mm, v.meshes]).to_string())
+    }
+
+    /// Work on an immutable source copy for reversible regional trims.
+    pub fn groom(
+        &mut self,
+        limits: &[f64],
+        enabled: bool,
+        trim: f64,
+        days: u32,
+    ) -> Result<String, String> {
+        if limits.len() != hair::REGIONS.len() || limits.iter().any(|x| !x.is_finite() || *x < 0.) {
+            return Err("Invalid regional lengths".into());
+        }
+        let ceiling = beard::limit_mm(trim, days)?;
+        let mut groom = self.guides.clone();
+        let mut beard_count = 0;
+        let mut beard_length = 0.;
+        let mut drawn = 0;
+        let mut points = 0;
+        for g in &mut groom {
+            let limit = if is_beard(&g.name) {
+                if !enabled {
+                    g.positions.clear();
+                    g.radii.clear();
+                    continue;
+                }
+                let lengths: Vec<_> = g.positions.chunks_exact(g.points).map(length_mm).collect();
+                let stats = beard::simulate(&g.name, &lengths, trim, days)?;
+                beard_count += stats.guides;
+                beard_length += stats.mean_mm * stats.guides as f64;
+                ceiling
+            } else {
+                let i = hair::REGIONS
+                    .iter()
+                    .position(|r| r.name == g.name)
+                    .ok_or("Unknown guide region")?;
+                limits[i]
+            };
+            hair::trim_guides(g.points, &mut g.positions, &mut g.radii, limit)?;
+            for curve in g.positions.chunks_exact(g.points) {
+                if let Some(last) = curve.windows(2).rposition(|pair| pair[0] != pair[1]) {
+                    drawn += 1;
+                    points += last + 2;
+                }
+            }
+        }
+        self.renderer.replace_groom(&groom)?;
+        Ok(json!([
+            drawn,
+            points,
+            beard_count,
+            beard_length / beard_count.max(1) as f64
+        ])
+        .to_string())
     }
 
     pub fn inventory(&self) -> String {
@@ -157,4 +284,20 @@ impl Body {
         self.renderer
             .draw_at(yaw, pitch, zoom, mask, focus_y.unwrap_or(0.865))
     }
+}
+
+fn is_beard(name: &str) -> bool {
+    matches!(name, "Upper lip" | "Jaw and chin" | "Cheeks")
+}
+fn length_mm(points: &[[f32; 3]]) -> f64 {
+    points
+        .windows(2)
+        .map(|pair| {
+            (0..3)
+                .map(|i| (f64::from(pair[0][i]) - f64::from(pair[1][i])).powi(2))
+                .sum::<f64>()
+                .sqrt()
+        })
+        .sum::<f64>()
+        * 1000.
 }

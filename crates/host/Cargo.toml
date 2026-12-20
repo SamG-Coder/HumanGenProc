@@ -11,6 +11,7 @@ crate-type = ["cdylib", "rlib"]
 audit = []
 
 [dependencies]
+human-life = { path = "../life" }
 human-model = { path = "../model" }
 human-render = { path = "../render" }
 serde_json = "1"
