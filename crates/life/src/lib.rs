@@ -5,3 +5,4 @@ pub mod fat;
 pub mod hair;
 pub mod height;
 pub mod muscle;
+pub mod recipe;
