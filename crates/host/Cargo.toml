@@ -1,0 +1,31 @@
+[package]
+name = "human-host"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+audit = []
+
+[dependencies]
+human-model = { path = "../model" }
+human-render = { path = "../render" }
+serde_json = "1"
+sha2 = "0.10"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+web-sys = { version = "0.3", features = ["HtmlCanvasElement"] }
+wasm-bindgen = "=0.2.130"
+wasm-bindgen-futures = "0.4"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+pollster = "1"
+png = "0.18"
+
+[[bin]]
+name = "audit-chin"
+path = "src/bin/audit.rs"
+required-features = ["audit"]

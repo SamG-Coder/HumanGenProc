@@ -1,0 +1,14 @@
+[package]
+name = "human-desktop"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[dependencies]
+human-host = { path = "../../crates/host" }
+human-model = { path = "../../crates/model" }
+human-render = { path = "../../crates/render" }
+eframe = { version = "0.38", default-features = false, features = ["default_fonts", "wgpu", "x11"] }
+pollster = "0.4"
+serde_json = "1"
