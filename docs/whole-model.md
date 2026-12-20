@@ -12,7 +12,7 @@ The shared Rust renderer opens 2,164 evaluated meshes across 25 layers and 204,3
 
 These totals exclude hair ribbons. The [457 render-only modifiers](../tools/quality_mesh/README.md) affect 374 muscle and tendon meshes, eight heart and vessel meshes and 75 viscera. The skin surface retains its original resolution. Eight zero normals are flagged for fallback shading.
 
-The state selector includes the base, 13–32% fat in one-point steps, five gaze samples and walk frames 1, 18 and 35. Each state starts from rest. For gaze and motion the [render supplement](../tools/render_states/README.md) also corrects changed triangle diagonals. Native GPU tests counted all 457 upgrades for every state and reproduced the original rest frame after switching. Check the displayed resolution and material status when loading a partial pack.
+Design supports 21 measured composition captures from 12% through 32% in one-point steps. Height, diet and grooming have separate controls. Only a detail change reloads the static baked anatomy. The original archive retains five gaze samples and walk frames 1, 18 and 35 for offline use. The [render supplement](../tools/render_states/README.md) also corrects their changed triangle diagonals. The design editor never selects a motion capture or silently resets the selected body to 12%.
 
 Driver arithmetic, muscle deformation, skin response and resistance have separate offline comparisons. The viewer loads evaluated snapshots. It cannot yet run those solvers together for arbitrary poses. The rig census and earlier experiments do not establish an independent blink control in the saved scene. Source defects remain relevant, including the displacement of right zonular fibres relative to the lens.
 
@@ -23,7 +23,8 @@ Use a trusted checkout, the matching BlenderCLI build and the original study fol
 1. Set BLENDERCLI_EXE and STUDY_DIR as described in [reference freeze](../tools/reference/README.md). Check the complete original study with the command below. Run the freeze in a fresh output directory and then the [assembly export](../tools/assembly/README.md).
 2. Generate [render geometry](../tools/quality_mesh/README.md), [skin samples](../tools/skin/README.md) and both [tissue colour streams](../tools/tissue_material/README.md).
 3. Capture [motion](../tools/motion/README.md), [fat](../tools/fat/README.md), [eyes](../tools/eyes/README.md) and [posed render surfaces](../tools/render_states/README.md). Keep these packs under the ignored .local directory.
-4. Build from the repository root with Rust and wasm-bindgen. Use a WebGPU browser on the same machine. The local port defaults to 8347. State switches reload large buffers and can take several seconds.
+4. Build the [beard bank](../tools/beard_pack/export.py) and collect the 44 verified files with `python scripts/build_runtime.py --archive-only`. Keep the resulting `.local/runtime/model.hgp` private. The portable editor can be built from this archive later without access to Blender or the individual studies.
+5. Follow the [standalone build](../README.md#standalone-studio). The native and browser viewers use the same WebGPU renderer. The extra commands below verify the original study and open the independent native viewer.
 
 ~~~powershell
 python scripts/evidence_guard.py (Split-Path $env:STUDY_DIR -Parent)
@@ -31,14 +32,6 @@ python scripts/evidence_guard.py (Split-Path $env:STUDY_DIR -Parent)
 
 ~~~powershell
 cargo run --release --locked -p human-body-desktop
-~~~
-
-~~~powershell
-rustup target add wasm32-unknown-unknown
-cargo install wasm-bindgen-cli --version 0.2.130 --locked
-cargo build --locked --release --target wasm32-unknown-unknown -p human-host --lib
-wasm-bindgen --target web --out-dir apps/web/pkg target/wasm32-unknown-unknown/release/human_host.wasm
-python scripts/serve.py --reference
 ~~~
 
 ## Matched camera measurements
@@ -55,6 +48,6 @@ These figures describe the initial complete render build at 09c6462. The WebGPU 
 After the private captures, use Python with Playwright, Edge, Pillow, NumPy and SciPy. The tools flag enables experimental WebMCP tests in a disposable profile. Omit it for the ordinary browser path.
 
 ~~~powershell
-python scripts/assembly_browser.py --tools fat/32 motion/18 eyes/left eyes/down
+python scripts/assembly_browser.py --tools fat/32 fat/22 fat/12
 python tools/appearance/compare.py .local/appearance
 ~~~

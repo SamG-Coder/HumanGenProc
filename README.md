@@ -1,21 +1,28 @@
 # HumanGenProc
 
-HumanGenProc is a Rust and WebGPU project for procedural adult male characters. The default local studio opens the whole Blender assembly after age confirmation. A native viewer shares the renderer. Both use opaque shorts.
+HumanGenProc is a Rust and WebGPU studio for designing adult male characters. Rust handles the browser editor, model changes, WebMCP commands, export, compression and local server. The web page uses HTML, CSS, a JavaScript loader and generated WebAssembly bindings. The native viewer shares the renderer. Both use fitted opaque shorts.
 
 ## Standalone studio
 
-Build the [verified model streams and WebAssembly app](docs/whole-model.md) once on the source workstation. Include the [beard pack](tools/beard_pack/export.py). Then run the following commands from the repository root.
+Start with the original verified private archive at `.local/runtime/model.hgp`. See [the source build](docs/whole-model.md) if you need to capture it. Use a **new output directory** for each bake. From the repository root on Windows, run these commands with Rust installed.
 
-```sh
-python scripts/build_runtime.py
-python .local/runtime/scripts/serve.py --runtime
-```
+~~~powershell
+rustup target add wasm32-unknown-unknown
+cargo install wasm-bindgen-cli --version 0.2.130 --locked
+cargo build --release --locked --target wasm32-unknown-unknown -p human-host --lib
+wasm-bindgen --target web --out-dir apps/web/pkg target/wasm32-unknown-unknown/release/human_host.wasm
+cargo build --release --locked -p human-studio-server
+cargo run --release --locked -p human-studio-bake -- .local/runtime/model.hgp .local/studio
+.\.local\studio\human-studio-server.exe
+~~~
 
-Copy the entire ignored `.local/runtime` directory to use the studio on another trusted machine. From that directory run `python scripts/serve.py --runtime` with Python 3.10 or later and open the printed loopback address in a WebGPU browser. The standalone copy reads the 44 verified streams from `model.hgp`. It requires neither Blender nor the study folders. The archive contains private geometry and stays out of Git. The source repository alone cannot recreate it. Use `python scripts/build_runtime.py --web-only` to refresh a previously built app after recompiling WebAssembly.
+Open the printed loopback address in a WebGPU browser. You can copy the entire ignored `.local/studio` directory to another trusted machine with the same OS and architecture. It contains the Rust server, browser files and compressed private data. Running the installed studio requires no source archive, Blender, Python or Rust installation. Keep both model archives and all baked files private.
 
-Age confirmation persists for this browser origin when storage is available. Lock revokes it. Use [seed replay](docs/seed.md) to restore a starting configuration, and Shift-drag or middle-drag to pan. Body fat selects an evaluated shape on release. Height scales the whole assembly about the measured sole. Diet reports energy intake only. The separate garment follows the waist and thigh rims and remains visible across layer changes.
+To refresh the web app after a code change, rebuild the WebAssembly and bindings above, then run `cargo run --release --locked -p human-studio-bake -- --web-only .local/studio`. Stop the old server first if you also rebuilt its executable.
 
-**Current build** - Inspect 25 mesh layers and 22 groom regions, orbit the camera, isolate anatomy and switch between 29 evaluated states. The web studio exposes inspection and view commands where WebMCP is available. The earlier chin trim and undo fixture remains separate. Continuous animation, combined controls and full Cycles material reproduction are still open.
+Age confirmation persists on this browser origin when storage is available. Lock revokes it. Use [seed replay](docs/seed.md) to restore a design, Shift-drag or middle-drag to pan and scroll to zoom. Design offers 21 evaluated body compositions from 12% to 32%, whole-body height scaling about the measured sole, regional grooming and a dietary energy estimate. Animation is separate from these controls.
+
+Full detail preserves 2,164 meshes, all 457 render upgrades and 22 groom regions. The [layer audit](docs/layer-crosswalk.md) maps each visibility control to its source geometry and records which behaviours still depend on Blender. The [performance report](docs/studio-performance.md) covers the [lossless codec](crates/capture-codec/README.md), memory use, browser timings and image checks.
 
 Start with the [local build and audit](docs/whole-model.md), [feature map](docs/feature-map.md), [source review](docs/provenance.md) and [delivery plan](PLAN.md). The public clone includes source, research tables, aggregate checks and test fixtures. The original Blender scene and extracted anatomy require separate rights and remain private.
 
