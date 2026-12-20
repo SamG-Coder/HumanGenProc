@@ -4,9 +4,12 @@ struct Scene {
     eye: vec4f,
     origin: vec4f,
     viewport: vec4f,
+    guard_low: vec4f,
+    guard_high: vec4f,
 }
 @group(0) @binding(0) var<uniform> camera: Scene;
 @group(0) @binding(1) var resolved: texture_2d<f32>;
+@group(0) @binding(3) var softened: texture_2d<f32>;
 @group(0) @binding(2) var depths: texture_depth_multisampled_2d;
 
 struct Vertex {
@@ -51,9 +54,9 @@ fn unit(n:vec3f) -> vec3f {
 
 @fragment fn fs(v: Vertex, @builtin(front_facing) front: bool) -> @location(0) vec4f {
     // No layer, camera or material can remove the privacy guard.
-    if v.material == 0u || (v.world.y >= 0.52 && v.world.y <= 1.10 &&
-        abs(v.world.x) <= 0.25 && abs(v.world.z) <= 0.255) {
-        return vec4f(0.,0.10224,1.,1.);
+    if v.material == 0u || (all(v.world >= camera.guard_low.xyz) &&
+        all(v.world <= camera.guard_high.xyz)) {
+        return vec4f(0.10,0.10,0.10,1.);
     }
     if v.material == 9u { discard; }
     let n = unit(v.normal);
@@ -141,13 +144,67 @@ fn nearer(pt:vec2i,z:f32,scale:f32) -> f32 {
     return clamp(d/scale,-1.,1.)*(1.-smoothstep(0.012,0.045,abs(d)));
 }
 
+// Study compositor profile in output pixels. Coverage is geometry based.
+// Blur is purely cosmetic and cannot reveal the replaced region.
+const radius = 54;
+const feather = 0.65 * f32(radius);
+
+// Orthographic box projection. Each world axis contributes a pair of
+// parallel edges. Their maximum signed support distance gives a conservative
+// expansion at corners, with the same feather width for any camera angle.
+fn edge_distance(pixel: vec2f) -> f32 {
+    let center = (camera.guard_high.xyz + camera.guard_low.xyz)*0.5-camera.origin.xyz;
+    let half_size = (camera.guard_high.xyz-camera.guard_low.xyz)*0.5;
+    let ppm = camera.up.w*camera.viewport.y*0.5;
+    let x = camera.right.xyz;
+    let y = -camera.up.xyz;
+    let offset = pixel-camera.viewport.xy*0.5-ppm*vec2f(dot(center,x), dot(center,y));
+    var dist = -1e9;
+    for(var i=0;i<3;i++) {
+        let perp=vec2f(-y[i],x[i]);
+        if dot(perp,perp)>1e-10 {
+            let n=normalize(perp);
+            let extent=ppm*dot(abs(x*n.x+y*n.y),half_size);
+            dist=max(dist,abs(dot(offset,n))-extent);
+        }
+    }
+    return dist;
+}
+
+fn backdrop(pixel:vec2f) -> vec3f {
+    let q=(pixel/camera.viewport.xy-vec2f(0.58,0.39))*vec2f(1.1,0.9);
+    return mix(vec3f(0.001,0.003,0.004),vec3f(0.024,0.046,0.06),exp(-dot(q,q)*8.));
+}
+
+// Three standard deviations per side. Integer taps avoid requiring a
+// filterable floating point texture or feature-dependent sampler support.
+fn convolve(p:vec2i,axis:vec2i,source:texture_2d<f32>) -> vec4f {
+    var sum=vec4f(0.);
+    var total=0.;
+    for(var i=-radius;i<=radius;i++){
+        let d=f32(i)/f32(radius);
+        let weight=exp(-4.5*d*d);
+        let q=clamp(p+i*axis,vec2i(0),vec2i(camera.viewport.xy)-1);
+        sum+=weight*textureLoad(source,q,0);
+        total+=weight;
+    }
+    return sum/total;
+}
+
+@fragment fn horizontal(@builtin(position) pixel:vec4f) -> @location(0) vec4f {
+    // Retain a vertical halo for the following pass.
+    if edge_distance(pixel.xy)>2.*f32(radius)+feather {discard;}
+    return convolve(vec2i(pixel.xy),vec2i(1,0),resolved);
+}
+
 @fragment fn finish(@builtin(position) pixel:vec4f) -> @location(0) vec4f {
     let p=vec2i(pixel.xy);
     let z=textureLoad(depths,p,0);
     let rgba=textureLoad(resolved,p,0);
     let colour=rgba.rgb;
     var c=colour;
-    if z<1. && !(colour.b>0.995 && colour.r<0.001) {
+    let distance=edge_distance(pixel.xy);
+    if z<1. && distance>f32(radius)-feather {
         let mpp=2./(camera.viewport.y*camera.up.w);
         var sum=0.;
         for(var i=0; i<12; i++){
@@ -180,8 +237,13 @@ fn nearer(pt:vec2i,z:f32,scale:f32) -> f32 {
     }
     // The resolve texture is premultiplied. Blend the backdrop into
     // partially covered hair and silhouette pixels, too.
-    let q=(pixel.xy/camera.viewport.xy-vec2f(0.58,0.39))*vec2f(1.1,0.9);
-    c+=(1.-rgba.a)*mix(vec3f(0.001,0.003,0.004),vec3f(0.024,0.046,0.06),exp(-dot(q,q)*8.));
+    let bg=backdrop(pixel.xy);
+    c+=(1.-rgba.a)*bg;
+    if distance<f32(radius)+feather {
+        let blurred=convolve(p,vec2i(0,1),softened);
+        let opacity=1.-smoothstep(f32(radius)-feather,f32(radius)+feather,distance);
+        c=mix(c,blurred.rgb+(1.-blurred.a)*bg,opacity);
+    }
     if camera.origin.w > 0.5 {
         c = select(1.055 * pow(c,vec3f(1./2.4))-0.055, c*12.92, c <= vec3f(0.0031308));
     }

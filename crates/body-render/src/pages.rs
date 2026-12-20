@@ -120,17 +120,7 @@ pub fn upload(device: &gpu::Device, body: &Assembly) -> Result<Vec<Page>, String
     if names.len() != 25 || body.meshes.len() != 2164 || body.hair.len() != 22 {
         return Err("Expected the complete Blender assembly".into());
     }
-    // Skin vertices 0..8 are the source privacy box on this pinned topology.
-    // Reject poses that move that box outside the nonselectable guard.
-    let guard = body
-        .meshes
-        .iter()
-        .find(|m| m.layer.starts_with("T09"))
-        .and_then(|m| m.vertices.get(..8))
-        .ok_or("Missing protection landmarks")?;
-    if !guard.iter().copied().all(inside_guard) {
-        return Err("Pose outside protected capture space".into());
-    }
+    let [lo, hi] = privacy_bounds(body)?;
     let mut pages = vec![];
     let mut batch = Batch::default();
     let skin = body
@@ -221,17 +211,18 @@ pub fn upload(device: &gpu::Device, body: &Assembly) -> Result<Vec<Page>, String
         }
         batch.flush(device, &mut pages, bit);
     }
-    fibres::upload(device, body, &mut pages, &mut batch)?;
-    // A nonselectable cover in the pinned capture space. No underlying silhouette is
-    // visible within the central waist and pelvis, even with only hair selected.
+    fibres::upload(device, &body.hair, &mut pages, &mut batch)?;
+    // Duplicate the Blender replacement even when the user hides skin.
+    // The evaluated corners already include the 14 mm source padding.
     for i in 0..8 {
-        let sign = |b| if i & b == 0 { -1.0 } else { 1.0 };
         batch.vertices.push(vertex(
-            [
-                sign(1) * 0.238,
-                if i & 2 == 0 { 0.52 } else { 1.10 },
-                sign(4) * 0.24,
-            ],
+            std::array::from_fn(|axis| {
+                if i & (1 << axis) == 0 {
+                    lo[axis]
+                } else {
+                    hi[axis]
+                }
+            }),
             Vec3::Y,
             [0; 4],
             [0; 4],
@@ -246,6 +237,49 @@ pub fn upload(device: &gpu::Device, body: &Assembly) -> Result<Vec<Page>, String
     }
     batch.flush(device, &mut pages, 0);
     Ok(pages)
+}
+
+pub(super) fn privacy_bounds(body: &Assembly) -> Result<[[f32; 3]; 2], String> {
+    let corners = body
+        .meshes
+        .iter()
+        .find(|m| m.layer.starts_with("T09"))
+        .and_then(|m| m.vertices.get(..8))
+        .ok_or("Missing protection landmarks")?;
+    validate_bounds(corners)
+}
+
+fn validate_bounds(corners: &[[f32; 3]]) -> Result<[[f32; 3]; 2], String> {
+    if corners.len() != 8 || !corners.iter().copied().all(inside_guard) {
+        return Err("Pose outside protected capture space".into());
+    }
+    let low = corners
+        .iter()
+        .map(|v| Vec3::from(*v))
+        .reduce(Vec3::min)
+        .unwrap();
+    let high = corners
+        .iter()
+        .map(|v| Vec3::from(*v))
+        .reduce(Vec3::max)
+        .unwrap();
+    if (high - low).cmplt(Vec3::new(0.32, 0.30, 0.26)).any() {
+        return Err("Undersized privacy replacement".into());
+    }
+    // The transform from Blender XYZ to XZ(-Y) reverses the final bit.
+    for (i, v) in corners.iter().enumerate() {
+        for (axis, bit) in [1, 4, 2].into_iter().enumerate() {
+            let expected = if (i & bit != 0) ^ (axis == 2) {
+                high[axis]
+            } else {
+                low[axis]
+            };
+            if (expected - v[axis]).abs() > 0.00001 {
+                return Err("Invalid privacy replacement topology".into());
+            }
+        }
+    }
+    Ok([low.to_array(), high.to_array()])
 }
 
 pub(super) fn inside_guard([x, y, z]: [f32; 3]) -> bool {
@@ -402,6 +436,25 @@ fn partition(part: Batch, limit: usize) -> Vec<Batch> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn malformed_privacy_box_is_rejected() {
+        let mut points: [[f32; 3]; 8] = std::array::from_fn(|i| {
+            [
+                if i & 1 == 0 { -0.19 } else { 0.19 },
+                if i & 4 == 0 { 0.61 } else { 0.95 },
+                if i & 2 == 0 { 0.14 } else { -0.17 },
+            ]
+        });
+        assert!(validate_bounds(&points).is_ok());
+        assert!(validate_bounds(&points[..7]).is_err());
+        assert!(validate_bounds(&[points[0]; 8]).is_err());
+        points.swap(2, 3);
+        assert!(validate_bounds(&points).is_err());
+        points.swap(2, 3);
+        points[1][2] = f32::NAN;
+        assert!(validate_bounds(&points).is_err());
+    }
+
     #[test]
     fn split_preserves_every_corner() {
         let part = Batch {

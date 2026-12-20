@@ -2,7 +2,7 @@
 //! Preserve the guide centre, radius and ordering through camera changes.
 use super::{Batch, HAIR, Page, gpu};
 use glam::Vec3;
-use human_assembly::Assembly;
+use human_assembly::Hair;
 
 const POOLS: &str = include_str!("../../../../research/hair.csv");
 const MAX_RADIUS_M: f32 = 0.00025;
@@ -57,6 +57,16 @@ fn pack_radius(radius: f32) -> (i8, u8) {
 }
 
 fn strand(batch: &mut Batch, points: &[[f32; 3]], radii: &[f32], shade: f32, seed: u32) {
+    // Trimmed guides keep their original storage and root attachment.
+    // Drop only the coincident tail emitted by the cutter.
+    let mut end = points.len();
+    while end > 1 && points[end - 1] == points[end - 2] {
+        end -= 1;
+    }
+    if end < 2 {
+        return;
+    }
+    let points = &points[..end];
     let sample = (seed.wrapping_mul(0x9e3779b9) >> 8) as f32 / 8_388_608. - 1.;
     let (colour, roughness) = material(shade, sample);
     let last = points.len() - 1;
@@ -89,11 +99,11 @@ fn strand(batch: &mut Batch, points: &[[f32; 3]], radii: &[f32], shade: f32, see
 
 pub(super) fn upload(
     device: &gpu::Device,
-    body: &Assembly,
+    hair: &[Hair],
     pages: &mut Vec<Page>,
     batch: &mut Batch,
 ) -> Result<(), String> {
-    for h in &body.hair {
+    for h in hair {
         if !(2..=32).contains(&h.points)
             || h.radii.len() != h.positions.len()
             || !h.positions.len().is_multiple_of(h.points)
@@ -133,9 +143,39 @@ pub(super) fn upload(
     Ok(())
 }
 
+impl crate::Renderer {
+    /// Rebuild only the fibre buffers. Keep all anatomy, camera and privacy pages resident.
+    pub fn replace_groom(&mut self, hair: &[Hair]) -> Result<(), String> {
+        let mut changed = Vec::new();
+        upload(&self.device, hair, &mut changed, &mut Batch::default())?;
+        self.pages.retain(|page| page.bit != HAIR);
+        let guard = self
+            .pages
+            .iter()
+            .position(|page| page.bit == 0)
+            .unwrap_or(self.pages.len());
+        self.pages.splice(guard..guard, changed);
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn clipping_keeps_the_final_direction_without_degenerate_faces() {
+        let mut batch = Batch::default();
+        let root = [0.; 3];
+        let tip = [0., 0., 0.003];
+        let widths = [0.00003; 3];
+        strand(&mut batch, &[root; 3], &widths, 0.4, 0);
+        assert!(batch.vertices.is_empty() && batch.indices.is_empty());
+        strand(&mut batch, &[root, tip, tip], &widths, 0.4, 0);
+        assert_eq!(batch.vertices.len(), 4);
+        assert_eq!(batch.indices.len(), 6);
+        assert_eq!(batch.vertices[2][2], tip[2].to_bits());
+    }
 
     #[test]
     fn tips_survive_radius_quantization() {

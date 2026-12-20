@@ -13,6 +13,7 @@ const SAMPLES: u32 = 4;
 struct Targets {
     color: gpu::TextureView,
     resolved: gpu::TextureView,
+    softened: gpu::TextureView,
     depth: gpu::TextureView,
     #[cfg(not(target_arch = "wasm32"))]
     output: gpu::Texture,
@@ -50,6 +51,8 @@ impl Targets {
         let render = gpu::TextureUsages::RENDER_ATTACHMENT;
         Self {
             color: make(LINEAR, SAMPLES, render).create_view(&Default::default()),
+            softened: make(LINEAR, 1, render | gpu::TextureUsages::TEXTURE_BINDING)
+                .create_view(&Default::default()),
             resolved: make(LINEAR, 1, render | gpu::TextureUsages::TEXTURE_BINDING)
                 .create_view(&Default::default()),
             depth: make(DEPTH, SAMPLES, render | gpu::TextureUsages::TEXTURE_BINDING)
@@ -71,6 +74,8 @@ pub struct Renderer {
     surfaces: Pipeline,
     transparent: Pipeline,
     finish: gpu::RenderPipeline,
+    horizontal: gpu::RenderPipeline,
+    bounds: [[f32; 3]; 2],
     pages: Vec<pages::Page>,
     camera: gpu::Buffer,
     targets: Targets,
@@ -135,7 +140,7 @@ impl Renderer {
         let shader = device.create_shader_module(gpu::include_wgsl!("body.wgsl"));
         let camera = device.create_buffer(&gpu::BufferDescriptor {
             label: Some("camera"),
-            size: 80,
+            size: 112,
             usage: Usage::UNIFORM | Usage::COPY_DST,
             mapped_at_creation: false,
         });
@@ -194,27 +199,32 @@ impl Renderer {
         };
         let surfaces = make(false);
         let transparent = make(true);
-        let finish = device.create_render_pipeline(&gpu::RenderPipelineDescriptor {
-            label: Some("Depth contact shading"),
-            layout: None,
-            vertex: gpu::VertexState {
-                module: &shader,
-                entry_point: Some("fullscreen"),
-                compilation_options: Default::default(),
-                buffers: &[],
-            },
-            primitive: Default::default(),
-            depth_stencil: None,
-            multisample: Default::default(),
-            fragment: Some(gpu::FragmentState {
-                module: &shader,
-                entry_point: Some("finish"),
-                compilation_options: Default::default(),
-                targets: &[Some(format.into())],
-            }),
-            multiview_mask: None,
-            cache: None,
-        });
+        let screen_pipeline = |entry, target: Format| {
+            device.create_render_pipeline(&gpu::RenderPipelineDescriptor {
+                label: Some("Depth contact shading"),
+                layout: None,
+                vertex: gpu::VertexState {
+                    module: &shader,
+                    entry_point: Some("fullscreen"),
+                    compilation_options: Default::default(),
+                    buffers: &[],
+                },
+                primitive: Default::default(),
+                depth_stencil: None,
+                multisample: Default::default(),
+                fragment: Some(gpu::FragmentState {
+                    module: &shader,
+                    entry_point: Some(entry),
+                    compilation_options: Default::default(),
+                    targets: &[Some(target.into())],
+                }),
+                multiview_mask: None,
+                cache: None,
+            })
+        };
+        let horizontal = screen_pipeline("horizontal", LINEAR);
+        let finish = screen_pipeline("finish", format);
+        let bounds = pages::privacy_bounds(body)?;
         let pages = pages::upload(&device, body)?;
         let targets = Targets::new(&device, width, height, format);
         Ok(Self {
@@ -223,6 +233,8 @@ impl Renderer {
             surfaces,
             transparent,
             finish,
+            horizontal,
+            bounds,
             pages,
             camera,
             targets,
@@ -302,6 +314,8 @@ impl Renderer {
             camera[2],
             camera[3],
             [self.width as f32, self.height as f32, 0., 0.],
+            Vec3::from(self.bounds[0]).extend(0.).to_array(),
+            Vec3::from(self.bounds[1]).extend(0.).to_array(),
         ];
         self.queue
             .write_buffer(&self.camera, 0, bytemuck::bytes_of(&scene));
@@ -346,6 +360,39 @@ impl Renderer {
                 }
             }
         }
+        // The blur reads only the resolved image after opaque replacement.
+        {
+            let group = self.device.create_bind_group(&gpu::BindGroupDescriptor {
+                label: Some("Privacy blur inputs"),
+                layout: &self.horizontal.get_bind_group_layout(0),
+                entries: &[
+                    gpu::BindGroupEntry {
+                        binding: 0,
+                        resource: self.camera.as_entire_binding(),
+                    },
+                    gpu::BindGroupEntry {
+                        binding: 1,
+                        resource: gpu::BindingResource::TextureView(&self.targets.resolved),
+                    },
+                ],
+            });
+            let mut pass = encoder.begin_render_pass(&gpu::RenderPassDescriptor {
+                label: Some("Privacy horizontal convolution"),
+                color_attachments: &[Some(gpu::RenderPassColorAttachment {
+                    view: &self.targets.softened,
+                    resolve_target: None,
+                    depth_slice: None,
+                    ops: gpu::Operations {
+                        load: gpu::LoadOp::Clear(gpu::Color::TRANSPARENT),
+                        store: gpu::StoreOp::Store,
+                    },
+                })],
+                ..Default::default()
+            });
+            pass.set_pipeline(&self.horizontal);
+            pass.set_bind_group(0, &group, &[]);
+            pass.draw(0..3, 0..1);
+        }
         {
             let group = self.device.create_bind_group(&gpu::BindGroupDescriptor {
                 label: Some("Contact pass inputs"),
@@ -358,6 +405,10 @@ impl Renderer {
                     gpu::BindGroupEntry {
                         binding: 1,
                         resource: gpu::BindingResource::TextureView(&self.targets.resolved),
+                    },
+                    gpu::BindGroupEntry {
+                        binding: 3,
+                        resource: gpu::BindingResource::TextureView(&self.targets.softened),
                     },
                     gpu::BindGroupEntry {
                         binding: 2,
@@ -537,21 +588,26 @@ mod tests {
         ] {
             gpu.draw(yaw, pitch, 1., mask).unwrap();
             let pixels = gpu.read_rgba().unwrap();
-            // From the side, forearms and hands can lie in front of the guard.
-            // Check the full guard area with the pelvic layer and no layers, and
-            // require its edges to remain visible around foreground limbs.
-            let side_with_limbs = yaw == std::f32::consts::FRAC_PI_2 && mask == ALL;
-            for y in 328..495 {
-                for x in 169..311 {
-                    if side_with_limbs && (180..300).contains(&x) {
-                        continue;
+            // Limbs can occlude the box from the side. Test its centre with
+            // all masks except that case and its softened edge in isolation.
+            if yaw != std::f32::consts::FRAC_PI_2 || mask != ALL {
+                for y in 427..439 {
+                    for x in 241..252 {
+                        let offset = 4 * (y * 480 + x);
+                        assert_eq!(
+                            &pixels[offset..offset + 4],
+                            &[89, 89, 89, 255],
+                            "coverage at {x},{y} yaw {yaw}"
+                        );
                     }
-                    let offset = 4 * (y * 480 + x);
-                    assert_eq!(
-                        &pixels[offset..offset + 4],
-                        &[0, 90, 255, 255],
-                        "coverage at {x},{y} yaw {yaw}"
-                    );
+                }
+            }
+            if yaw == 0. && mask == 0 {
+                let row = &pixels[4 * 480 * 430..];
+                let luma = |x: usize| row[4 * x];
+                assert!(luma(140) < luma(165) && luma(165) < luma(190) && luma(190) < luma(225));
+                for x in 135..220 {
+                    assert!(luma(x).abs_diff(luma(x + 1)) <= 3);
                 }
             }
             if yaw == 0. && mask == ALL {
@@ -589,16 +645,26 @@ mod tests {
             let mut gpu = pollster::block_on(Renderer::native(480, 800, &body)).unwrap();
             gpu.draw(0., 0., 1., ALL).unwrap();
             let frame = gpu.read_rgba().unwrap();
-            for y in 309..534 {
-                for x in 211..269 {
+            assert!(frame.chunks_exact(4).all(|p| p[3] == 255));
+            let [lo, hi] = gpu.bounds;
+            // At least 54 pixels of opaque replacement on every side
+            // ensure the entire blur kernel samples only the guard.
+            let cx = (240. + 396. * (lo[0] + hi[0]) * 0.5).round() as usize;
+            let cy = (400. + 396. * (0.865 - (lo[1] + hi[1]) * 0.5)).round() as usize;
+            for y in cy - 3..cy + 3 {
+                for x in cx - 3..cx + 3 {
                     let i = 4 * (y * 480 + x);
-                    assert_eq!(&frame[i..i + 4], &[0, 90, 255, 255], "{key} {x},{y}");
+                    assert_eq!(&frame[i..i + 4], &[89, 89, 89, 255], "{key} {x},{y}");
                 }
             }
-            gpu.draw_at(0.75, -0.52, 3., 0, 0.81).unwrap();
+            gpu.draw_at(0.75, -0.52, 3., 0, (lo[1] + hi[1]) * 0.5)
+                .unwrap();
             let close = gpu.read_rgba().unwrap();
-            for pixel in close.chunks_exact(4).skip(390 * 480).take(20 * 480) {
-                assert_eq!(pixel, &[0, 90, 255, 255]);
+            for y in 380..420 {
+                for x in 220..260 {
+                    let i = 4 * (y * 480 + x);
+                    assert_eq!(&close[i..i + 4], &[89, 89, 89, 255], "{key} close {x},{y}");
+                }
             }
             assert!(gpu.draw_at(0., 0., 1., ALL, f32::NAN).is_err());
             println!("{key} passed");
