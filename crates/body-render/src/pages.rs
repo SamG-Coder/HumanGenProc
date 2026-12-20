@@ -20,7 +20,9 @@ pub fn layer_names(body: &Assembly) -> Vec<String> {
         .collect()
 }
 
+#[derive(Clone)]
 pub struct Page {
+    fibre: Option<(usize, usize)>,
     pub vertex: gpu::Buffer,
     pub index: gpu::Buffer,
     pub count: u32,
@@ -80,6 +82,7 @@ impl Batch {
             })
         };
         out.push(Page {
+            fibre: None,
             vertex: upload(
                 gpu::BufferUsages::VERTEX,
                 bytemuck::cast_slice(&self.vertices),

@@ -103,11 +103,28 @@ pub(super) fn upload(
     pages: &mut Vec<Page>,
     batch: &mut Batch,
 ) -> Result<(), String> {
-    for h in hair {
+    build(device, hair, pages, batch, &[], &[])
+}
+
+fn build(
+    device: &gpu::Device,
+    hair: &[Hair],
+    pages: &mut Vec<Page>,
+    batch: &mut Batch,
+    resident: &[Page],
+    dirty: &[&str],
+) -> Result<(), String> {
+    // The pass visits pages backwards but primitives within a page forwards.
+    // Keep independent uploads for each source chunk, then reverse their storage
+    // within each original 32 MiB batch to reproduce the same blending order.
+    let mut first = pages.len();
+    let mut used = 0;
+    for (region, h) in hair.iter().enumerate() {
+        let rebuild = resident.is_empty() || dirty.contains(&h.name.as_str());
         if !(2..=32).contains(&h.points)
             || h.radii.len() != h.positions.len()
             || !h.positions.len().is_multiple_of(h.points)
-            || h.radii.iter().any(|r| !(0.0..=MAX_RADIUS_M).contains(r))
+            || (rebuild && h.radii.iter().any(|r| !(0.0..=MAX_RADIUS_M).contains(r)))
         {
             return Err(format!("Unexpected curve geometry for {}", h.name));
         }
@@ -117,37 +134,64 @@ pub(super) fn upload(
             .bytes()
             .fold(0u32, |s, c| s.wrapping_mul(31).wrapping_add(c.into()));
         let count = h.positions.len() / h.points;
-        // Never split a guide across pages, including high-density regional pools.
         for start in (0..count).step_by(4096) {
             let end = (start + 4096).min(count);
-            batch.append(
-                device,
-                pages,
-                HAIR,
-                2 * h.points * (end - start),
-                6 * (h.points - 1) * (end - start),
-            )?;
-            for i in start..end {
-                let range = i * h.points..(i + 1) * h.points;
-                strand(
-                    batch,
-                    &h.positions[range.clone()],
-                    &h.radii[range],
-                    shade,
-                    seed.wrapping_add(i as u32),
-                );
+            // Original append reserves full guides but only charges emitted bytes.
+            let worst = (end - start)
+                * (2 * h.points * size_of::<[u32; 6]>() + 6 * (h.points - 1) * size_of::<u32>());
+            if used + worst > super::LIMIT {
+                pages[first..].reverse();
+                first = pages.len();
+                used = 0;
+            }
+            let key = Some((region, start));
+            let before = pages.len();
+            if rebuild {
+                for i in start..end {
+                    let range = i * h.points..(i + 1) * h.points;
+                    strand(
+                        batch,
+                        &h.positions[range.clone()],
+                        &h.radii[range],
+                        shade,
+                        seed.wrapping_add(i as u32),
+                    );
+                }
+                batch.flush(device, pages, HAIR);
+            } else if let Some(page) = resident.iter().find(|p| p.fibre == key) {
+                // wgpu handles share the original allocations. Fully clipped chunks
+                // have no page, even if the source still has all its guide slots.
+                pages.push(page.clone());
+            }
+            if let Some(page) = pages.get_mut(before) {
+                page.fibre = key;
+                used += (page.vertex.size() + page.index.size()) as usize;
             }
         }
     }
-    batch.flush(device, pages, HAIR);
+    pages[first..].reverse();
     Ok(())
 }
 
 impl crate::Renderer {
-    /// Rebuild only the fibre buffers. Keep all anatomy, camera and privacy pages resident.
+    /// Rebuild all fibre buffers, retaining anatomy, camera and privacy pages.
     pub fn replace_groom(&mut self, hair: &[Hair]) -> Result<(), String> {
+        let names: Vec<_> = hair.iter().map(|h| h.name.as_str()).collect();
+        self.replace_groom_regions(hair, &names)
+    }
+
+    /// Supply the complete groom in the original region order. Include every
+    /// modified region in dirty, including banks becoming dormant or active.
+    pub fn replace_groom_regions(&mut self, hair: &[Hair], dirty: &[&str]) -> Result<(), String> {
         let mut changed = Vec::new();
-        upload(&self.device, hair, &mut changed, &mut Batch::default())?;
+        build(
+            &self.device,
+            hair,
+            &mut changed,
+            &mut Batch::default(),
+            &self.pages,
+            dirty,
+        )?;
         self.pages.retain(|page| page.bit != HAIR);
         let guard = self
             .pages
@@ -162,6 +206,49 @@ impl crate::Renderer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    #[ignore = "requires private assembly, beard banks and GPU"]
+    fn selective_upload_matches_full_render_and_restores_dormant_banks() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.local");
+        let mut body = human_assembly::load_reader(
+            &std::fs::read_to_string(root.join("assembly/manifest.json")).unwrap(),
+            std::fs::File::open(root.join("assembly/data.bin")).unwrap(),
+        )
+        .unwrap();
+        let mut renderer = pollster::block_on(crate::Renderer::native(480, 800, &body)).unwrap();
+        let render = |r: &mut crate::Renderer| {
+            r.draw_at(0., 0., 5., super::super::ALL, 1.6).unwrap();
+            r.read_rgba().unwrap()
+        };
+        let original = render(&mut renderer);
+        let dormant = body.hair.clone();
+        let before = renderer.pages.clone();
+        human_assembly::beard::activate(
+            &mut body,
+            &std::fs::read(root.join("beard/guides.bin")).unwrap(),
+        )
+        .unwrap();
+        let banks = ["Cheeks", "Jaw and chin", "Upper lip"];
+        renderer.replace_groom_regions(&body.hair, &banks).unwrap();
+        for p in before {
+            assert!(
+                renderer
+                    .pages
+                    .iter()
+                    .any(|q| q.vertex == p.vertex && q.index == p.index)
+            );
+        }
+        let active = render(&mut renderer);
+        assert!(active != original);
+        renderer.replace_groom(&body.hair).unwrap();
+        assert!(render(&mut renderer) == active);
+        renderer.replace_groom_regions(&dormant, &banks).unwrap();
+        assert!(render(&mut renderer) == original);
+        renderer.replace_groom(&[]).unwrap();
+        assert!(renderer.pages.iter().all(|p| p.bit != HAIR));
+    }
 
     #[test]
     fn clipping_keeps_the_final_direction_without_degenerate_faces() {
