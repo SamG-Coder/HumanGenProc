@@ -15,7 +15,10 @@ jobs:
       - run: python3 scripts/evidence_guard.py
       - name: Verify public Blender summaries and regression fixtures
         run: |
-          for verifier in tools/*/verify.py; do python3 "$verifier"; done
+          # Motion and posed render verification require private binary packs.
+          for suite in appearance depth eyes fat muscles quality_mesh reference rig tissue_material; do
+            python3 "tools/$suite/verify.py"
+          done
           for suite in assembly blender eyes fat mapping motion quality_mesh render_states rig; do
             python3 -m unittest discover -s "tools/$suite"
           done

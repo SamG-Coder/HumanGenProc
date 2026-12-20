@@ -1,15 +1,15 @@
 # HumanGenProc
 
-A procedural adult male character editor planned around a shared Rust model, a TreeGen-style workspace, WebGPU and native rendering, and WebMCP controls for grooming and animation.
+HumanGenProc is a Rust and WebGPU project for procedural adult male characters. The default local studio opens the whole Blender assembly after age confirmation. A native viewer shares the renderer. Both use opaque blue coverage.
 
-**Current status** · Planning and research archive. The repository includes the Blender study diagnostics and executable data checks. The Rust editor, renderer, agent bridge and website are still to be built.
+**Current build** - Inspect 25 mesh layers and 22 groom regions, orbit the camera, isolate anatomy and switch between 29 evaluated states. The web studio exposes inspection and view commands where WebMCP is available. The earlier chin trim and undo fixture remains separate. Continuous animation, combined controls and full Cycles material reproduction are still open.
 
-Start with the [delivery plan](PLAN.md). The first integration test is a beard trim performed manually and through WebMCP, then undone on both hosts.
+Start with the [local build and audit](docs/whole-model.md), [feature map](docs/feature-map.md), [source review](docs/provenance.md) and [delivery plan](PLAN.md). The public clone includes source, research tables, aggregate checks and test fixtures. The original Blender scene and extracted anatomy require separate rights and remain private.
 
 | Design | Key question |
 |---|---|
 | [Anatomy](docs/anatomy.md) | Which surfaces are measured, fitted or estimated? |
-| [Rendering](docs/rendering.md) | How will a 6.73 million vertex reference fit on the target hardware? |
+| [Rendering](docs/rendering.md) | How will a 12.47 million vertex render assembly fit on the target hardware? |
 | [Editor](docs/editor.md) | How do sliders, age confirmation, opaque blue coverage and export work together? |
 | [WebMCP](docs/webmcp.md) | How can an agent propose a haircut, pose or bake and recover from an invalid request? |
 | [Grooming](docs/grooming.md) | How do regional growth, cuts, dye, brows and lashes stay attached? |
@@ -22,6 +22,7 @@ With Python 3.10 or newer, run from the repository root. No downloads, Blender i
 
 ```sh
 python scripts/check.py
+python scripts/evidence_guard.py
 python -m unittest discover -s scripts
 ```
 
