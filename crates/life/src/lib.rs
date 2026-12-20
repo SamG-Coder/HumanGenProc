@@ -1,3 +1,4 @@
 //! Evidence-backed calculations shared by the editor hosts.
 pub mod diet;
 pub mod fat;
+pub mod muscle;
