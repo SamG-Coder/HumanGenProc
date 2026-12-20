@@ -333,7 +333,22 @@ impl Renderer {
         mask: u32,
         focus_y: f32,
     ) -> Result<(), String> {
-        if !yaw.is_finite()
+        self.draw_panned(yaw, pitch, zoom, mask, focus_y, [0.; 2])
+    }
+
+    /// Screen fractions measured right and down. Move the camera origin so
+    /// depth reconstruction and the guard follow the same projection.
+    pub fn draw_panned(
+        &mut self,
+        yaw: f32,
+        pitch: f32,
+        zoom: f32,
+        mask: u32,
+        focus_y: f32,
+        pan: [f32; 2],
+    ) -> Result<(), String> {
+        if !pan.iter().all(|v| (-100.0..=100.0).contains(v))
+            || !yaw.is_finite()
             || !pitch.is_finite()
             || !(0.01..=100.).contains(&zoom)
             || !(-0.1..=2.0).contains(&focus_y)
@@ -363,7 +378,7 @@ impl Renderer {
         #[cfg(not(target_arch = "wasm32"))]
         let output = self.targets.output.create_view(&Default::default());
         let srgb = self.format.is_srgb();
-        let camera = camera(
+        let mut camera = camera(
             yaw,
             pitch,
             zoom,
@@ -371,6 +386,11 @@ impl Renderer {
             !srgb,
             focus_y,
         );
+        let right = Vec3::from_slice(&camera[0]);
+        let up = Vec3::from_slice(&camera[1]);
+        let shift = up * (2. * pan[1] / camera[1][3]) - right * (2. * pan[0] / camera[0][3]);
+        let origin = Vec3::from_slice(&camera[3]) + shift;
+        camera[3][..3].copy_from_slice(&origin.to_array());
         let scene = [
             camera[0],
             camera[1],
@@ -635,7 +655,7 @@ mod tests {
                 for y in 427..439 {
                     for x in 241..252 {
                         let offset = 4 * (y * 480 + x);
-                        assert_eq!(&pixels[offset..offset + 4], &[89, 89, 89, 255]);
+                        assert_eq!(&pixels[offset..offset + 4], &[170, 118, 92, 255]);
                     }
                 }
             }
@@ -727,7 +747,7 @@ mod tests {
                         let offset = 4 * (y * 480 + x);
                         assert_eq!(
                             &pixels[offset..offset + 4],
-                            &[89, 89, 89, 255],
+                            &[170, 118, 92, 255],
                             "coverage at {x},{y} yaw {yaw}"
                         );
                     }
@@ -736,7 +756,7 @@ mod tests {
             if yaw == 0. && mask == 0 {
                 let row = &pixels[4 * 480 * 430..];
                 let luma = |x: usize| row[4 * x];
-                // Light studio backdrop fades into the darker neutral replacement.
+                // Light studio backdrop fades into the darker skin-tone replacement.
                 assert!(luma(140) > luma(165) && luma(165) > luma(190) && luma(190) > luma(225));
                 for x in 135..220 {
                     assert!(luma(x).abs_diff(luma(x + 1)) <= 5, "edge jump at {x}");
@@ -786,7 +806,7 @@ mod tests {
             for y in cy - 3..cy + 3 {
                 for x in cx - 3..cx + 3 {
                     let i = 4 * (y * 480 + x);
-                    assert_eq!(&frame[i..i + 4], &[89, 89, 89, 255], "{key} {x},{y}");
+                    assert_eq!(&frame[i..i + 4], &[170, 118, 92, 255], "{key} {x},{y}");
                 }
             }
             gpu.draw_at(0.75, -0.52, 3., 0, (lo[1] + hi[1]) * 0.5)
@@ -795,7 +815,11 @@ mod tests {
             for y in 380..420 {
                 for x in 220..260 {
                     let i = 4 * (y * 480 + x);
-                    assert_eq!(&close[i..i + 4], &[89, 89, 89, 255], "{key} close {x},{y}");
+                    assert_eq!(
+                        &close[i..i + 4],
+                        &[170, 118, 92, 255],
+                        "{key} close {x},{y}"
+                    );
                 }
             }
             assert!(gpu.draw_at(0., 0., 1., ALL, f32::NAN).is_err());

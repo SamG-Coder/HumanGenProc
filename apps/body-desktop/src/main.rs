@@ -90,7 +90,7 @@ impl View {
     }
 
     fn orbit(&mut self, delta: egui::Vec2) {
-        self.yaw = (self.yaw + 0.007 * delta.x + PI).rem_euclid(TAU) - PI;
+        self.yaw = (self.yaw - 0.007 * delta.x + PI).rem_euclid(TAU) - PI;
         self.pitch = (self.pitch + 0.007 * delta.y).clamp(-1.5, 1.5);
     }
 }
@@ -743,6 +743,8 @@ mod tests {
             view.toggle(1 << i);
         }
         assert_eq!(view.mask, HAIR);
+        view.orbit(egui::vec2(20., 0.));
+        assert!(view.yaw < 0.);
         view.orbit(egui::vec2(3000., -800.));
         assert!((-PI..=PI).contains(&view.yaw));
         assert_eq!(view.pitch, -1.5);
@@ -789,7 +791,7 @@ mod tests {
         assert_eq!(label(Some("eyes/blink")), "Blink");
     }
 
-    // Frontal privacy core can translate during gait. Require an opaque neutral
+    // Frontal privacy core can translate during gait. Require an opaque skin-tone
     // block in the pelvic band, independently of the renderer tests at its projected centre.
     fn assert_covered(image: &egui::ColorImage) {
         let [width, height] = SIZE;
@@ -798,11 +800,11 @@ mod tests {
                 (y..y + 32).all(|row| {
                     image.pixels()[row * width + x..row * width + x + 32]
                         .iter()
-                        .all(|p| p.to_array() == [89, 89, 89, 255])
+                        .all(|p| p.to_array() == [170, 118, 92, 255])
                 })
             })
         });
-        assert!(covered, "Missing neutral privacy core");
+        assert!(covered, "Missing skin-tone privacy core");
     }
 
     #[test]

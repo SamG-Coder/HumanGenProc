@@ -151,3 +151,23 @@ export async function loadBody(signal, key, seed, progress, detail = 'full') {
   if (cached !== pack && !signal.aborted && retained <= 896 * MiB) cached = pack;
   return {body, recipe};
 }
+
+// The rest family shares immutable interior geometry and topology. Fetch only
+// its absolute position stream, then publish the validated update synchronously.
+export async function switchPreset(body, signal, key, seed) {
+  signal.throwIfAborted();
+  if (!['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) {
+    throw new Error('The Blender assembly is available on loopback only.');
+  }
+  const recipe = seed == null ? null : JSON.parse(body.constructor.recipe(seed));
+  if (recipe) key = recipe.fat === 12 ? '' : 'fat/' + recipe.fat;
+  const info = cached ?? await readManifest(signal);
+  if (key !== '' && (!/^fat\/(1[3-9]|2\d|3[0-2])$/.test(key) || !info.installed.has(key))) {
+    throw new Error('Unknown composition preset.');
+  }
+  const changes = key ? await binary(key + '.bin', signal) : empty;
+  signal.throwIfAborted();
+  body.preset(key, changes);
+  document.getElementById('state').value = key;
+  return {body, recipe, key};
+}

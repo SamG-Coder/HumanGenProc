@@ -5,7 +5,6 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="color-scheme" content="light">
   <title>HumanGenProc · Anatomy studio</title>
-  <link rel="stylesheet" href="./presets.css">
   <link rel="stylesheet" href="./export.css">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="./assembly.css">
@@ -54,7 +53,6 @@
       <div id="exportMenu"></div>
       <button id="lock"><svg><use href="#padlock"/></svg>Lock</button>
     </header>
-    <aside id="library"></aside>
     <div id="stage">
       <div class="bar">
         <div class="row" id="angles">
@@ -64,9 +62,10 @@
           <option value="full">Full detail</option>
           <option value="viewport">Viewport</option>
         </select>
+        <button type="button" id="pan" aria-pressed="false" title="Pan view (Shift + drag or middle mouse)">Pan</button>
         <button id="reset" aria-label="Reset camera" title="Reset camera (Home)"><svg><use href="#restore"/></svg></button>
       </div>
-      <canvas tabindex="0" id="viewport" width="1100" height="1200" aria-label="Full assembly. Use arrow keys to orbit, plus and minus to zoom, Home to reset."></canvas>
+      <canvas tabindex="0" id="viewport" width="1100" height="1200" aria-label="Full assembly. Shift + drag to pan. Use arrow keys to orbit, plus and minus to zoom, Home to reset."></canvas>
       <div class="bar">
         <select id="focus" aria-label="Camera focus">
           <option value="full">Full body</option>
@@ -74,7 +73,7 @@
           <option value="torso">Torso</option>
           <option value="legs">Legs / feet</option>
         </select>
-        <span class="hint">Drag to orbit · Scroll to zoom</span>
+        <span class="hint">Shift + drag to pan · Scroll to zoom</span>
         <div class="row">
           <button id="minus" aria-label="Zoom out">−</button>
           <output id="zoom" aria-label="Zoom"></output>
@@ -112,7 +111,7 @@
             <label for="state">Blender capture</label>
             <select id="state"></select>
             <button id="seedGaze">Use seeded gaze</button>
-            <p>Gaze and walk captures use 12% body fat. Choose a male preset to return to rest.</p>
+            <p>Gaze and walk captures use 12% body fat. Load body composition to return to rest.</p>
           </div>
         </details>
         <h3>Body and motion <button id="expandAll" type="button">Expand all</button></h3>

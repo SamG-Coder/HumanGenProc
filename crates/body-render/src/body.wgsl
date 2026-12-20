@@ -1,3 +1,7 @@
+// Median sRGB (170,118,92) of the reference abdomen above the guard,
+// converted to linear colour. No concealed surface is sampled.
+const privacy_colour = vec3f(0.40197778,0.18116424,0.10702310);
+
 struct Scene {
     right: vec4f,
     up: vec4f,
@@ -56,7 +60,7 @@ fn unit(n:vec3f) -> vec3f {
     // No layer, camera or material can remove the privacy guard.
     if v.material == 0u || (all(v.world >= camera.guard_low.xyz) &&
         all(v.world <= camera.guard_high.xyz)) {
-        return vec4f(0.10,0.10,0.10,1.);
+        return vec4f(privacy_colour,1.);
     }
     if v.material == 9u { discard; }
     let n = unit(v.normal);
@@ -212,7 +216,16 @@ fn convolve(p:vec2i,axis:vec2i,source:texture_2d<f32>) -> vec4f {
     let colour=rgba.rgb;
     var c=colour;
     let distance=edge_distance(pixel.xy);
-    if z<1. && distance>f32(radius)-feather {
+    let ndc=vec2f(pixel.x,camera.viewport.y-pixel.y)*2./camera.viewport.xy-1.;
+    let world=camera.origin.xyz+camera.right.xyz*(ndc.x/camera.right.w)
+        +camera.up.xyz*(ndc.y/camera.up.w)+camera.eye.xyz*((0.5-z)/camera.eye.w);
+    // The box is already opaque in the depth pass. Keep unrelated visible
+    // surfaces sharp, even when a forearm crosses its projected silhouette.
+    let outside=abs(world-clamp(world,camera.guard_low.xyz,camera.guard_high.xyz));
+    // Across the waist and thighs, keep the original feather. On either
+    // side, the hands sit beyond the lateral bounds of the replacement.
+    let foreground=z<1. && (outside.x>0.002 || (distance < -1. && outside.z>0.002));
+    if foreground {
         let mpp=2./(camera.viewport.y*camera.up.w);
         var sum=0.;
         for(var i=0; i<12; i++){
@@ -226,9 +239,6 @@ fn convolve(p:vec2i,axis:vec2i,source:texture_2d<f32>) -> vec4f {
         c*=1.-sum*(0.68/12.);
         // Short screen-space visibility estimate toward the key disk. Reject
         // detached foreground geometry and avoid shadows across the guard.
-        let ndc=vec2f(pixel.x,camera.viewport.y-pixel.y)*2./camera.viewport.xy-1.;
-        let world=camera.origin.xyz+camera.right.xyz*(ndc.x/camera.right.w)
-            +camera.up.xyz*(ndc.y/camera.up.w)+camera.eye.xyz*((0.5-z)/camera.eye.w);
         let toward=unit(vec3f(-2.037,3.275,2.4656)-world);
         let dir=vec2f(dot(toward,camera.right.xyz),-dot(toward,camera.up.xyz));
         let rise=dot(toward,camera.eye.xyz);
@@ -247,14 +257,14 @@ fn convolve(p:vec2i,axis:vec2i,source:texture_2d<f32>) -> vec4f {
     // partially covered hair and silhouette pixels, too.
     let bg=backdrop(pixel.xy);
     c+=(1.-rgba.a)*bg;
-    if distance<f32(radius)+feather {
+    if !foreground && distance<f32(radius)+feather {
         let blurred=convolve(p,vec2i(0,1),softened);
         let opacity=1.-smoothstep(f32(radius)-feather,f32(radius)+feather,distance);
         c=mix(c,blurred.rgb+(1.-blurred.a)*bg,opacity);
     }
     // The kernel lies entirely within the projected replacement. Avoid
     // half-float alpha roundoff leaking the light backdrop into its core.
-    if distance < -f32(radius) { c=vec3f(0.10); }
+    if !foreground && distance < -f32(radius) { c=privacy_colour; }
     if camera.origin.w > 0.5 {
         c = select(1.055 * pow(c,vec3f(1./2.4))-0.055, c*12.92, c <= vec3f(0.0031308));
     }

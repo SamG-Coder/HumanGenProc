@@ -22,7 +22,7 @@ pub struct Assembly {
     quality_applied: bool,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Mesh {
     /// Per-vertex unit normals in canonical space for upgraded surfaces only.
     pub normals: Vec<[f32; 3]>,

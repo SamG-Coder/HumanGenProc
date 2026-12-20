@@ -21,7 +21,7 @@ def exercise(page, url, tools, states):
     page.click("#continue")
 
     def ready():
-        page.wait_for_function("""() => !document.querySelector('#studio').hidden ||
+        page.wait_for_function("""() => document.querySelector('#studio:not([hidden]):not([aria-busy])') !== null ||
                   document.querySelector('#entryStatus').classList.contains('error')""", timeout=90000)
         if not page.is_visible("#studio"):
             raise RuntimeError([page.inner_text("#entryStatus"), failures])

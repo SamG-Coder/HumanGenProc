@@ -11,9 +11,10 @@ def verify(png, seen):
     img = Image.open(BytesIO(png)).convert("RGB")
     if img.size != (330, 360) or img.getcolors(500) is not None:
         raise ValueError("Unexpected thumbnail size or blank frame")
-    # At the reference camera, the opaque guard is sRGB grey near 89.
+    # At the reference camera, the opaque guard is a constant skin tone.
     core = img.crop((150, 177, 180, 212))
-    if any(low < 86 or high > 94 for low, high in core.getextrema()):
+    if any(low < value - 4 or high > value + 4
+           for (low, high), value in zip(core.getextrema(), (170, 118, 92))):
         raise ValueError("Expected protected core missing")
     if png in seen:
         raise ValueError("Duplicate frame")

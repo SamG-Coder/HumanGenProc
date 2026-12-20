@@ -20,7 +20,7 @@ await writeFile(join(dir, 'pkg/human_host.js'), `
   };
 `);
 await copyFile(new URL('../apps/web/pack.js', import.meta.url), join(dir, 'pack.js'));
-const {loadBody, clearPack} = await import(pathToFileURL(join(dir, 'pack.js')));
+const {loadBody, clearPack, switchPreset} = await import(pathToFileURL(join(dir, 'pack.js')));
 
 const state = {replaceChildren() {}};
 const pose = 'render_states/fat/32.bin';
@@ -159,4 +159,30 @@ test('incomplete full detail never selects viewport automatically', async () => 
   await assert.rejects(load(), /Missing full render detail/);
   installedExtras = extras;
   assert.equal((await load()).body[12], false);
+});
+
+test('warm compositions fetch only the pinned delta and never recreate the host', async () => {
+  await load();
+  calls.length = 0;
+  const updates = [];
+  const host = {
+    constructor: {recipe: fat => JSON.stringify({fat})},
+    preset: (key, bytes) => updates.push([key, bytes.length]),
+  };
+  const swap = (key, seed) => switchPreset(host, controller.signal, key, seed);
+  const result = await swap('', 32);
+  assert.equal(result.body, host);
+  assert.equal(state.value, 'fat/32');
+  assert.equal(result.recipe.fat, 32);
+  await swap('', null);
+  assert.equal(state.value, '');
+  await assert.rejects(swap('motion/18'), /Unknown composition/);
+  await assert.rejects(swap('fat/31'), /Unknown composition/);
+  assert.deepEqual(calls, ['fat/32.bin']);
+  respond = () => {
+    controller.abort();
+    return payload();
+  };
+  await assert.rejects(swap('fat/32'), {name: 'AbortError'});
+  assert.deepEqual(updates, [['fat/32', 1], ['', 0]]);
 });

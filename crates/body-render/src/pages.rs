@@ -119,6 +119,34 @@ impl Batch {
 }
 
 pub fn upload(device: &gpu::Device, body: &Assembly) -> Result<Vec<Page>, String> {
+    build_pages(device, body, None)
+}
+
+impl crate::Renderer {
+    /// Switch between rest and fat captures of the same detail level only.
+    /// Callers must retain all mesh metadata, plus geometry for the four
+    /// moving meshes. Build the whole replacement before publishing either
+    /// the new guard or its corresponding anatomy.
+    pub fn replace_preset(&mut self, body: &Assembly) -> Result<(), String> {
+        let bounds = privacy_bounds(body)?;
+        let pages = build_pages(&self.device, body, Some(&self.pages))?;
+        self.pages = pages;
+        self.bounds = bounds;
+        Ok(())
+    }
+}
+
+// The four pinned fat-state meshes occupy three complete, exclusive layers.
+// Keeping page order identical matters for blended materials and fibres.
+fn preset_layer(name: &str) -> bool {
+    matches!(name.split_whitespace().next(), Some("T02" | "T09" | "T11"))
+}
+
+fn build_pages(
+    device: &gpu::Device,
+    body: &Assembly,
+    resident: Option<&[Page]>,
+) -> Result<Vec<Page>, String> {
     let names = layer_names(body);
     if names.len() != 25 || body.meshes.len() != 2164 || body.hair.len() != 22 {
         return Err("Expected the complete Blender assembly".into());
@@ -139,7 +167,7 @@ pub fn upload(device: &gpu::Device, body: &Assembly) -> Result<Vec<Page>, String
         .map(|m| {
             let offset = total;
             total += 3 * m.original_vertices * m.original_slots;
-            if m.original_vertices != m.vertices.len() {
+            if !m.vertices.is_empty() && m.original_vertices != m.vertices.len() {
                 let start = render_total;
                 render_total += 3 * m.vertices.len() * m.materials.len();
                 (start, true)
@@ -165,12 +193,24 @@ pub fn upload(device: &gpu::Device, body: &Assembly) -> Result<Vec<Page>, String
     }
     for (k, name) in names.iter().enumerate() {
         let bit = 1 << k;
+        if let Some(existing) = resident
+            && !preset_layer(name)
+        {
+            pages.extend(existing.iter().filter(|p| p.bit == bit).cloned());
+            continue;
+        }
         for (id, mesh) in body
             .meshes
             .iter()
             .enumerate()
             .filter(|(_, m)| &m.layer == name)
         {
+            if resident.is_some()
+                && (mesh.vertices.len() != mesh.original_vertices
+                    || mesh.triangles.len() != mesh.original_triangles)
+            {
+                return Err(format!("Missing preset geometry for {}", mesh.name));
+            }
             let eyes = ocular::colours(mesh, body);
             let palette = if name.starts_with("T09") {
                 skin.as_deref()
@@ -439,6 +479,70 @@ fn partition(part: Batch, limit: usize) -> Vec<Batch> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    #[ignore = "requires private Blender assembly, fat capture and wgpu"]
+    fn sparse_preset_matches_cold_render_and_rolls_back_on_error() {
+        use crate::Renderer;
+        use std::fs;
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.local");
+        let mut body = human_assembly::load_reader(
+            &fs::read_to_string(dir.join("assembly/manifest.json")).unwrap(),
+            fs::File::open(dir.join("assembly/data.bin")).unwrap(),
+        )
+        .unwrap();
+        body.skin_attributes = Some(fs::read(dir.join("skin/attributes.bin")).unwrap());
+        body.tissue_attributes = Some(fs::read(dir.join("tissue/attributes.bin")).unwrap());
+        let render = |r: &mut Renderer| {
+            r.draw(0.75, 0.15, 1., ALL).unwrap();
+            r.read_rgba().unwrap()
+        };
+        let mut live = pollster::block_on(Renderer::native(480, 800, &body)).unwrap();
+        let rest = render(&mut live);
+        let names = layer_names(&body);
+        let fixed = live
+            .pages
+            .iter()
+            .find(|p| {
+                p.bit != 0
+                    && p.bit != HAIR
+                    && !preset_layer(&names[p.bit.trailing_zeros() as usize])
+            })
+            .unwrap()
+            .clone();
+
+        let mut presets = human_assembly::states::Presets::capture(&body).unwrap();
+        let bytes = fs::read(dir.join("fat/32.bin")).unwrap();
+        human_assembly::states::apply(&mut body, "fat/32", &bytes).unwrap();
+        let expected = render(&mut pollster::block_on(Renderer::native(480, 800, &body)).unwrap());
+        assert!(rest != expected);
+        presets.take_samples(&mut body);
+        let (patch, _) = presets.stage("fat/32", &bytes, &[]).unwrap();
+        let started = std::time::Instant::now();
+        live.replace_preset(patch).unwrap();
+        println!("Preset GPU upload submission {:?}", started.elapsed());
+        assert!(
+            live.pages
+                .iter()
+                .any(|p| p.vertex == fixed.vertex && p.index == fixed.index)
+        );
+        assert_eq!(live.bounds, privacy_bounds(&body).unwrap());
+        assert!(render(&mut live) == expected);
+
+        body.meshes
+            .iter_mut()
+            .find(|m| m.layer.starts_with("T11"))
+            .unwrap()
+            .triangles
+            .clear();
+        assert!(live.replace_preset(&body).is_err());
+        assert!(render(&mut live) == expected);
+
+        let (patch, _) = presets.stage("", &[], &[]).unwrap();
+        live.replace_preset(patch).unwrap();
+        assert!(render(&mut live) == rest);
+    }
+
     #[test]
     fn malformed_privacy_box_is_rejected() {
         let mut points: [[f32; 3]; 8] = std::array::from_fn(|i| {

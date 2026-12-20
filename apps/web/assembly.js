@@ -1,6 +1,5 @@
-import {loadBody, clearPack} from './pack.js';
+import {loadBody, switchPreset, clearPack} from './pack.js';
 import {bindExport} from './export.js';
-import {bindPresets} from './presets.js';
 import {initialSeed, bindSeed} from './seed.js';
 import {bindSimulation} from './simulation.js';
 const el = id => document.getElementById(id);
@@ -14,13 +13,15 @@ const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 // 1.592–1.604 m and the tibia spans 0.061–0.455 m in the source.
 const focusPresets = {
   full: {height: undefined, zoom: 1},
-  head: {height: 1.598, zoom: 7},
+  head: {height: 1.598, zoom: 6},
   torso: {height: 1.185, zoom: 2.7},
   legs: {height: .435, zoom: 2.1},
 };
 let session;
+let current;
+let request;
 let activeSeed = null;
-const defaultView = {yaw: 0, pitch: 0, zoom: 1, mask: all, focus: 'full'};
+const defaultView = {yaw: 0, pitch: 0, zoom: 1, panX: 0, panY: 0, mask: all, focus: 'full'};
 function regenerate(seed) {
   openState('', defaultView, seed);
 }
@@ -36,8 +37,10 @@ for (let i = 0; i < 32; i++) {
 function lock(reason = '') {
   studio.hidden = true;
   gate.removeAttribute('aria-busy');
-  session?.abort();
-  session = null;
+  request?.abort();
+  request = null;
+  dispose();
+  studio.removeAttribute('aria-busy');
   clearPack();
   gate.hidden = false;
   el('entry').reset();
@@ -63,35 +66,73 @@ window.addEventListener('pagehide', () => lock());
 window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
 el('entry').addEventListener('submit', async event => {
   event.preventDefault();
-  if (!event.isTrusted || !el('age').checked || session || top !== self) return;
+  if (!event.isTrusted || !el('age').checked || request || top !== self) return;
   const preset = /^#preset=(1[2-9]|2[0-9]|3[0-2])$/.exec(location.hash);
   if (preset) openState(preset[1] === '12' ? '' : 'fat/' + preset[1], defaultView, null);
   else regenerate(initialSeed());
 });
 
-async function openState(key, view, seed) {
-  // Dispose the previous controller and GPU surface before allocating a new pack.
-  studio.hidden = true;
-  gate.hidden = false;
-  gate.setAttribute('aria-busy','true');
+function dispose() {
   session?.abort();
-  el('layers').replaceChildren();
-  el('state').disabled = true;
-  session = new AbortController();
-  const {signal} = session;
-  el('age').disabled = el('continue').disabled = true;
+  session = null;
+  current?.body.free();
+  current = null;
+}
+
+const rest = key => !key || key.startsWith('fat/');
+
+async function openState(key, view, seed) {
+  const detail = el('detail').value;
+  const reuse = current && current.detail === detail && rest(current.state) && rest(key);
+  request?.abort();
+  request = new AbortController();
+  const {signal} = request;
+  if (studio.hidden) {
+    gate.setAttribute('aria-busy', 'true');
+    el('age').disabled = el('continue').disabled = true;
+  } else {
+    studio.setAttribute('aria-busy', 'true');
+    el('poseName').textContent = 'Updating…';
+  }
+  // Retain the current frame while reading the next delta. Superseding
+  // requests cancel reads without tearing down the active camera or device.
+  if (!reuse) {
+    dispose();
+    el('state').disabled = true;
+  }
+  let published = false;
   try {
-    const {body, recipe} = await loadBody(signal, key, seed, progress, el('detail').value);
-    if (signal.aborted) return body.free();
-    signal.addEventListener('abort', () => body.free(), {once: true});
+    const {body, recipe} = reuse
+      ? await switchPreset(current.body, signal, key, seed)
+      : await loadBody(signal, key, seed, progress, detail);
+    if (signal.aborted) {
+      if (!reuse) body.free();
+      return;
+    }
+    published = true;
+    session?.abort();
+    session = new AbortController();
+    current = {body, detail, state: el('state').value};
     if (seed !== undefined) {
       activeSeed = seed;
       const restLink = key.startsWith('fat/') ? '#preset=' + key.slice(4) : '#reference';
       history.replaceState(null, '', seed === null ? restLink : '#seed=' + seed);
     }
-    start(body, signal, view, seed === undefined ? undefined : recipe);
+    start(body, session.signal, view, seed === undefined ? undefined : recipe);
+    studio.removeAttribute('aria-busy');
   } catch (err) {
-    if (!signal.aborted) lock('Cannot open assembly. ' + String(err.message ?? err));
+    if (signal.aborted) return;
+    const message = String(err.message ?? err);
+    // A rejected delta has not touched the resident GPU pages. Restore
+    // the selector and let the user retry without losing their work.
+    if (reuse && !published) {
+      el('state').value = current.state;
+      el('poseName').textContent = el('state').selectedOptions[0].text;
+      el('notice').textContent = 'Composition unchanged. ' + message;
+      studio.removeAttribute('aria-busy');
+    } else {
+      lock('Cannot open assembly. ' + message);
+    }
   }
 }
 
@@ -136,7 +177,7 @@ function start(body, signal, initial, recipe) {
   const click = (id, fn) => on(el(id), 'click', fn);
   const angles = {front: 0, side: Math.PI / 2, back: Math.PI};
   const inputs = [];
-  let view = {...initial};
+  const view = {...initial};
   el('state').disabled = false;
   on(el('state'), 'change', () => openState(el('state').value, view));
   let pending = 0;
@@ -146,7 +187,7 @@ function start(body, signal, initial, recipe) {
     pending = 0;
     if (signal.aborted) return;
     try {
-      body.draw(view.yaw, view.pitch, view.zoom, view.mask, focusPresets[view.focus].height);
+      body.draw(view.yaw, view.pitch, view.zoom, view.mask, focusPresets[view.focus].height, view.panX, view.panY);
     } catch (error) {
       lock('WebGPU stopped. Reopen the assembly to continue.');
       throw error;
@@ -166,7 +207,7 @@ function start(body, signal, initial, recipe) {
   }
   function setView(next) {
     cancelAnimationFrame(pending);
-    view = {...view, ...next};
+    Object.assign(view, next);
     draw();
   }
   function toggle(container, label, mask, count) {
@@ -181,6 +222,23 @@ function start(body, signal, initial, recipe) {
       note.title = label === 'Hair' ? 'Hair regions' : 'Meshes';
       row.append(note);
     }
+    container.append(row);
+  }
+  if (!el('layers').childElementCount) {
+    for (const [label, mask] of Object.entries(groups)) {
+      const container = document.createElement('details');
+      container.open = label !== 'Skeleton';
+      const summary = document.createElement('summary');
+      summary.textContent = label;
+      container.append(summary);
+      toggle(container, 'Entire group', mask);
+      for (const e of entries) if (e.bit & mask) toggle(container, e.name, e.bit, e.count);
+      el('layers').append(container);
+    }
+  }
+  for (const input of el('layers').querySelectorAll('input')) {
+    const mask = Number(input.value);
+    inputs.push([input, mask]);
     on(input, 'change', () => {
       const next = input.checked ? view.mask | mask : view.mask & ~mask;
       if (!next) {
@@ -191,26 +249,16 @@ function start(body, signal, initial, recipe) {
       }
       setView({...view, mask: next});
     });
-    inputs.push([input, mask]);
-    container.append(row);
-  }
-  for (const [label, mask] of Object.entries(groups)) {
-    const container = document.createElement('details');
-    container.open = label !== 'Skeleton';
-    const summary = document.createElement('summary');
-    summary.textContent = label;
-    container.append(summary);
-    toggle(container, 'Entire group', mask);
-    for (const e of entries) if (e.bit & mask) toggle(container, e.name, e.bit, e.count);
-    el('layers').append(container);
   }
   for (const [id, mask] of Object.entries(presets)) click(id, () => setView({...view, mask}));
   for (const [id, yaw] of Object.entries(angles)) click(id, () => setView({...view, yaw, pitch: 0}));
   on(el('focus'), 'change', () => {
     const focus = el('focus').value;
-    setView({focus, zoom: focusPresets[focus].zoom, pitch: 0});
+    setView({focus, zoom: focusPresets[focus].zoom, pitch: 0, panX: 0, panY: 0});
   });
-  click('reset', () => setView({focus: 'full', yaw: 0, pitch: 0, zoom: 1}));
+  click('reset', () => setView({...defaultView, mask: view.mask}));
+  const pan = el('pan');
+  click('pan', () => pan.setAttribute('aria-pressed', String(pan.getAttribute('aria-pressed') !== 'true')));
   function move(dx, dy, factor = 1) {
     const angle = view.yaw + dx;
     view.yaw = Math.atan2(Math.sin(angle), Math.cos(angle));
@@ -222,15 +270,29 @@ function start(body, signal, initial, recipe) {
   click('plus', () => move(0, 0, 1.2));
   click('minus', () => move(0, 0, 1 / 1.2));
   on(canvas, 'pointerdown', event => {
-    if (!event.isPrimary || event.button !== 0) return;
+    if (!event.isPrimary || event.button > 1) return;
+    event.preventDefault();
+    canvas.focus({preventScroll: true});
     canvas.setPointerCapture(event.pointerId);
-    drag = event;
+    drag = {
+      pointerId: event.pointerId, x: event.clientX, y: event.clientY,
+      pan: event.shiftKey || event.button === 1 || pan.getAttribute('aria-pressed') === 'true',
+    };
   });
   on(canvas, 'lostpointercapture', () => { drag = null; });
   on(canvas, 'pointermove', event => {
     if (drag?.pointerId !== event.pointerId) return;
-    move((event.clientX - drag.clientX) * .008, (event.clientY - drag.clientY) * .008);
-    drag = event;
+    const dx = event.clientX - drag.x;
+    const dy = event.clientY - drag.y;
+    drag.x = event.clientX;
+    drag.y = event.clientY;
+    if (!drag.pan) return move(-dx * .008, dy * .008);
+    // object-fit: contain adds gutters outside the WebGPU image.
+    const scale = Math.min(canvas.clientWidth / canvas.width, canvas.clientHeight / canvas.height);
+    if (scale <= 0) return;
+    view.panX = clamp(view.panX + dx / (scale * canvas.width), -.5, .5);
+    view.panY = clamp(view.panY + dy / (scale * canvas.height), -.5, .5);
+    if (!pending) pending = requestAnimationFrame(draw);
   });
   on(canvas, 'wheel', event => {
     if (event.ctrlKey) return;
@@ -248,21 +310,21 @@ function start(body, signal, initial, recipe) {
     else return;
     event.preventDefault();
   });
-  bindSeed({on, regenerate, active: activeSeed});
+  bindSeed({on, regenerate: seed => openState('', view, seed), active: activeSeed});
   if (activeSeed === null && state.startsWith('fat/')) {
     el('seedStatus').textContent = state.slice(4) + '% preset';
   }
   const changed = () => {
-    for (const card of document.querySelectorAll('#malePresets button[aria-pressed=true]')) {
-      card.setAttribute('aria-pressed','false');
-    }
     el('seedStatus').textContent = activeSeed === null ? 'Custom settings' : 'Edited seed ' + activeSeed;
   };
-  const simulation = bindSimulation({body, inventory, on, signal, recipe, changed, draw,
+  // Restore the current groom before presenting the first frame. Its
+  // initial change notification would otherwise submit the same draw twice.
+  let ready = false;
+  const simulation = bindSimulation({body, inventory, on, signal, recipe, changed,
+    draw: () => { if (ready) draw(); },
     load: key => openState(key, view)});
+  ready = true;
   const available = new Set(Array.from(el('state').options, option => option.value));
-  bindPresets({on, state, available, original: activeSeed === null,
-    load: key => openState(key, defaultView, null)});
   on(el('detail'), 'change', () => openState(state, view));
   el('poseName').textContent = el('state').selectedOptions[0].text;
   const gaze = activeSeed === null ? null : JSON.parse(body.constructor.recipe(activeSeed)).gaze;
@@ -270,7 +332,7 @@ function start(body, signal, initial, recipe) {
   if (gaze) {
     el('seedGaze').disabled = !available.has(gaze);
     el('seedGaze').textContent = 'View seeded gaze · ' + gaze.slice(5);
-    click('seedGaze', () => openState(gaze, {...defaultView, focus:'head',zoom:7}));
+    click('seedGaze', () => openState(gaze, {...defaultView, focus: 'head', zoom: focusPresets.head.zoom}));
   }
   bindExport({on, signal, inventory, render: () => {draw(); return canvas;}, recipe: () => {
     const {cuts, beard, step, beardDays, ...controls} = simulation.snapshot();

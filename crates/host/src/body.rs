@@ -44,6 +44,8 @@ fn tissue(bytes: Uint8Array, size: u32, digest: &str) -> Result<Option<Vec<u8>>,
 #[wasm_bindgen]
 pub struct Body {
     renderer: Renderer,
+    presets: Option<states::Presets>,
+    beard_pack: Vec<u8>,
     inventory: String,
     guides: Vec<Hair>,
     applied: Vec<Option<f64>>,
@@ -89,6 +91,9 @@ impl Body {
             return Err("Unexpected assembly or state size".into());
         }
         let mut body = load_reader(&manifest, Input { bytes, offset: 0 })?;
+        let mut presets = (key.is_empty() || key.starts_with("fat/"))
+            .then(|| states::Presets::capture(&body))
+            .transpose()?;
         if !key.is_empty() {
             states::apply(&mut body, &key, &changes.to_vec())?;
         }
@@ -159,18 +164,45 @@ impl Body {
             "sampledTissues":body.tissue_attributes.is_some() && (viewport || body.render_tissue_attributes.is_some())
         })
         .to_string();
-        if beard_pack.length() != 0 {
-            if beard_pack.length() as usize != human_assembly::beard::SIZE {
-                return Err("Incorrect beard pack size".into());
-            }
-            human_assembly::beard::activate(&mut body, &beard_pack.to_vec())?;
+        if let Some(rest) = &mut presets {
+            rest.take_samples(&mut body);
+        }
+        if beard_pack.length() != 0 && beard_pack.length() as usize != human_assembly::beard::SIZE {
+            return Err("Incorrect beard pack size".into());
+        }
+        let beard_pack = beard_pack.to_vec();
+        if !beard_pack.is_empty() {
+            human_assembly::beard::activate(&mut body, &beard_pack)?;
         }
         Ok(Self {
+            presets,
+            beard_pack,
             applied: vec![None; body.hair.len()],
             guides: body.hair,
             renderer,
             inventory,
         })
+    }
+
+    pub fn preset(&mut self, key: &str, changes: Uint8Array) -> Result<(), String> {
+        let presets = self
+            .presets
+            .as_mut()
+            .ok_or("Preset requires a rest assembly")?;
+        if changes.length() as u64
+            != if key.is_empty() {
+                0
+            } else {
+                states::state_bytes(key).ok_or("Unknown preset")?
+            }
+        {
+            return Err("Unexpected preset size".into());
+        }
+        let (patch, guides) = presets.stage(key, &changes.to_vec(), &self.beard_pack)?;
+        self.renderer.replace_preset(patch)?;
+        self.guides = guides;
+        self.applied.fill(None);
+        Ok(())
     }
 
     pub fn measurements(&self) -> String {
@@ -292,6 +324,7 @@ impl Body {
         self.inventory.clone()
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn draw(
         &mut self,
         yaw: f32,
@@ -299,9 +332,17 @@ impl Body {
         zoom: f32,
         mask: u32,
         focus_y: Option<f32>,
+        pan_x: Option<f32>,
+        pan_y: Option<f32>,
     ) -> Result<(), String> {
-        self.renderer
-            .draw_at(yaw, pitch, zoom, mask, focus_y.unwrap_or(0.865))
+        self.renderer.draw_panned(
+            yaw,
+            pitch,
+            zoom,
+            mask,
+            focus_y.unwrap_or(0.865),
+            [pan_x.unwrap_or_default(), pan_y.unwrap_or_default()],
+        )
     }
 }
 

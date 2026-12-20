@@ -27,13 +27,12 @@ def exercise(page, url):
     page.click("#continue")
 
     def ready():
-        page.wait_for_function("""() => !document.querySelector('#studio').hidden ||
+        page.wait_for_function("""() => document.querySelector('#studio:not([hidden]):not([aria-busy])') !== null ||
             document.querySelector('#entryStatus').classList.contains('error')""")
         assert page.is_visible("#studio"), page.inner_text("#entryStatus")
         assert page.inner_text("#resolution") == "457 / 457"
         assert page.inner_text("#vertices") == "12,471,853"
         assert page.inner_text("#triangles") == "24,886,457"
-        page.wait_for_function("""() => document.querySelectorAll('#malePresets img').length === 21""")
         assert not errors, errors
 
     def capture(name):
@@ -97,14 +96,13 @@ def exercise(page, url):
     page.click("#inspectMuscle")
     assert page.get_attribute("#muscles","aria-pressed") == "true"
     capture("walk")
-    page.locator("#library input[type=search]").fill("22")
-    page.locator("#malePresets button:visible").click()
+    page.click("label[for=viewSimulation]")
+    edit("fatValue", 22)
+    page.click("#fatApply")
     ready()
-    assert page.input_value("#state") == "fat/22" and page.url.endswith("#preset=22")
-    assert page.input_value("#seed") == ""
-    assert page.inner_text("#visible") == "26 / 26 visible"
-    page.locator("#library input[type=search]").fill("")
-    capture("preset22")
+    assert page.input_value("#state") == "fat/22"
+    assert page.get_attribute("#muscles", "aria-pressed") == "true"
+    capture("fat22")
     assert not errors, errors
     print("Seed, reference reset, trims, regrowth, nutrition, height, fat and muscles passed.")
 

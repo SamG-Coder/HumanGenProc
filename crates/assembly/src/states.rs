@@ -127,6 +127,108 @@ fn replace(
     Ok(())
 }
 
+/// Every rest composition snapshot completely replaces these four surfaces
+/// and all hair positions. A pose or an eye capture cannot use this path.
+const PRESET_IDS: &[usize] = &[57, 1000, 1001, 1652];
+
+pub struct Presets {
+    scratch: Assembly,
+    rest_meshes: Vec<Vec<[f32; 3]>>,
+    rest_guides: Vec<Vec<[f32; 3]>>,
+}
+
+impl Presets {
+    /// Retain original topology only for the affected layers. Keep mesh IDs,
+    /// layer names and original slot counts to address the tissue samples.
+    pub fn capture(base: &Assembly) -> Result<Self, String> {
+        if base.state_key.is_some() || base.quality_applied || base.meshes.len() != 2164 {
+            return Err("Composition requires the original assembly".into());
+        }
+        let meshes = base
+            .meshes
+            .iter()
+            .enumerate()
+            .map(|(i, m)| {
+                if PRESET_IDS.contains(&i) {
+                    return m.clone();
+                }
+                crate::Mesh {
+                    name: m.name.clone(),
+                    layer: m.layer.clone(),
+                    original_vertices: m.original_vertices,
+                    original_slots: m.original_slots,
+                    original_triangles: m.original_triangles,
+                    normals: vec![],
+                    vertices: vec![],
+                    triangles: vec![],
+                    polygon_indices: vec![],
+                    material_slots: vec![],
+                    materials: vec![],
+                }
+            })
+            .collect();
+        Ok(Self {
+            scratch: Assembly {
+                meshes,
+                hair: base.hair.clone(),
+                skin_attributes: None,
+                tissue_attributes: None,
+                render_tissue_attributes: None,
+                state_key: None,
+                quality_applied: false,
+            },
+            rest_meshes: PRESET_IDS
+                .iter()
+                .map(|&i| base.meshes[i].vertices.clone())
+                .collect(),
+            rest_guides: base.hair.iter().map(|g| g.positions.clone()).collect(),
+        })
+    }
+
+    /// Transfer the verified base samples after the initial GPU upload.
+    pub fn take_samples(&mut self, uploaded: &mut Assembly) {
+        self.scratch.skin_attributes = uploaded.skin_attributes.take();
+        self.scratch.tissue_attributes = uploaded.tissue_attributes.take();
+    }
+
+    /// Stage into private scratch. Returned guides include the optional
+    /// beard banks. The GPU update receives the original dormant banks.
+    pub fn stage(
+        &mut self,
+        key: &str,
+        bytes: &[u8],
+        beard: &[u8],
+    ) -> Result<(&Assembly, Vec<super::Hair>), String> {
+        let body = &mut self.scratch;
+        if key.is_empty() && bytes.is_empty() {
+            for (&i, original) in PRESET_IDS.iter().zip(&self.rest_meshes) {
+                body.meshes[i].vertices.clone_from(original);
+            }
+            for (g, original) in body.hair.iter_mut().zip(&self.rest_guides) {
+                g.positions.clone_from(original);
+            }
+            body.state_key = None;
+        } else {
+            if !key.starts_with("fat/") || changed(key) != Some(PRESET_IDS) {
+                return Err("Not a complete composition preset".into());
+            }
+            // All changed arrays are absolute and exhaustive. The decoder
+            // stages and validates the entire new stream before replacing any.
+            body.state_key = None;
+            apply(body, key, bytes)?;
+        }
+        let original = body.hair.clone();
+        let result = if beard.is_empty() {
+            Ok(())
+        } else {
+            super::beard::activate(body, beard)
+        };
+        let guides = std::mem::replace(&mut body.hair, original);
+        result?;
+        Ok((body, guides))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -150,9 +252,53 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "requires private assembly and states"]
+    fn sparse_presets_match_absolute_captures_and_restore_rest() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.local");
+        let m = std::fs::read_to_string(dir.join("assembly/manifest.json")).unwrap();
+        let mut base = crate::load_reader(
+            &m,
+            std::fs::File::open(dir.join("assembly/data.bin")).unwrap(),
+        )
+        .unwrap();
+        let mut presets = Presets::capture(&base).unwrap();
+        assert!(presets.stage("eyes/rest", &[], &[]).is_err());
+        let expected: Vec<_> = PRESET_IDS
+            .iter()
+            .map(|&id| base.meshes[id].vertices.clone())
+            .collect();
+        let rest = base.hair.clone();
+        for key in ["fat/13", "fat/32", "fat/17"] {
+            let mut bytes = std::fs::read(dir.join(format!("{key}.bin"))).unwrap();
+            base.state_key = None;
+            apply(&mut base, key, &bytes).unwrap();
+            bytes[0] ^= 1;
+            assert!(presets.stage(key, &bytes, &[]).is_err());
+            bytes[0] ^= 1;
+            let (patch, guides) = presets.stage(key, &bytes, &[]).unwrap();
+            for &i in PRESET_IDS {
+                assert_eq!(patch.meshes[i].vertices, base.meshes[i].vertices);
+            }
+            for (g, r) in guides.iter().zip(&base.hair) {
+                assert_eq!(g.positions, r.positions);
+            }
+        }
+        let (patch, guides) = presets.stage("", &[], &[]).unwrap();
+        for (&i, original) in PRESET_IDS.iter().zip(expected) {
+            assert_eq!(patch.meshes[i].vertices, original);
+        }
+        for (g, r) in guides.iter().zip(&rest) {
+            assert_eq!(g.positions, r.positions);
+        }
+    }
+
+    #[test]
     fn state_table_integrity() {
         assert!(!keys().is_empty());
         for (key, e) in table() {
+            if key.starts_with("fat/") {
+                assert_eq!(e.meshes, PRESET_IDS);
+            }
             assert!(key.split_once('/').is_some());
             assert!(e.sha256.len() == 64 && e.sha256.bytes().all(|v| v.is_ascii_hexdigit()));
             assert!(e.bytes >= 1_433_542 * 12 && e.bytes <= (6_730_790 + 1_433_542) * 12);

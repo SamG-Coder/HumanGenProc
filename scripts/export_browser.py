@@ -20,7 +20,8 @@ def check_image(path, extension):
         band = frame.crop((540, 642, 560, 656)).getextrema()
         assert band[3] == (255, 255), band
         tolerance = 3 if extension == "webp" else 1
-        assert all(89 - tolerance <= lo <= hi <= 89 + tolerance for lo, hi in band[:3]), band
+        assert all(value - tolerance <= lo <= hi <= value + tolerance
+                   for (lo, hi), value in zip(band[:3], (170, 118, 92))), band
         lo, hi = frame.convert("L").getextrema()
         assert hi - lo > 100, "Empty viewport"
 
@@ -46,15 +47,14 @@ def exercise(page, url):
     page.set_default_timeout(90000)
     page.goto(url + "#seed=334", wait_until="networkidle")
     assert page.is_disabled("#continue") and page.is_hidden("#studio")
-    assert page.is_hidden("#exportMenu") and not page.locator("#library img").count()
+    assert page.is_hidden("#exportMenu")
     assert not any(path.startswith(("/local/", "/pkg/")) for path in gets), gets
     assert page.request.get(url + "local/manifest.json").status == 403
-    assert page.request.get(url + "local/presets/14.png").status == 403
     page.check("#age")
     page.click("#continue")
 
     def ready(detail, vertices, triangles):
-        page.wait_for_function("""() => !document.querySelector('#studio').hidden ||
+        page.wait_for_function("""() => document.querySelector('#studio:not([hidden]):not([aria-busy])') !== null ||
             document.querySelector('#entryStatus').classList.contains('error')""")
         assert page.is_visible("#studio"), page.text_content("#entryStatus")
         assert page.input_value("#detail") == detail
@@ -63,10 +63,8 @@ def exercise(page, url):
         assert page.text_content("#vertices") == vertices
         assert page.text_content("#triangles") == triangles
         assert page.text_content("#meshes") == "2,164"
-        page.wait_for_function("""() => {
-            const images = Array.from(document.querySelectorAll('#library img'));
-            return images.length === 21 && images.every(i => i.complete && i.naturalWidth > 0);
-        }""")
+        assert not page.locator("#malePresets").count()
+        assert not any(path.startswith("/local/presets/") for path in gets)
         assert not errors, errors
         print(detail, vertices, triangles, flush=True)
 
@@ -102,7 +100,7 @@ def exercise(page, url):
         assert sum(int(row[key]) for row in rows) == total, key
     check_rig(download("glb").read_bytes())
     assert not errors, errors
-    print("Gate, presets, detail cache and five studio downloads passed.")
+    print("Gate, detail cache and five studio downloads passed.")
 
 
 if __name__ == "__main__":

@@ -198,7 +198,7 @@ function start(studio, signal) {
   on(canvas, 'lostpointercapture', () => { drag = null; });
   on(canvas, 'pointermove', event => {
     if (drag?.pointerId !== event.pointerId) return;
-    move((event.clientX - drag.clientX) * .008, (event.clientY - drag.clientY) * .008);
+    move((drag.clientX - event.clientX) * .008, (event.clientY - drag.clientY) * .008);
     drag = event;
   });
   on(canvas, 'wheel', event => {
