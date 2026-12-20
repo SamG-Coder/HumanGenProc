@@ -1,0 +1,36 @@
+{
+  "bones_used": 180,
+  "files": {
+    "1.bin": "6940b7095b9744f05484d624893cbf664bfef8671ea0a8b57e7a6f6da5273329",
+    "18.bin": "04f420874def570f63e6101a562e72a3209201244653d584a2fac3e60ace81c5",
+    "35.bin": "aab2b2f260d6847e7827dc3b0b78e34c4e7a8d5cff10e54e2b4bc37af541c836",
+    "bind.bin": "f8139aa01b22c91c0b0889d3f917d4bae98c323c6da79955f1ac76edf90d3a9d"
+  },
+  "index_sha256": "3c99b3218c8dc7aa5c5e0f27289fbeaabce6c117fa0e1329913aa0977e285313",
+  "influences": 5083686,
+  "meshes": 615,
+  "node_prepasses": 20,
+  "poses": {
+    "1": {
+      "max_mm": 0.000617677,
+      "max_scale_deviation": 1.430511474609375e-06,
+      "moved_over_0.01mm": 615,
+      "rms_mm": 0.000131035
+    },
+    "18": {
+      "max_mm": 0.00057157,
+      "max_scale_deviation": 1.3113021850585938e-06,
+      "moved_over_0.01mm": 615,
+      "rms_mm": 0.000168248
+    },
+    "35": {
+      "max_mm": 0.000537505,
+      "max_scale_deviation": 1.430511474609375e-06,
+      "moved_over_0.01mm": 615,
+      "rms_mm": 0.000119533
+    }
+  },
+  "shape_keys": 0,
+  "single_bone_meshes": 55,
+  "vertices": 1067517
+}
