@@ -1,0 +1,108 @@
+{
+  "affected_meshes": 0,
+  "archived_controls": 165,
+  "archived_nodes": 486,
+  "base_vertices": 2421607,
+  "bindings": {
+    "indirect": 2,
+    "rigid": 218,
+    "via_helper": 22,
+    "weighted": 1922
+  },
+  "bones": 532,
+  "census_sha256": "33983c887652fda6879ae2ba79a58c662d8287fa2e8e174610f19bd1cacede8a",
+  "deform_bones": 218,
+  "drivers": 549,
+  "frame": 240,
+  "largest_head_delta_mm": 6.134790750707001e-05,
+  "largest_tail_delta_mm": 6.17540625027682e-05,
+  "layers": {
+    "Arm and forearm": {
+      "rigid": 6
+    },
+    "Cranium": {
+      "rigid": 1
+    },
+    "Dentition": {
+      "rigid": 32
+    },
+    "Face": {
+      "rigid": 1
+    },
+    "Foot": {
+      "rigid": 52
+    },
+    "Hand": {
+      "rigid": 54
+    },
+    "Hyoid bone": {
+      "rigid": 1
+    },
+    "Middle ear": {
+      "rigid": 6
+    },
+    "Pelvic girdle": {
+      "rigid": 2
+    },
+    "Shoulder girdle": {
+      "rigid": 4
+    },
+    "Spine": {
+      "rigid": 26
+    },
+    "T01   Cartilage": {
+      "weighted": 31
+    },
+    "T02   Adipose": {
+      "weighted": 1
+    },
+    "T03   Joint tissues": {
+      "weighted": 409
+    },
+    "T04   Muscles and tendons": {
+      "weighted": 615
+    },
+    "T05   Heart and vessels": {
+      "weighted": 127
+    },
+    "T06   Lymphatic": {
+      "weighted": 157
+    },
+    "T07   Neural and sensory": {
+      "via_helper": 20,
+      "weighted": 425
+    },
+    "T08   Viscera": {
+      "weighted": 100
+    },
+    "T09   Skin": {
+      "weighted": 1
+    },
+    "T10   Fascia and coverings": {
+      "weighted": 56
+    },
+    "T11   Ocular lining estimates": {
+      "indirect": 2
+    },
+    "T12   Bulbar surface estimates": {
+      "via_helper": 2
+    },
+    "Thigh knee and leg": {
+      "rigid": 8
+    },
+    "Thorax": {
+      "rigid": 25
+    }
+  },
+  "limit_or_default_differences": 0,
+  "linked_rigid_bones": 218,
+  "meshes": 2164,
+  "no_driver_reference": 0,
+  "nonunit": 0,
+  "parent_differences": 0,
+  "pose_constraints": {
+    "COPY_ROTATION": 2
+  },
+  "source": "1fb2fa41a069888b3f5f429379d7bd1f6a44af9ea51fe9ce07330ed692ed4730",
+  "unweighted": 0
+}
