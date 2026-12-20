@@ -1,0 +1,207 @@
+bone,side,region,initial_review,review_3d_basis,node_kind,mesh,collection,mesh_parent,nearest_joint
+Frontal,midline,Cranium,blocked,Anatomical estimate,region,Cranium,Cranium,M | Cranium over C1,M | Cranium over C1
+Occipital,midline,Cranium,blocked,Anatomical estimate,region,Cranium,Cranium,M | Cranium over C1,M | Cranium over C1
+Sphenoid,midline,Cranium,blocked,Anatomical estimate,region,Cranium,Cranium,M | Cranium over C1,M | Cranium over C1
+Ethmoid,midline,Cranium,blocked,Anatomical estimate,region,Cranium,Cranium,M | Cranium over C1,M | Cranium over C1
+Parietal - left,left,Cranium,blocked,Anatomical estimate,region,Cranium,Cranium,M | Cranium over C1,M | Cranium over C1
+Temporal - left,left,Cranium,blocked,Anatomical estimate,region,Cranium,Cranium,M | Cranium over C1,M | Cranium over C1
+Parietal - right,right,Cranium,blocked,Anatomical estimate,region,Cranium,Cranium,M | Cranium over C1,M | Cranium over C1
+Temporal - right,right,Cranium,blocked,Anatomical estimate,region,Cranium,Cranium,M | Cranium over C1,M | Cranium over C1
+Mandible,midline,Face,blocked,Anatomical estimate,mesh,Mandible,Face,M | Temporomandibular,M | Temporomandibular
+Vomer,midline,Face,blocked,Anatomical estimate,region,Cranium,Cranium,M | Cranium over C1,M | Cranium over C1
+Maxilla - left,left,Face,blocked,Anatomical estimate,region,Cranium,Cranium,M | Cranium over C1,M | Cranium over C1
+Nasal - left,left,Face,blocked,Anatomical estimate,region,Cranium,Cranium,M | Cranium over C1,M | Cranium over C1
+Lacrimal - left,left,Face,blocked,Anatomical estimate,region,Cranium,Cranium,M | Cranium over C1,M | Cranium over C1
+Zygomatic - left,left,Face,blocked,Anatomical estimate,region,Cranium,Cranium,M | Cranium over C1,M | Cranium over C1
+Palatine - left,left,Face,blocked,Anatomical estimate,region,Cranium,Cranium,M | Cranium over C1,M | Cranium over C1
+Inferior nasal concha - left,left,Face,blocked,Anatomical estimate,region,Cranium,Cranium,M | Cranium over C1,M | Cranium over C1
+Maxilla - right,right,Face,blocked,Anatomical estimate,region,Cranium,Cranium,M | Cranium over C1,M | Cranium over C1
+Nasal - right,right,Face,blocked,Anatomical estimate,region,Cranium,Cranium,M | Cranium over C1,M | Cranium over C1
+Lacrimal - right,right,Face,blocked,Anatomical estimate,region,Cranium,Cranium,M | Cranium over C1,M | Cranium over C1
+Zygomatic - right,right,Face,blocked,Anatomical estimate,region,Cranium,Cranium,M | Cranium over C1,M | Cranium over C1
+Palatine - right,right,Face,blocked,Anatomical estimate,region,Cranium,Cranium,M | Cranium over C1,M | Cranium over C1
+Inferior nasal concha - right,right,Face,blocked,Anatomical estimate,region,Cranium,Cranium,M | Cranium over C1,M | Cranium over C1
+Malleus - left,left,Middle ear,blocked,Anatomical estimate,mesh,Malleus - left,Middle ear,M | Malleus - left,M | Malleus - left
+Incus - left,left,Middle ear,blocked,Anatomical estimate,mesh,Incus - left,Middle ear,M | Incus - left,M | Incus - left
+Stapes - left,left,Middle ear,blocked,Anatomical estimate,mesh,Stapes - left,Middle ear,M | Stapes - left,M | Stapes - left
+Malleus - right,right,Middle ear,blocked,Anatomical estimate,mesh,Malleus - right,Middle ear,M | Malleus - right,M | Malleus - right
+Incus - right,right,Middle ear,blocked,Anatomical estimate,mesh,Incus - right,Middle ear,M | Incus - right,M | Incus - right
+Stapes - right,right,Middle ear,blocked,Anatomical estimate,mesh,Stapes - right,Middle ear,M | Stapes - right,M | Stapes - right
+Hyoid,midline,Hyoid bone,blocked,Anatomical estimate,mesh,Hyoid,Hyoid bone,M | Hyoid glide,M | Hyoid glide
+C1,midline,Spine,blocked,Anatomical estimate,mesh,C1,Spine,M | C1 over C2,M | C1 over C2
+C2,midline,Spine,blocked,Anatomical estimate,mesh,C2,Spine,M | C2 over C3,M | C2 over C3
+C3,midline,Spine,blocked,Anatomical estimate,mesh,C3,Spine,M | C3 over C4,M | C3 over C4
+C4,midline,Spine,blocked,Anatomical estimate,mesh,C4,Spine,M | C4 over C5,M | C4 over C5
+C5,midline,Spine,blocked,Anatomical estimate,mesh,C5,Spine,M | C5 over C6,M | C5 over C6
+C6,midline,Spine,blocked,Anatomical estimate,mesh,C6,Spine,M | C6 over C7,M | C6 over C7
+C7,midline,Spine,blocked,Anatomical estimate,mesh,C7,Spine,M | C7 over T1,M | C7 over T1
+T1,midline,Spine,blocked,Anatomical estimate,mesh,T1,Spine,M | T1 over T2,M | T1 over T2
+T2,midline,Spine,blocked,Anatomical estimate,mesh,T2,Spine,M | T2 over T3,M | T2 over T3
+T3,midline,Spine,blocked,Anatomical estimate,mesh,T3,Spine,M | T3 over T4,M | T3 over T4
+T4,midline,Spine,blocked,Anatomical estimate,mesh,T4,Spine,M | T4 over T5,M | T4 over T5
+T5,midline,Spine,blocked,Anatomical estimate,mesh,T5,Spine,M | T5 over T6,M | T5 over T6
+T6,midline,Spine,blocked,Anatomical estimate,mesh,T6,Spine,M | T6 over T7,M | T6 over T7
+T7,midline,Spine,blocked,Anatomical estimate,mesh,T7,Spine,M | T7 over T8,M | T7 over T8
+T8,midline,Spine,blocked,Anatomical estimate,mesh,T8,Spine,M | T8 over T9,M | T8 over T9
+T9,midline,Spine,blocked,Anatomical estimate,mesh,T9,Spine,M | T9 over T10,M | T9 over T10
+T10,midline,Spine,blocked,Anatomical estimate,mesh,T10,Spine,M | T10 over T11,M | T10 over T11
+T11,midline,Spine,blocked,Anatomical estimate,mesh,T11,Spine,M | T11 over T12,M | T11 over T12
+T12,midline,Spine,blocked,Anatomical estimate,mesh,T12,Spine,M | T12 over L1,M | T12 over L1
+L1,midline,Spine,blocked,Anatomical estimate,mesh,L1,Spine,M | L1 over L2,M | L1 over L2
+L2,midline,Spine,blocked,Anatomical estimate,mesh,L2,Spine,M | L2 over L3,M | L2 over L3
+L3,midline,Spine,blocked,Anatomical estimate,mesh,L3,Spine,M | L3 over L4,M | L3 over L4
+L4,midline,Spine,blocked,Anatomical estimate,mesh,L4,Spine,M | L4 over L5,M | L4 over L5
+L5,midline,Spine,blocked,Anatomical estimate,mesh,L5,Spine,M | L5 over Sacrum,M | L5 over Sacrum
+Sacrum,midline,Spine,blocked,Anatomical estimate,mesh,Sacrum,Spine,M | SI,M | SI
+Coccyx,midline,Spine,blocked,Anatomical estimate,mesh,Coccyx,Spine,M | S5 Co1,M | S5 Co1
+Sternum,midline,Thorax,blocked,Anatomical estimate,mesh,Sternum,Thorax,M | Sternal rise,M | Sternal rise
+Rib 1 - left,left,Thorax,blocked,Anatomical estimate,mesh,Rib 1 - left,Thorax,M | Rib 1 - left,M | Rib 1 - left
+Rib 2 - left,left,Thorax,blocked,Anatomical estimate,mesh,Rib 2 - left,Thorax,M | Rib 2 - left,M | Rib 2 - left
+Rib 3 - left,left,Thorax,blocked,Anatomical estimate,mesh,Rib 3 - left,Thorax,M | Rib 3 - left,M | Rib 3 - left
+Rib 4 - left,left,Thorax,blocked,Anatomical estimate,mesh,Rib 4 - left,Thorax,M | Rib 4 - left,M | Rib 4 - left
+Rib 5 - left,left,Thorax,blocked,Anatomical estimate,mesh,Rib 5 - left,Thorax,M | Rib 5 - left,M | Rib 5 - left
+Rib 6 - left,left,Thorax,blocked,Anatomical estimate,mesh,Rib 6 - left,Thorax,M | Rib 6 - left,M | Rib 6 - left
+Rib 7 - left,left,Thorax,blocked,Anatomical estimate,mesh,Rib 7 - left,Thorax,M | Rib 7 - left,M | Rib 7 - left
+Rib 8 - left,left,Thorax,blocked,Anatomical estimate,mesh,Rib 8 - left,Thorax,M | Rib 8 - left,M | Rib 8 - left
+Rib 9 - left,left,Thorax,blocked,Anatomical estimate,mesh,Rib 9 - left,Thorax,M | Rib 9 - left,M | Rib 9 - left
+Rib 10 - left,left,Thorax,blocked,Anatomical estimate,mesh,Rib 10 - left,Thorax,M | Rib 10 - left,M | Rib 10 - left
+Rib 11 - left,left,Thorax,blocked,Anatomical estimate,mesh,Rib 11 - left,Thorax,M | Rib 11 - left,M | Rib 11 - left
+Rib 12 - left,left,Thorax,blocked,Anatomical estimate,mesh,Rib 12 - left,Thorax,M | Rib 12 - left,M | Rib 12 - left
+Rib 1 - right,right,Thorax,blocked,Anatomical estimate,mesh,Rib 1 - right,Thorax,M | Rib 1 - right,M | Rib 1 - right
+Rib 2 - right,right,Thorax,blocked,Anatomical estimate,mesh,Rib 2 - right,Thorax,M | Rib 2 - right,M | Rib 2 - right
+Rib 3 - right,right,Thorax,blocked,Anatomical estimate,mesh,Rib 3 - right,Thorax,M | Rib 3 - right,M | Rib 3 - right
+Rib 4 - right,right,Thorax,blocked,Anatomical estimate,mesh,Rib 4 - right,Thorax,M | Rib 4 - right,M | Rib 4 - right
+Rib 5 - right,right,Thorax,blocked,Anatomical estimate,mesh,Rib 5 - right,Thorax,M | Rib 5 - right,M | Rib 5 - right
+Rib 6 - right,right,Thorax,blocked,Anatomical estimate,mesh,Rib 6 - right,Thorax,M | Rib 6 - right,M | Rib 6 - right
+Rib 7 - right,right,Thorax,blocked,Anatomical estimate,mesh,Rib 7 - right,Thorax,M | Rib 7 - right,M | Rib 7 - right
+Rib 8 - right,right,Thorax,blocked,Anatomical estimate,mesh,Rib 8 - right,Thorax,M | Rib 8 - right,M | Rib 8 - right
+Rib 9 - right,right,Thorax,blocked,Anatomical estimate,mesh,Rib 9 - right,Thorax,M | Rib 9 - right,M | Rib 9 - right
+Rib 10 - right,right,Thorax,blocked,Anatomical estimate,mesh,Rib 10 - right,Thorax,M | Rib 10 - right,M | Rib 10 - right
+Rib 11 - right,right,Thorax,blocked,Anatomical estimate,mesh,Rib 11 - right,Thorax,M | Rib 11 - right,M | Rib 11 - right
+Rib 12 - right,right,Thorax,blocked,Anatomical estimate,mesh,Rib 12 - right,Thorax,M | Rib 12 - right,M | Rib 12 - right
+Scapula - left,left,Shoulder girdle,blocked,Anatomical estimate,mesh,Scapula - left,Shoulder girdle,M | ST 3.L,M | ST 3.L
+Clavicle - left,left,Shoulder girdle,blocked,Photograph-constrained estimate,mesh,Clavicle - left,Shoulder girdle,M | SC 3.L,M | SC 3.L
+Scapula - right,right,Shoulder girdle,blocked,Anatomical estimate,mesh,Scapula - right,Shoulder girdle,M | ST 3.R,M | ST 3.R
+Clavicle - right,right,Shoulder girdle,blocked,Photograph-constrained estimate,mesh,Clavicle - right,Shoulder girdle,M | SC 3.R,M | SC 3.R
+Humerus - left,left,Arm and forearm,blocked,Photograph-constrained estimate,mesh,Humerus - left,Arm and forearm,M | HT 5.L,M | HT 5.L
+Radius - left,left,Arm and forearm,blocked,Photograph-constrained estimate,mesh,Radius - left,Arm and forearm,M | Radioulnar.L,M | Radioulnar.L
+Ulna - left,left,Arm and forearm,blocked,Photograph-constrained estimate,mesh,Ulna - left,Arm and forearm,M | Elbow.L,M | Elbow.L
+Humerus - right,right,Arm and forearm,blocked,Photograph-constrained estimate,mesh,Humerus - right,Arm and forearm,M | HT 5.R,M | HT 5.R
+Radius - right,right,Arm and forearm,blocked,Photograph-constrained estimate,mesh,Radius - right,Arm and forearm,M | Radioulnar.R,M | Radioulnar.R
+Ulna - right,right,Arm and forearm,blocked,Photograph-constrained estimate,mesh,Ulna - right,Arm and forearm,M | Elbow.R,M | Elbow.R
+Scaphoid - left,left,Hand,blocked,Anatomical estimate,mesh,Scaphoid - left,Hand,M | Scaphoid.L,M | Scaphoid.L
+Lunate - left,left,Hand,blocked,Anatomical estimate,mesh,Lunate - left,Hand,M | Lunate.L,M | Lunate.L
+Triquetrum - left,left,Hand,blocked,Anatomical estimate,mesh,Triquetrum - left,Hand,M | Triquetrum.L,M | Triquetrum.L
+Pisiform - left,left,Hand,blocked,Anatomical estimate,mesh,Pisiform - left,Hand,M | Pisiform.L,M | Pisiform.L
+Trapezium - left,left,Hand,blocked,Anatomical estimate,mesh,Trapezium - left,Hand,M | Distal row.L,M | Distal row.L
+Trapezoid - left,left,Hand,blocked,Anatomical estimate,mesh,Trapezoid - left,Hand,M | Distal row.L,M | Distal row.L
+Capitate - left,left,Hand,blocked,Anatomical estimate,mesh,Capitate - left,Hand,M | Distal row.L,M | Distal row.L
+Hamate - left,left,Hand,blocked,Anatomical estimate,mesh,Hamate - left,Hand,M | Distal row.L,M | Distal row.L
+Metacarpal 1 - left,left,Hand,blocked,Anatomical estimate,mesh,Metacarpal 1 - left,Hand,M | CMC1.L,M | CMC1.L
+Metacarpal 2 - left,left,Hand,blocked,Anatomical estimate,mesh,Metacarpal 2 - left,Hand,Trapezoid - left,M | Distal row.L
+Metacarpal 3 - left,left,Hand,blocked,Anatomical estimate,mesh,Metacarpal 3 - left,Hand,Capitate - left,M | Distal row.L
+Metacarpal 4 - left,left,Hand,blocked,Anatomical estimate,mesh,Metacarpal 4 - left,Hand,M | CMC4.L,M | CMC4.L
+Metacarpal 5 - left,left,Hand,blocked,Anatomical estimate,mesh,Metacarpal 5 - left,Hand,M | CMC5.L,M | CMC5.L
+proximal hand phalanx 1 - left,left,Hand,blocked,Anatomical estimate,mesh,proximal hand phalanx 1 - left,Hand,M | Thumb MCP.L,M | Thumb MCP.L
+proximal hand phalanx 2 - left,left,Hand,blocked,Anatomical estimate,mesh,proximal hand phalanx 2 - left,Hand,M | Hand 2 MCP.L,M | Hand 2 MCP.L
+proximal hand phalanx 3 - left,left,Hand,blocked,Anatomical estimate,mesh,proximal hand phalanx 3 - left,Hand,M | Hand 3 MCP.L,M | Hand 3 MCP.L
+proximal hand phalanx 4 - left,left,Hand,blocked,Anatomical estimate,mesh,proximal hand phalanx 4 - left,Hand,M | Hand 4 MCP.L,M | Hand 4 MCP.L
+proximal hand phalanx 5 - left,left,Hand,blocked,Anatomical estimate,mesh,proximal hand phalanx 5 - left,Hand,M | Hand 5 MCP.L,M | Hand 5 MCP.L
+middle hand phalanx 2 - left,left,Hand,blocked,Anatomical estimate,mesh,middle hand phalanx 2 - left,Hand,M | Hand 2 PIP.L,M | Hand 2 PIP.L
+middle hand phalanx 3 - left,left,Hand,blocked,Anatomical estimate,mesh,middle hand phalanx 3 - left,Hand,M | Hand 3 PIP.L,M | Hand 3 PIP.L
+middle hand phalanx 4 - left,left,Hand,blocked,Anatomical estimate,mesh,middle hand phalanx 4 - left,Hand,M | Hand 4 PIP.L,M | Hand 4 PIP.L
+middle hand phalanx 5 - left,left,Hand,blocked,Anatomical estimate,mesh,middle hand phalanx 5 - left,Hand,M | Hand 5 PIP.L,M | Hand 5 PIP.L
+distal hand phalanx 1 - left,left,Hand,blocked,Anatomical estimate,mesh,distal hand phalanx 1 - left,Hand,M | Thumb IP.L,M | Thumb IP.L
+distal hand phalanx 2 - left,left,Hand,blocked,Anatomical estimate,mesh,distal hand phalanx 2 - left,Hand,M | Hand 2 DIP.L,M | Hand 2 DIP.L
+distal hand phalanx 3 - left,left,Hand,blocked,Anatomical estimate,mesh,distal hand phalanx 3 - left,Hand,M | Hand 3 DIP.L,M | Hand 3 DIP.L
+distal hand phalanx 4 - left,left,Hand,blocked,Anatomical estimate,mesh,distal hand phalanx 4 - left,Hand,M | Hand 4 DIP.L,M | Hand 4 DIP.L
+distal hand phalanx 5 - left,left,Hand,blocked,Anatomical estimate,mesh,distal hand phalanx 5 - left,Hand,M | Hand 5 DIP.L,M | Hand 5 DIP.L
+Scaphoid - right,right,Hand,blocked,Anatomical estimate,mesh,Scaphoid - right,Hand,M | Scaphoid.R,M | Scaphoid.R
+Lunate - right,right,Hand,blocked,Anatomical estimate,mesh,Lunate - right,Hand,M | Lunate.R,M | Lunate.R
+Triquetrum - right,right,Hand,blocked,Anatomical estimate,mesh,Triquetrum - right,Hand,M | Triquetrum.R,M | Triquetrum.R
+Pisiform - right,right,Hand,blocked,Anatomical estimate,mesh,Pisiform - right,Hand,M | Pisiform.R,M | Pisiform.R
+Trapezium - right,right,Hand,blocked,Anatomical estimate,mesh,Trapezium - right,Hand,M | Distal row.R,M | Distal row.R
+Trapezoid - right,right,Hand,blocked,Anatomical estimate,mesh,Trapezoid - right,Hand,M | Distal row.R,M | Distal row.R
+Capitate - right,right,Hand,blocked,Anatomical estimate,mesh,Capitate - right,Hand,M | Distal row.R,M | Distal row.R
+Hamate - right,right,Hand,blocked,Anatomical estimate,mesh,Hamate - right,Hand,M | Distal row.R,M | Distal row.R
+Metacarpal 1 - right,right,Hand,blocked,Anatomical estimate,mesh,Metacarpal 1 - right,Hand,M | CMC1.R,M | CMC1.R
+Metacarpal 2 - right,right,Hand,blocked,Anatomical estimate,mesh,Metacarpal 2 - right,Hand,Trapezoid - right,M | Distal row.R
+Metacarpal 3 - right,right,Hand,blocked,Anatomical estimate,mesh,Metacarpal 3 - right,Hand,Capitate - right,M | Distal row.R
+Metacarpal 4 - right,right,Hand,blocked,Anatomical estimate,mesh,Metacarpal 4 - right,Hand,M | CMC4.R,M | CMC4.R
+Metacarpal 5 - right,right,Hand,blocked,Anatomical estimate,mesh,Metacarpal 5 - right,Hand,M | CMC5.R,M | CMC5.R
+proximal hand phalanx 1 - right,right,Hand,blocked,Anatomical estimate,mesh,proximal hand phalanx 1 - right,Hand,M | Thumb MCP.R,M | Thumb MCP.R
+proximal hand phalanx 2 - right,right,Hand,blocked,Anatomical estimate,mesh,proximal hand phalanx 2 - right,Hand,M | Hand 2 MCP.R,M | Hand 2 MCP.R
+proximal hand phalanx 3 - right,right,Hand,blocked,Anatomical estimate,mesh,proximal hand phalanx 3 - right,Hand,M | Hand 3 MCP.R,M | Hand 3 MCP.R
+proximal hand phalanx 4 - right,right,Hand,blocked,Anatomical estimate,mesh,proximal hand phalanx 4 - right,Hand,M | Hand 4 MCP.R,M | Hand 4 MCP.R
+proximal hand phalanx 5 - right,right,Hand,blocked,Anatomical estimate,mesh,proximal hand phalanx 5 - right,Hand,M | Hand 5 MCP.R,M | Hand 5 MCP.R
+middle hand phalanx 2 - right,right,Hand,blocked,Anatomical estimate,mesh,middle hand phalanx 2 - right,Hand,M | Hand 2 PIP.R,M | Hand 2 PIP.R
+middle hand phalanx 3 - right,right,Hand,blocked,Anatomical estimate,mesh,middle hand phalanx 3 - right,Hand,M | Hand 3 PIP.R,M | Hand 3 PIP.R
+middle hand phalanx 4 - right,right,Hand,blocked,Anatomical estimate,mesh,middle hand phalanx 4 - right,Hand,M | Hand 4 PIP.R,M | Hand 4 PIP.R
+middle hand phalanx 5 - right,right,Hand,blocked,Anatomical estimate,mesh,middle hand phalanx 5 - right,Hand,M | Hand 5 PIP.R,M | Hand 5 PIP.R
+distal hand phalanx 1 - right,right,Hand,blocked,Anatomical estimate,mesh,distal hand phalanx 1 - right,Hand,M | Thumb IP.R,M | Thumb IP.R
+distal hand phalanx 2 - right,right,Hand,blocked,Anatomical estimate,mesh,distal hand phalanx 2 - right,Hand,M | Hand 2 DIP.R,M | Hand 2 DIP.R
+distal hand phalanx 3 - right,right,Hand,blocked,Anatomical estimate,mesh,distal hand phalanx 3 - right,Hand,M | Hand 3 DIP.R,M | Hand 3 DIP.R
+distal hand phalanx 4 - right,right,Hand,blocked,Anatomical estimate,mesh,distal hand phalanx 4 - right,Hand,M | Hand 4 DIP.R,M | Hand 4 DIP.R
+distal hand phalanx 5 - right,right,Hand,blocked,Anatomical estimate,mesh,distal hand phalanx 5 - right,Hand,M | Hand 5 DIP.R,M | Hand 5 DIP.R
+Hip bone - left,left,Pelvic girdle,blocked,Anatomical estimate,mesh,Hip bone - left,Pelvic girdle,M | Pelvis,M | Pelvis
+Hip bone - right,right,Pelvic girdle,blocked,Anatomical estimate,mesh,Hip bone - right,Pelvic girdle,M | Pelvis,M | Pelvis
+Femur - left,left,Thigh knee and leg,blocked,Photograph-constrained estimate,mesh,Femur - left,Thigh knee and leg,M | Thigh axis.L,M | Thigh axis.L
+Patella - left,left,Thigh knee and leg,blocked,Photograph-constrained estimate,mesh,Patella - left,Thigh knee and leg,M | Patella.L,M | Patella.L
+Tibia - left,left,Thigh knee and leg,blocked,Photograph-constrained estimate,mesh,Tibia - left,Thigh knee and leg,M | Tibial glide.L,M | Tibial glide.L
+Fibula - left,left,Thigh knee and leg,blocked,Photograph-constrained estimate,mesh,Fibula - left,Thigh knee and leg,M | Distal tibiofibular.L,M | Distal tibiofibular.L
+Femur - right,right,Thigh knee and leg,blocked,Photograph-constrained estimate,mesh,Femur - right,Thigh knee and leg,M | Thigh axis.R,M | Thigh axis.R
+Patella - right,right,Thigh knee and leg,blocked,Photograph-constrained estimate,mesh,Patella - right,Thigh knee and leg,M | Patella.R,M | Patella.R
+Tibia - right,right,Thigh knee and leg,blocked,Photograph-constrained estimate,mesh,Tibia - right,Thigh knee and leg,M | Tibial glide.R,M | Tibial glide.R
+Fibula - right,right,Thigh knee and leg,blocked,Anatomical estimate,mesh,Fibula - right,Thigh knee and leg,M | Distal tibiofibular.R,M | Distal tibiofibular.R
+Talus - left,left,Foot,blocked,Anatomical estimate,mesh,Talus - left,Foot,M | Talocrural.L,M | Talocrural.L
+Calcaneus - left,left,Foot,blocked,Anatomical estimate,mesh,Calcaneus - left,Foot,M | Subtalar.L,M | Subtalar.L
+Navicular - left,left,Foot,blocked,Anatomical estimate,mesh,Navicular - left,Foot,M | Navicular.L,M | Navicular.L
+Cuboid - left,left,Foot,blocked,Anatomical estimate,mesh,Cuboid - left,Foot,M | Cuboid.L,M | Cuboid.L
+Medial cuneiform - left,left,Foot,blocked,Anatomical estimate,mesh,Medial cuneiform - left,Foot,M | Medial cuneiform.L,M | Medial cuneiform.L
+Intermediate cuneiform - left,left,Foot,blocked,Anatomical estimate,mesh,Intermediate cuneiform - left,Foot,M | Intermediate cuneiform.L,M | Intermediate cuneiform.L
+Lateral cuneiform - left,left,Foot,blocked,Anatomical estimate,mesh,Lateral cuneiform - left,Foot,M | Lateral cuneiform.L,M | Lateral cuneiform.L
+Metatarsal 1 - left,left,Foot,blocked,Anatomical estimate,mesh,Metatarsal 1 - left,Foot,M | TMT 1.L,M | TMT 1.L
+Metatarsal 2 - left,left,Foot,blocked,Anatomical estimate,mesh,Metatarsal 2 - left,Foot,M | TMT 2.L,M | TMT 2.L
+Metatarsal 3 - left,left,Foot,blocked,Anatomical estimate,mesh,Metatarsal 3 - left,Foot,M | TMT 3.L,M | TMT 3.L
+Metatarsal 4 - left,left,Foot,blocked,Anatomical estimate,mesh,Metatarsal 4 - left,Foot,M | TMT 4.L,M | TMT 4.L
+Metatarsal 5 - left,left,Foot,blocked,Anatomical estimate,mesh,Metatarsal 5 - left,Foot,M | TMT 5.L,M | TMT 5.L
+proximal foot phalanx 1 - left,left,Foot,blocked,Anatomical estimate,mesh,proximal foot phalanx 1 - left,Foot,M | Toe 1 MTP.L,M | Toe 1 MTP.L
+proximal foot phalanx 2 - left,left,Foot,blocked,Anatomical estimate,mesh,proximal foot phalanx 2 - left,Foot,M | Toe 2 MTP.L,M | Toe 2 MTP.L
+proximal foot phalanx 3 - left,left,Foot,blocked,Anatomical estimate,mesh,proximal foot phalanx 3 - left,Foot,M | Toe 3 MTP.L,M | Toe 3 MTP.L
+proximal foot phalanx 4 - left,left,Foot,blocked,Anatomical estimate,mesh,proximal foot phalanx 4 - left,Foot,M | Toe 4 MTP.L,M | Toe 4 MTP.L
+proximal foot phalanx 5 - left,left,Foot,blocked,Anatomical estimate,mesh,proximal foot phalanx 5 - left,Foot,M | Toe 5 MTP.L,M | Toe 5 MTP.L
+middle foot phalanx 2 - left,left,Foot,blocked,Anatomical estimate,mesh,middle foot phalanx 2 - left,Foot,M | Toe 2 PIP.L,M | Toe 2 PIP.L
+middle foot phalanx 3 - left,left,Foot,blocked,Anatomical estimate,mesh,middle foot phalanx 3 - left,Foot,M | Toe 3 PIP.L,M | Toe 3 PIP.L
+middle foot phalanx 4 - left,left,Foot,blocked,Anatomical estimate,mesh,middle foot phalanx 4 - left,Foot,M | Toe 4 PIP.L,M | Toe 4 PIP.L
+middle foot phalanx 5 - left,left,Foot,blocked,Anatomical estimate,mesh,middle foot phalanx 5 - left,Foot,M | Toe 5 PIP.L,M | Toe 5 PIP.L
+distal foot phalanx 1 - left,left,Foot,blocked,Anatomical estimate,mesh,distal foot phalanx 1 - left,Foot,M | Toe 1 IP.L,M | Toe 1 IP.L
+distal foot phalanx 2 - left,left,Foot,blocked,Anatomical estimate,mesh,distal foot phalanx 2 - left,Foot,M | Toe 2 DIP.L,M | Toe 2 DIP.L
+distal foot phalanx 3 - left,left,Foot,blocked,Anatomical estimate,mesh,distal foot phalanx 3 - left,Foot,M | Toe 3 DIP.L,M | Toe 3 DIP.L
+distal foot phalanx 4 - left,left,Foot,blocked,Anatomical estimate,mesh,distal foot phalanx 4 - left,Foot,M | Toe 4 DIP.L,M | Toe 4 DIP.L
+distal foot phalanx 5 - left,left,Foot,blocked,Anatomical estimate,mesh,distal foot phalanx 5 - left,Foot,M | Toe 5 DIP.L,M | Toe 5 DIP.L
+Talus - right,right,Foot,blocked,Anatomical estimate,mesh,Talus - right,Foot,M | Talocrural.R,M | Talocrural.R
+Calcaneus - right,right,Foot,blocked,Anatomical estimate,mesh,Calcaneus - right,Foot,M | Subtalar.R,M | Subtalar.R
+Navicular - right,right,Foot,blocked,Anatomical estimate,mesh,Navicular - right,Foot,M | Navicular.R,M | Navicular.R
+Cuboid - right,right,Foot,blocked,Anatomical estimate,mesh,Cuboid - right,Foot,M | Cuboid.R,M | Cuboid.R
+Medial cuneiform - right,right,Foot,blocked,Anatomical estimate,mesh,Medial cuneiform - right,Foot,M | Medial cuneiform.R,M | Medial cuneiform.R
+Intermediate cuneiform - right,right,Foot,blocked,Anatomical estimate,mesh,Intermediate cuneiform - right,Foot,M | Intermediate cuneiform.R,M | Intermediate cuneiform.R
+Lateral cuneiform - right,right,Foot,blocked,Anatomical estimate,mesh,Lateral cuneiform - right,Foot,M | Lateral cuneiform.R,M | Lateral cuneiform.R
+Metatarsal 1 - right,right,Foot,blocked,Anatomical estimate,mesh,Metatarsal 1 - right,Foot,M | TMT 1.R,M | TMT 1.R
+Metatarsal 2 - right,right,Foot,blocked,Anatomical estimate,mesh,Metatarsal 2 - right,Foot,M | TMT 2.R,M | TMT 2.R
+Metatarsal 3 - right,right,Foot,blocked,Anatomical estimate,mesh,Metatarsal 3 - right,Foot,M | TMT 3.R,M | TMT 3.R
+Metatarsal 4 - right,right,Foot,blocked,Anatomical estimate,mesh,Metatarsal 4 - right,Foot,M | TMT 4.R,M | TMT 4.R
+Metatarsal 5 - right,right,Foot,blocked,Anatomical estimate,mesh,Metatarsal 5 - right,Foot,M | TMT 5.R,M | TMT 5.R
+proximal foot phalanx 1 - right,right,Foot,blocked,Anatomical estimate,mesh,proximal foot phalanx 1 - right,Foot,M | Toe 1 MTP.R,M | Toe 1 MTP.R
+proximal foot phalanx 2 - right,right,Foot,blocked,Anatomical estimate,mesh,proximal foot phalanx 2 - right,Foot,M | Toe 2 MTP.R,M | Toe 2 MTP.R
+proximal foot phalanx 3 - right,right,Foot,blocked,Anatomical estimate,mesh,proximal foot phalanx 3 - right,Foot,M | Toe 3 MTP.R,M | Toe 3 MTP.R
+proximal foot phalanx 4 - right,right,Foot,blocked,Anatomical estimate,mesh,proximal foot phalanx 4 - right,Foot,M | Toe 4 MTP.R,M | Toe 4 MTP.R
+proximal foot phalanx 5 - right,right,Foot,blocked,Anatomical estimate,mesh,proximal foot phalanx 5 - right,Foot,M | Toe 5 MTP.R,M | Toe 5 MTP.R
+middle foot phalanx 2 - right,right,Foot,blocked,Anatomical estimate,mesh,middle foot phalanx 2 - right,Foot,M | Toe 2 PIP.R,M | Toe 2 PIP.R
+middle foot phalanx 3 - right,right,Foot,blocked,Anatomical estimate,mesh,middle foot phalanx 3 - right,Foot,M | Toe 3 PIP.R,M | Toe 3 PIP.R
+middle foot phalanx 4 - right,right,Foot,blocked,Anatomical estimate,mesh,middle foot phalanx 4 - right,Foot,M | Toe 4 PIP.R,M | Toe 4 PIP.R
+middle foot phalanx 5 - right,right,Foot,blocked,Anatomical estimate,mesh,middle foot phalanx 5 - right,Foot,M | Toe 5 PIP.R,M | Toe 5 PIP.R
+distal foot phalanx 1 - right,right,Foot,blocked,Anatomical estimate,mesh,distal foot phalanx 1 - right,Foot,M | Toe 1 IP.R,M | Toe 1 IP.R
+distal foot phalanx 2 - right,right,Foot,blocked,Anatomical estimate,mesh,distal foot phalanx 2 - right,Foot,M | Toe 2 DIP.R,M | Toe 2 DIP.R
+distal foot phalanx 3 - right,right,Foot,blocked,Anatomical estimate,mesh,distal foot phalanx 3 - right,Foot,M | Toe 3 DIP.R,M | Toe 3 DIP.R
+distal foot phalanx 4 - right,right,Foot,blocked,Anatomical estimate,mesh,distal foot phalanx 4 - right,Foot,M | Toe 4 DIP.R,M | Toe 4 DIP.R
+distal foot phalanx 5 - right,right,Foot,blocked,Anatomical estimate,mesh,distal foot phalanx 5 - right,Foot,M | Toe 5 DIP.R,M | Toe 5 DIP.R
