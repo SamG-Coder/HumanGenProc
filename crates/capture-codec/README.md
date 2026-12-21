@@ -17,7 +17,7 @@ manifest before publishing a GPU buffer or applying a composition.
 | Scalar words | First differences of the original 32-bit words |
 | Gaps, padding and other data | Original bytes |
 
-All arithmetic on float fields operates on their integer bit patterns. The
+For ordinary capture blocks, arithmetic on float fields operates on their integer bit patterns. The
 encoder splits differences into byte planes. Each plane uses literals, a
 constant byte, an LZ4 block or four interleaved range ANS states. The baker
 selects range ANS only if it saves over 6.25% compared with the faster
@@ -26,21 +26,52 @@ and odd trailing faces in their original order.
 
 ## Procedural surfaces
 
-`HGPMES01` stores one or more GPU pages in their original order. Each
+`HGPMES02` stores one or more GPU pages in their original order. The
+decoder also reads `HGPMES01` with its original modes and no flags. Each
 page has a vertex count, an unpadded index byte count and a mode. For
-irregular topology, the decoder restores the indices with either of the
-two predictors above. For subdivided regions, three parent IDs, edge
+irregular topology, the baker selects the shortest of the two index
+codes above and the [shared edge code](src/surfaces/adjacency.rs).
+Mode 3 uses one tag per triangle. Zero introduces three explicit corners.
+Values 1 through 252 choose a reversed edge in one of 28 recent triangles
+and one of three output rotations. Only the third corner is transmitted.
+Tags 253 through 255 and references before the first face are invalid.
+
+For subdivided regions, three parent IDs, edge
 reuse and three diagonal flags generate six triangles. Where a page
 boundary interrupts first-use numbering the program retains explicit
 local IDs or literal triangles. The decoder uses the original coarse
 positions to compute face centres, edge points and updated corners.
 Signed corrections preserve the exact float bits.
 
-The decoder then computes vertex normals on triangles or quad pairs and
-adds byte corrections. All other material fields follow the ordinary
-vertex transform. The SHA-256 of each final page group remains identical
-to the raw reference renderer. Page-local scratch includes at most 65,536
-vertices, 1.5 MiB of index bytes and a bounded reconstruction workspace.
+Bit 7 selects [rigid reconstruction](src/bones.rs) on ordinary triangle
+pages. The decoder derives neighbouring points in original index order,
+extends patch edges and applies mixed differences where adjacent
+cross-sections agree. The first coordinate triple remains literal. Every
+subsequent point gets a signed correction to its predicted float bits.
+The encoder visits these points backwards to keep the inputs intact.
+
+Bit 6 selects [tissue material reconstruction](src/materials.rs). A fixed
+ivory value or one of 16 ramp profiles replaces the RGB path. A profile,
+scalar colour coordinate and small signed corrections reproduce the
+quantised samples. The ramp code operates independently of the geometry.
+It preserves exceptions such as optical materials directly. The original
+per-point shader coordinates are unavailable on these fixed pages.
+
+The decoder computes vertex normals on triangles or quad pairs and adds
+byte corrections. The SHA-256 of each final page group must match the
+raw reference renderer. A draw has at most 65,536 vertices and 1.5 MiB of
+indices. The bone transform needs up to 432 KiB of temporary storage.
+
+## Editable anatomy
+
+The decoded `HGPEDR01` rest recipe occupies the same buffer as the older
+`HGPEDIT1` capture. The [texture pass](../assembly/src/editable/texture.rs)
+restores five skin fields and both adipose colour arrays from the retained
+rest coordinates. Its scratch fits in the vacant tissue area. The
+[geometry pass](../assembly/src/editable/generate.rs) restores the four
+editable meshes, including the adipose rim and both ocular grids.
+Generated spans are zero-filled in the recipe and use constant planes.
+The complete restored body must match the pinned digest before use.
 
 `HGPRCP01` precedes an ordinary capture frame containing signed
 corrections for a specific composition. The assembly crate reconstructs
@@ -48,6 +79,15 @@ the four surfaces before attaching the guides. A final digest check binds
 the resulting coordinates to the requested percentage. Earlier absolute
 captures remain readable. See the [measurements](../../docs/studio-performance.md)
 for the difference between the two builds.
+
+## Shared files
+
+The private server resolves a 12-byte viewport reference only to an
+allowlisted `full-NNN.bin` file, in the same bake directory, in one hop.
+The baker requires both decoded streams to pass their independent checks
+and the two encoded files to compare equal before sharing. This reduces
+installed size. The browser still fetches and verifies its selected level.
+Raw audit bakes retain standalone files.
 
 ## Bounds
 

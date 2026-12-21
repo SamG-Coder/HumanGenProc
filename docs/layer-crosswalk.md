@@ -13,7 +13,7 @@ The reference is **Groom.blend, REST, frame 240, 12% body fat**. The [frozen sce
 
 ### Procedural reconstruction
 
-The tables below describe decoded geometry. The portable package now generates the subdivision topology and positions for 2,295,577 source triangles in T04, T05 and T08. Normal generation runs on all fixed layers. The four editable surfaces and attached guides use separate reconstruction equations. See [per-layer sizes and coverage](studio-performance.md#what-rust-generates). The baker compares every regenerated page byte with the raw renderer input, then checks all 20 generated body changes against their original digests. The independent raw audit remains unchanged.
+The tables below describe decoded geometry. The portable package now generates the subdivision topology and positions for 2,295,577 source triangles in T04, T05 and T08. Normal generation runs on all fixed layers. The rigid layers now use neighbouring triangles and exact position corrections. The four editable surfaces and attached guides use separate reconstruction equations. Rust also evaluates skin noise, pore distances, adipose colours and the fixed tissue ramp profiles. See [per-layer sizes and coverage](studio-performance.md#what-rust-generates). The baker compares every regenerated page byte with the raw renderer input, then checks all 20 generated body changes against their original digests. The independent raw audit remains unchanged.
 
 ### Authored versus evaluated
 
