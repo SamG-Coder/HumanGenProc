@@ -19,6 +19,8 @@ __pycache__/
 *.wasm
 *.pyc
 *.hgp
+*.hgr
+*.hgrz
 *.hgf
 *.bin
 **/assembly/manifest.json
