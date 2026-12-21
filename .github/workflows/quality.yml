@@ -35,11 +35,12 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup target add wasm32-unknown-unknown
-      - name: Verify detail packing with synthetic geometry
+      - name: Verify detail packing and lip separation with synthetic geometry
         run: |
           python3 -m venv "$RUNNER_TEMP/detail"
           "$RUNNER_TEMP/detail/bin/python" -m pip install --only-binary=:all: numpy==2.3.5
           "$RUNNER_TEMP/detail/bin/python" -m unittest discover -s tools/assembly -p 'test_pack_detail.py'
+          "$RUNNER_TEMP/detail/bin/python" -m unittest discover -s tools/assembly -p 'test_mouth_patch.py'
       - run: cargo test --locked -p human-capture-codec -p human-studio-server -p human-studio-bake -p human-procedural
       - run: cargo test --locked -p human-host --lib
       - run: cargo test --locked -p human-body-render --lib --all-features
