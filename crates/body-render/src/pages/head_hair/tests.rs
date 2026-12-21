@@ -32,6 +32,32 @@ fn roots(batch: &Batch) -> Vec<[u32; 3]> {
 }
 
 #[test]
+fn adjacent_follicles_share_a_seeded_lock_target() {
+    let p = Vec3::new(0., 13. * 132., 0.);
+    let q = p + Vec3::new(2., 0., 1.);
+    let (a, spin, bend) = lock_guide(p, 511, 13., Vec3::ZERO);
+    let (b, other_spin, other_bend) = lock_guide(q, 511, 13., Vec3::ONE);
+    assert!((p + a).abs_diff_eq(q + b, 1e-5));
+    assert_eq!((spin, bend), (other_spin, other_bend));
+    let (_, next_spin, next_bend) = lock_guide(p, 512, 13., Vec3::ZERO);
+    assert_ne!((spin, bend), (next_spin, next_bend));
+}
+
+#[test]
+fn scalp_lock_variation_preserves_geometry_budget() {
+    let scalp = extract(&patch(), None).unwrap();
+    let mut previous = Batch::default();
+    build(&mut previous, &scalp, 10, 511, 4).unwrap();
+    let mut changed = Batch::default();
+    build(&mut changed, &scalp, 10, 512, 4).unwrap();
+    assert_eq!(roots(&previous), roots(&changed));
+    assert_ne!(previous.vertices, changed.vertices);
+    assert_eq!(previous.size(), changed.size());
+    assert_eq!(previous.vertices.len(), 16 * scalp.roots.len());
+    assert_eq!(previous.indices.len(), 42 * scalp.roots.len());
+}
+
+#[test]
 fn crown_profile_preserves_follicles_or_removes_the_crown() {
     let scalp = extract(&patch(), None).unwrap();
     let mut full = Batch::default();

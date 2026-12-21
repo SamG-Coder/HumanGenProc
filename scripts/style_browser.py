@@ -65,7 +65,7 @@ def exercise(page, url, split):
     assert page.is_hidden("#headMap")
     page.click("#compareSection summary")
     for field in ("faceWidth", "jawWidth", "chinLength", "cheekbones",
-                  "noseWidth", "noseDepth", "browHeight", "eyeSpacing", *(f"region{i}" for i in range(44))):
+                  "noseWidth", "noseDepth", "browHeight", "eyeSpacing", *(f"region{i}" for i in range(60))):
         old = page.input_value("#" + field)
         minimum = int(page.locator("#" + field).get_attribute("min"))
         edit(field, 100 if int(old) <= (minimum + 100) / 2 else minimum)
@@ -146,6 +146,8 @@ def exercise(page, url, split):
         page.wait_for_function("h => location.hash === h", arg=f"#english-1300s={index:02}")
         wait_for_design(page)
         appearance = settings()
+        assert len(appearance["sculpt"]) == 16
+        assert all(0 <= n <= 100 for n in appearance["sculpt"][12:])
         assert len(appearance["detail"]) == 8
         assert any(appearance["detail"][4:])
         profiles.add(appearance["scalpProfile"])

@@ -7,6 +7,7 @@ use serde::Serialize;
 pub struct Identity {
     /// Eight signed percentages in the same order as the portrait uniforms.
     pub face: [i8; 8],
+    pub sculpt: [i8; 16],
     pub contours: [i8; 4],
     pub detail: [i8; 8],
     pub regions: [i8; 32],
@@ -49,6 +50,7 @@ impl Identity {
         let pick = |k: u32, choices: usize| (sample(n, k) % choices as u32) as u8;
         Self {
             face: Self::portrait(n),
+            sculpt: Self::sculpt(n),
             contours: Self::contours(n),
             detail: Self::details(n),
             regions: Self::regions(n),
@@ -69,6 +71,17 @@ impl Identity {
         std::array::from_fn(|i| {
             let v = ((sample(seed, 32 + i as u32) % 181) as i32 - 90) as i8;
             if (24..=26).contains(&i) { v / 2 } else { v }
+        })
+    }
+
+    pub fn sculpt(seed: u32) -> [i8; 16] {
+        std::array::from_fn(|i| {
+            let value = sample(seed, 80 + i as u32);
+            if i < 12 {
+                ((value % 141) as i32 - 70) as i8
+            } else {
+                (value % 86) as i8
+            }
         })
     }
 
@@ -106,6 +119,8 @@ mod tests {
         let mut choices = [0u32; 5];
         for seed in 0..1000 {
             let a = Identity::seeded(Some(seed));
+            assert!(a.sculpt[..12].iter().all(|x| (-70..=70).contains(x)));
+            assert!(a.sculpt[12..].iter().all(|x| (0..=85).contains(x)));
             assert!(a.regions.iter().all(|x| (-90..=90).contains(x)));
             assert!(a.face.iter().all(|x| (-90..=90).contains(x)));
             for (i, v) in [a.iris, a.haircut, a.pigment, a.knit, a.dye]

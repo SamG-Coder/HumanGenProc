@@ -206,7 +206,7 @@ pub(super) fn build(
             1.
         };
         if rng.next() < coverage * smooth(-2.5, 3.5, root.edge) {
-            grow(batch, root, cut, profile, &mut rng, &mut layers);
+            grow(batch, root, cut, profile, seed, &mut rng, &mut layers);
         }
     }
     // Inner segments first. The depth-writing ribbons then composite
@@ -224,11 +224,27 @@ pub(super) fn build(
     Ok(())
 }
 
+// A lock shares its bend, roll and length. Project attraction onto the
+// tangent plane so grouping never pulls a root away from its skin triangle.
+// The irregular offset breaks up straight boundaries between neighbouring locks.
+fn lock_guide(p: Vec3, seed: u32, size: f32, warp: Vec3) -> (Vec3, f32, f32) {
+    let cell = (p / size + warp * 0.14).round();
+    let [i, j, k] = cell.as_ivec3().to_array().map(|v| v as u32);
+    let key = seed
+        ^ i.wrapping_mul(0x8da6_b343)
+        ^ j.wrapping_mul(0xd816_3841)
+        ^ k.wrapping_mul(0xcb1a_b31f);
+    let mut rng = Random(key.max(1));
+    let offset = Vec3::new(rng.signed(), rng.signed(), rng.signed()) * 0.17;
+    ((cell + offset) * size - p, rng.signed(), rng.signed())
+}
+
 fn grow(
     batch: &mut Batch,
     root: &Root,
     cut: Cut,
     profile: u8,
+    seed: u32,
     rng: &mut Random,
     layers: &mut Layers,
 ) {
@@ -336,40 +352,66 @@ fn grow(
     // existing root distribution across the full-coverage profiles.
     let falloff = smooth(64., 20., p.z);
     let split = 2. * smooth(-3., 3., p.x + 1.5 * curl) - 1.;
+    let grouped = profile >= 2;
+    let (target, turning, shape) = if grouped {
+        let size = match profile {
+            4 => 13.,
+            5 => 8.,
+            _ => 11.,
+        };
+        lock_guide(p, seed, size, Vec3::new(wave, curl, lock))
+    } else {
+        (Vec3::ZERO, 0., 0.)
+    };
+    let grain = if grouped {
+        0.3 * grain + 0.7 * shape
+    } else {
+        grain
+    };
+    // A side part for the swept wave, a central part for long curtains.
+    let part = 2. * smooth(-3., 3., p.x + 22. - 0.08 * p.z + 1.5 * curl) - 1.;
     let (span, lift, comb) = match profile {
         // Keep the receding fringe close to the head at the parietal ridge.
-        2 => (13. + 9. * falloff + 3. * wave, 0.16 + 0.03 * grain, comb),
+        2 => (15. + 11. * falloff + 4. * grain, 0.18 + 0.07 * grain, comb),
         3 => (
-            30. + 29. * falloff + 12. * top + 6. * wave,
+            34. + 21. * falloff + 18. * top + 5. * grain,
             0.14 + 0.03 * grain,
-            Vec3::new(split, -0.62, -0.36).lerp(comb, 0.35),
+            Vec3::new(part, -0.59, 0.23 + 0.26 * grain).lerp(comb, 0.17),
         ),
         4 => (
-            24. + 17. * falloff + 9. * top + 4. * grain,
-            0.29 + 0.04 * wave,
-            Vec3::new(0.62 * lock, -0.78, 0.62).lerp(comb, 0.4),
+            22. + 11. * falloff + 10. * top + 4. * grain,
+            0.195 + 0.05 * grain,
+            Vec3::new(0.52 * turning, -0.92, 0.73).lerp(comb, 0.18),
         ),
         5 => (
-            14. + 9. * falloff + 21. * top + 6. * lock,
-            0.24 + 0.055 * grain,
-            Vec3::new(0.25 * curl, -0.95, 1.).lerp(comb, 0.3),
+            15. + 9. * falloff + top * (14. + 14. * fringe) + 5. * grain,
+            0.17 + 0.047 * grain,
+            Vec3::new(0.32 * turning, -1.1, 0.8).lerp(comb, 0.26),
         ),
         6 => (
-            55. + 21. * falloff + 17. * top + 6. * wave,
+            48. + 12. * falloff + 22. * top + 6. * grain,
             0.125 + 0.025 * grain,
             Vec3::new(split, -0.48, -0.15 + 0.17 * wave),
         ),
         _ => (span + extra * (29. + 6. * wave), lift + extra * 0.08, comb),
     };
-    let span = span * (0.47 + 0.53 * edge) * (1. + 0.10 * grain + 0.105 * rng.signed());
+    let boundary = if matches!(profile, 4 | 5) {
+        // Keep enough length at the forehead to form an irregular fringe.
+        (0.47 + 0.53 * edge) + 0.32 * (1. - edge) * fringe * top
+    } else {
+        0.47 + 0.53 * edge
+    };
+    let scatter = if grouped { 0.64 } else { 1. };
+    let span = span * boundary * (1. + 0.10 * grain + 0.105 * scatter * rng.signed());
     let lift = lift * (0.87 + 0.13 * rng.signed());
     let flow = side.lerp(comb, top);
     let n = root.n;
     let d = (flow - n * n.dot(flow))
         .try_normalize()
         .unwrap_or_else(|| n.any_orthonormal_vector());
-    let d = (d + n.cross(d) * (0.22 * grain + 0.14 * rng.signed())).normalize_or_zero();
+    let d = (d + n.cross(d) * (0.22 * grain + 0.14 * scatter * rng.signed())).normalize_or_zero();
     let lateral = n.cross(d);
+    let gather = (target - n * n.dot(target)) * (0.48 * smooth(5., 22., span));
     let radius = (if cut == Cut::Buzz { 0.000125 } else { 0.000093 })
         * (0.67 + 0.33 * edge)
         * (1. + 0.21 * rng.signed());
@@ -397,9 +439,9 @@ fn grow(
         (0.44, 0.76)
     };
     let roll = match profile {
-        3 => (0.066, 6.4),
-        4 => (0.17, 9.2),
-        5 => (0.065, 5.6),
+        3 => (0.062, 6.4),
+        4 => (0.175, 8.4),
+        5 => (0.046, 5.6),
         6 => (0.053, 6.8),
         _ => (0., 0.),
     };
@@ -410,7 +452,7 @@ fn grow(
         // Lock-coherent coils in the lateral/normal plane. A smooth
         // envelope at the root preserves the initial emergence direction.
         let (twist, rise) = if profile >= 3 {
-            let phase = (roll.1 + 0.85 * wave) * t + 1.8 * curl + 0.4 * lock;
+            let phase = (roll.1 + 0.85 * shape) * t + 2.8 * turning + 0.35 * curl;
             let (s, c) = phase.sin_cos();
             let amplitude = span * roll.0 * smooth(0., 0.38, t);
             (amplitude * s, amplitude * (1. - c))
@@ -450,8 +492,13 @@ fn grow(
         } else {
             d
         };
-        points[i] =
-            ((p + travel * reach + n * (height - fall) + lateral * turn) * 0.001).to_array();
+        points[i] = ((p
+            + travel * reach
+            + n * (height - fall)
+            + lateral * turn
+            + gather * smooth(0., 0.7, t))
+            * 0.001)
+            .to_array();
         radii[i] = radius * (1. - 0.16 * t - taper * t.powi(4));
     }
     fibres::strand(

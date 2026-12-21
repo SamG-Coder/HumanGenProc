@@ -50,6 +50,9 @@ impl Identity {
         let [a, b1, c, d, e, f, g1, h] = self.face.map(|n| f32::from(n) / 100.);
         Appearance {
             shape: [a, b1, c, d],
+            sculpt: std::array::from_fn(|i| {
+                std::array::from_fn(|j| f32::from(self.sculpt[4 * i + j]) / 100.)
+            }),
             contours: self.contours.map(|v| f32::from(v) / 100.),
             detail: std::array::from_fn(|i| {
                 std::array::from_fn(|j| f32::from(self.detail[i * 4 + j]) / 100.)
@@ -98,6 +101,7 @@ fn summary(a: &Identity) {
             && a.regions == [0; 32]
             && a.detail[..4] == [0; 4]
             && a.contours == [0; 4]
+            && a.sculpt[..12] == [0; 12]
         {
             "Original"
         } else {
@@ -117,6 +121,7 @@ pub(super) fn sync(a: &Identity) {
         .iter()
         .chain(&a.detail)
         .chain(&a.contours)
+        .chain(&a.sculpt)
         .enumerate()
     {
         let id = format!("region{i}");
@@ -194,7 +199,40 @@ fn choices(group: &'static str, labels: &[&str], assign: fn(&mut Identity, u8), 
 }
 
 pub(super) fn bind() {
-    for i in 0..44 {
+    // Insert each control next to its anatomical neighbours.
+    for (i, (after, name)) in [
+        (10, "Upper lid"),
+        (10, "Lower lid"),
+        (10, "Lid hood"),
+        (10, "Eye opening"),
+        (15, "Bridge curve"),
+        (15, "Nostril flare"),
+        (15, "Tip rotation"),
+        (27, "Philtrum"),
+        (27, "Cupid's bow"),
+        (27, "Corner depth"),
+        (6, "Forehead arc"),
+        (6, "Temple depth"),
+        (39, "Visible ageing"),
+        (39, "Pore detail"),
+        (39, "Pigment variation"),
+        (39, "Under-eye shade"),
+    ]
+    .into_iter()
+    .enumerate()
+    .rev()
+    {
+        let anchor = el(&format!("region{after}Label"));
+        let label = create("label");
+        label.set_id(&format!("region{}Label", 44 + i));
+        label.set_text_content(Some(name));
+        anchor
+            .parent_node()
+            .unwrap_throw()
+            .insert_before(&label, anchor.next_sibling().as_ref())
+            .unwrap_throw();
+    }
+    for i in 0..60 {
         let id = format!("region{i}");
         let label = el(&format!("{id}Label"));
         label.set_attribute("for", &id).unwrap_throw();
@@ -203,7 +241,14 @@ pub(super) fn bind() {
         slider.set_id(&id);
         for (key, value) in [
             ("type", "range"),
-            ("min", if (36..40).contains(&i) { "0" } else { "-100" }),
+            (
+                "min",
+                if (36..40).contains(&i) || i >= 56 {
+                    "0"
+                } else {
+                    "-100"
+                },
+            ),
             ("max", "100"),
             ("value", "0"),
         ] {
@@ -215,7 +260,7 @@ pub(super) fn bind() {
         label.append_child(&slider).unwrap_throw();
         label.append_child(&output).unwrap_throw();
     }
-    for i in 0..FIELDS.len() + 44 {
+    for i in 0..FIELDS.len() + 60 {
         let id = FIELDS.get(i).map_or_else(
             || format!("region{}", i - FIELDS.len()),
             |id| id.to_string(),
@@ -231,7 +276,8 @@ pub(super) fn bind() {
                     10 => look.freckles = value as u8,
                     _ if i < FIELDS.len() + 32 => look.regions[i - FIELDS.len()] = value,
                     _ if i < FIELDS.len() + 40 => look.detail[i - FIELDS.len() - 32] = value,
-                    _ => look.contours[i - FIELDS.len() - 40] = value,
+                    _ if i < FIELDS.len() + 44 => look.contours[i - FIELDS.len() - 40] = value,
+                    _ => look.sculpt[i - FIELDS.len() - 44] = value,
                 }
                 editor
                     .body
@@ -270,6 +316,7 @@ pub(super) fn bind() {
         let n = random();
         commit(|a| {
             a.face = Identity::portrait(n);
+            a.sculpt[..12].copy_from_slice(&Identity::sculpt(n)[..12]);
             a.contours = Identity::contours(n);
             a.detail[..4].copy_from_slice(&Identity::details(n)[..4]);
             a.regions = Identity::regions(n)
@@ -278,6 +325,7 @@ pub(super) fn bind() {
     on(&el("resetFace"), "click", |_| {
         commit(|a| {
             a.face = [0; 8];
+            a.sculpt[..12].fill(0);
             a.contours = [0; 4];
             a.detail[..4].fill(0);
             a.regions = [0; 32];
@@ -287,6 +335,7 @@ pub(super) fn bind() {
         let seed = with_editor(|e| e.seed).flatten();
         commit(|a| {
             a.face = seed.map(Identity::portrait).unwrap_or_default();
+            a.sculpt[..12].fill(0);
             a.contours = [0; 4];
             a.detail[..4].fill(0);
             a.regions = [0; 32];
@@ -301,6 +350,7 @@ pub(super) fn bind() {
         .unwrap_or_default();
         commit(|a| {
             a.face = look.face;
+            a.sculpt[..12].copy_from_slice(&look.sculpt[..12]);
             a.contours = look.contours;
             a.detail[..4].copy_from_slice(&look.detail[..4]);
             a.regions = look.regions
@@ -310,6 +360,7 @@ pub(super) fn bind() {
         commit(|a| {
             a.tone = 0;
             a.warmth = 0;
+            a.sculpt[12..].fill(0);
             a.detail[4..].fill(0);
             a.freckles = 0;
             a.iris = 0;

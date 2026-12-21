@@ -144,24 +144,30 @@ fn grow(curve: &mut [[f32; 3]], i: usize, bank: usize, shape: u8, grain: u8, mm:
     let side = (root[0] / 0.055).clamp(-1., 1.);
     let lateral = side.abs();
     let lip = bank == 2;
-    let profile = match (shape, bank) {
-        (2, 0) => 0.38,
-        (2, 1) => 0.72,
-        (3, 0) | (4, 0 | 1) => 0.,
-        (3, 1) if lateral > 0.53 => 0.,
-        (5, 0) => 0.42,
-        (5, 1) => 1. - 0.68 * lateral,
-        (_, 0) => 0.70,
-        _ => 1.,
+    let [x, y, z] = root.map(|v| v * 1000.);
+    // Banks select editing regions. A strand just above the jaw boundary
+    // should have the same length as its neighbour just below it.
+    let jaw = 1. - fade(y, 1511., 1542.) * fade(x.abs(), 17., 32.);
+    let profile = match shape {
+        2 => 0.48 + 0.24 * jaw,
+        3 => (1. - fade(x.abs(), 14., 32.)) * fade(z, 65., 98.),
+        4 => 0.,
+        5 => (1. - 0.55 * lateral) * (0.85 + 0.15 * jaw),
+        _ => 0.77 + 0.23 * jaw,
     };
-    let length = if lip { mm.min(24.) } else { mm * profile };
+    // Let the tips at the corners carry into the cheek without growing
+    // the same curtain over the centre of the mouth.
+    let length = if lip {
+        mm.min(24.) * (0.89 + 0.11 * fade(x.abs(), 4., 16.))
+    } else {
+        mm * profile
+    };
     if length == 0. {
         curve.fill(root);
         return 1.;
     }
     // Integrate equal arc steps. Sample the source tangent at each root,
     // then blend outwards and down, parting lip strands away from the mouth.
-    let [x, y, z] = root.map(|v| v * 1000.);
     let cheek = fade(x.abs(), 26., 65.);
     let under = fade(1510. - y, 0., 27.);
     let patch = (0.26 * x + 0.08 * y).sin() * (0.17 * y + 0.21 * z).sin();
@@ -169,8 +175,8 @@ fn grow(curve: &mut [[f32; 3]], i: usize, bank: usize, shape: u8, grain: u8, mm:
     let taper = if lip {
         1.
     } else {
-        1. - 0.38 * cheek
-            - 0.23 * fade(x.abs(), 54., 72.)
+        1. - 0.28 * cheek
+            - 0.21 * fade(x.abs(), 54., 72.)
             - 0.28 * fade(90. - z, 0., 52.) * (1. - cheek)
     };
     let neckline = 1. - 0.72 * fade(88. - z, 0., 24.) * fade(1512. - y, 0., 22.);
@@ -182,26 +188,37 @@ fn grow(curve: &mut [[f32; 3]], i: usize, bank: usize, shape: u8, grain: u8, mm:
         3 => (0.96, 375.),
         _ => (0.26, 245.),
     };
-    let phase = 0.3 * x + 0.24 * z + 0.09 * y + noise(i, 2) * 4.8;
+    // Nearby roots share a wave. Keep strand variation within the lock.
+    let phase = 0.48 * x + 0.28 * z + 0.09 * y + 1.4 * patch + noise(i, 2) * 1.55;
     let drift = (noise(i, 3) - 0.5) * 0.45;
     let forward = (noise(i, 4) - 0.5) * 0.49;
     let chin = fade(z, 75., 110.) * fade(1530. - y, 0., 12.);
+    let part = (x / 8.).clamp(-1., 1.);
+    let convergence = if matches!(shape, 3 | 5) { 0.55 } else { 0.28 };
     for k in 1..curve.len() {
         let arc = (k as f32 - 0.5) * step;
         let bend = 1. / (1. + arc * 180.);
         let (sin, cos) = (phase + arc * frequency).sin_cos();
         let sweep = if lip {
-            (x / 14.).clamp(-1., 1.) * (0.46 + 0.55 * fade(arc, 0.003, 0.018))
+            part * (0.77 - 0.46 * fade(arc, 0.004, 0.018))
         } else {
-            -side * (0.10 + 0.34 * cheek + 0.37 * fade(arc, 0.008, 0.055))
+            -side * (0.12 + 0.2 * cheek + convergence * fade(arc, 0.008, 0.042))
         };
         let mut d = [
             sweep + drift + wave * sin,
             -1.,
-            forward + wave * cos + 0.24 * cheek + 0.17 * under + chin * (0.48 * bend - 0.16),
+            forward + wave * cos + 0.40 * cheek + 0.21 * under + chin * (0.48 * bend - 0.16),
         ];
         for j in 0..3 {
             d[j] += normal[j] * bend * if lip { 1.0 } else { 1.25 - 0.48 * cheek };
+        }
+        // On sloping cheeks, the downward sweep can point into the skin.
+        // Maintain an outward component near the root, releasing the
+        // constraint as the fibre leaves the local tangent plane.
+        let outward = d.iter().zip(normal).map(|(a, b)| a * b).sum::<f32>();
+        let lift = (0.36 - outward).max(0.) * (1. - fade(arc, 0.002, 0.009));
+        for j in 0..3 {
+            d[j] += lift * normal[j];
         }
         let scale = step / d.iter().map(|v| v * v).sum::<f32>().sqrt().max(1e-6);
         curve[k] = std::array::from_fn(|j| curve[k - 1][j] + scale * d[j]);
@@ -222,6 +239,23 @@ mod tests {
         assert_eq!(growth(3, corner), 0.);
         assert_eq!(growth(3, cheek), 1.);
         assert_ne!(growth(4, cheek), growth(4, corner));
+    }
+
+    #[test]
+    fn continuous_across_jaw_and_outward_at_root() {
+        for style in [1, 2, 5] {
+            let guide = |bank| {
+                let mut p = [[0.041, 1.527, 0.093]; 13];
+                p[1][0] += 0.0006;
+                p[1][1] += 0.0008;
+                grow(&mut p, 42, bank, style, 3, 42.);
+                p
+            };
+            let cheek = guide(0);
+            assert_eq!(cheek, guide(1));
+            let [a, b, ..] = cheek;
+            assert!(0.6 * (b[0] - a[0]) + 0.8 * (b[1] - a[1]) > 0.);
+        }
     }
 
     #[test]

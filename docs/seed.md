@@ -36,3 +36,19 @@ The visual brief for each generated sheet starts with "White English adult male 
 The first four entries of controls.appearance.detail adjust eye line, lower face length, jaw angle width and chin height from -100 to 100. The remaining four adjust lip colour, cheek flush, crease contrast and forehead lines from 0 to 100. Geometry follows the common rest-space deformation. Pigment stays registered to the original surface. The independent scalpProfile selects original, fuller sides, receding crown, ear-length waves, loose curls, hand-cut crop or long part in order from 0 to 6. A bare scalp remains bare.
 
 The contours array controls orbital scale, nose tip width, lip height and jaw taper. Each value ranges from -100 to 100. The additional contours and detail channels use their own deterministic seed streams. Existing numeric seeds now include those variations. Opening the original model leaves them neutral.
+
+## Portrait refinement
+
+The character JSON stores sixteen additional values under controls.appearance.sculpt. These use independent deterministic seed channels 80 through 95. The first twelve controls run from -100 to 100. The final four run from 0 to 100.
+
+| Positions | Controls in order |
+| --- | --- |
+| 0 to 3 | Upper lid, lower lid, lid hood, eye opening |
+| 4 to 6 | Bridge curve, nostril flare, tip rotation |
+| 7 to 9 | Philtrum, Cupid's bow, corner depth |
+| 10 to 11 | Forehead arc, temple depth |
+| 12 to 15 | Visible ageing, pore detail, pigment variation, under-eye shade |
+
+Face reset and New face preserve the four skin settings. Skin reset clears them. Choose Original model for the neutral surface and original grooming. New seeds use these channels, so an older build may show a different portrait for a given numeric seed.
+
+Visible ageing combines cheek and lower-face displacement with shading around the eyes, mouth and nose. Its value is an artistic intensity, independent of chronological age. Pore detail changes the surface colour at close range. The nose and eyelid controls deform the existing surface and attached layers together. They do not create new openings or independent eyelid rigs.

@@ -18,6 +18,7 @@ pub struct Appearance {
     /// Nose width, nose depth, brow height, distance between eyes.
     pub features: [f32; 4],
     /// Signed facial proportions followed by nonnegative skin detail weights.
+    pub sculpt: [[f32; 4]; 4],
     pub contours: [f32; 4],
     pub detail: [[f32; 4]; 2],
     pub regions: [[f32; 4]; 8],
@@ -35,6 +36,7 @@ impl Default for Appearance {
         Self {
             shape: [0.; 4],
             features: [0.; 4],
+            sculpt: [[0.; 4]; 4],
             contours: [0.; 4],
             detail: [[0.; 4]; 2],
             regions: [[0.; 4]; 8],
@@ -46,9 +48,13 @@ impl Default for Appearance {
     }
 }
 
-pub(super) type Scene = [[f32; 4]; 27 + motion::ROWS];
+pub(super) type Scene = [[f32; 4]; 31 + motion::ROWS];
 
 impl Appearance {
+    fn has_sculpt(&self) -> bool {
+        self.sculpt[..3] != [[0.; 4]; 3] || self.sculpt[3][0] != 0.
+    }
+
     fn checked(self) -> Self {
         fn scaled(x: f32) -> f32 {
             if x.is_finite() { x.clamp(-1., 1.) } else { 0. }
@@ -61,6 +67,13 @@ impl Appearance {
         Self {
             shape: self.shape.map(scaled),
             features: self.features.map(scaled),
+            sculpt: std::array::from_fn(|i| {
+                if i == 3 {
+                    self.sculpt[i].map(positive)
+                } else {
+                    self.sculpt[i].map(scaled)
+                }
+            }),
             contours: self.contours.map(scaled),
             detail: [self.detail[0].map(scaled), self.detail[1].map(positive)],
             regions: self.regions.map(|row| row.map(scaled)),
@@ -89,6 +102,7 @@ impl Appearance {
             Pose::Rest
                 if self.shape != [0.; 4]
                     || self.features != [0.; 4]
+                    || self.has_sculpt()
                     || self.contours != [0.; 4]
                     || self.detail[0] != [0.; 4]
                     || self.regions != [[0.; 4]; 8] =>
@@ -100,7 +114,7 @@ impl Appearance {
     }
 
     pub(super) fn scene(&self, pose: Pose, view: [[f32; 4]; 7]) -> Scene {
-        let mut scene = [[0.; 4]; 27 + motion::ROWS];
+        let mut scene = [[0.; 4]; 31 + motion::ROWS];
         scene[..7].copy_from_slice(&view);
         scene[7..13].copy_from_slice(&[
             self.shape,
@@ -113,8 +127,12 @@ impl Appearance {
         scene[14 + motion::ROWS..22 + motion::ROWS].copy_from_slice(&self.regions);
         scene[24 + motion::ROWS..26 + motion::ROWS].copy_from_slice(&self.detail);
         scene[26 + motion::ROWS] = self.contours;
+        scene[27 + motion::ROWS..].copy_from_slice(&self.sculpt);
         scene[4][3] = u8::from(
-            self.contours != [0.; 4] || self.detail[0] != [0.; 4] || self.regions != [[0.; 4]; 8],
+            self.has_sculpt()
+                || self.contours != [0.; 4]
+                || self.detail[0] != [0.; 4]
+                || self.regions != [[0.; 4]; 8],
         ) as f32;
         let phase = |t: f32| if t.is_finite() { t.rem_euclid(1.) } else { 0. };
         let bones = match pose {
@@ -144,10 +162,22 @@ mod tests {
     use super::*;
 
     #[test]
+    fn sculpt_registers_do_not_overwrite_motion_or_composition() {
+        let mut look = Appearance::default();
+        look.sculpt[1] = [-2., 0.5, f32::NAN, 2.];
+        look.sculpt[3] = [-1., 0.4, 2., f32::INFINITY];
+        let scene = look.checked().scene(Pose::Walk(0.4), [[0.; 4]; 7]);
+        assert_eq!(scene[4][3], 1.);
+        assert_eq!(scene[62..64], [[0.; 4]; 2]);
+        assert_eq!(scene[68], [-1., 0.5, 0., 1.]);
+        assert_eq!(scene[70], [0., 0.4, 1., 0.]);
+    }
+
+    #[test]
     fn neutral_uniform_and_clip_loop() {
         let look = Appearance::default();
         let scene = |p| look.scene(p, [[0.; 4]; 7]);
-        assert_eq!(size_of::<Scene>(), 67 * 16);
+        assert_eq!(size_of::<Scene>(), 71 * 16);
         assert!(scene(Pose::Rest)[13..].iter().flatten().all(|&x| x == 0.));
         for clip in [Pose::Walk, Pose::Idle, Pose::Look] {
             assert_eq!(scene(clip(0.)), scene(clip(1.)));

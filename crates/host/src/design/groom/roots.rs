@@ -27,13 +27,20 @@ fn coverage([x, y, z]: [f32; 3]) -> (usize, f32) {
     let side = fade(a, 28., 70.);
     let high = 1545. + 16. * side + 22. * fade(85. - z, 0., 44.);
     let cheek = fade(a, 23., 34.) * fade(high - y, 0., 13.) * fade(z, 30., 54.);
+    // A soft connector wraps the outside of each mouth corner. This
+    // stays lateral to the lips, joining moustache and chin coverage.
+    let corner = fade(a, 20., 25.)
+        * fade(34. - a, 0., 7.)
+        * fade(1545. - y, 0., 7.)
+        * fade(y, 1513., 1522.)
+        * fade(z, 78., 101.);
     let chin = fade(1528. - y, 0., 9.) * (0.4 + 0.6 * fade(1519. - y, 0., 13.));
     let soul = fade(12. - a, 0., 7.) * fade(1531. - y, 0., 6.);
     // Taper back from the submental fold onto the neck. The forward
     // surface at y=1490 ends around z=75, before the chin projects.
     let low = 1478. + 0.006 * a * a + 13. * fade(87. - z, 0., 23.);
     let mask = fade(y - low, 0., 16.) * fade(z, 34., 50.);
-    let density = 1.42 * mask * cheek.max(chin.max(soul) * fade(z, 50., 86.));
+    let density = 1.42 * mask * cheek.max(corner).max(chin.max(soul) * fade(z, 50., 86.));
     (usize::from(y < 1527. || a < 25.), density)
 }
 
@@ -54,7 +61,7 @@ pub fn sample(vertices: &[[f32; 3]], triangles: &[[u32; 3]]) -> Layout {
             continue;
         }
         let normal = n.map(|v| v / area2);
-        // Rejection sample with an upper bound of 1.8 candidates/mm².
+        // Rejection sample with an upper bound of 1.8 candidates/mmÂ².
         let count = (0.9 * area2 + noise(index, 81)) as usize;
         for j in 0..count {
             let k = index.wrapping_mul(65537).wrapping_add(j);
@@ -80,6 +87,14 @@ pub fn sample(vertices: &[[f32; 3]], triangles: &[[u32; 3]]) -> Layout {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn connector_spares_the_mouth() {
+        for y in [1529., 1534., 1538.] {
+            assert_eq!(coverage([17., y, 115.]).1, 0.);
+            assert!(coverage([25., y, 110.]).1 > 1.);
+        }
+    }
+
     #[test]
     fn underside_keeps_triangle_attachment_and_lips_stay_clear() {
         let v = [[0., 1.495, 0.090], [0.01, 1.495, 0.090], [0., 1.495, 0.1]];

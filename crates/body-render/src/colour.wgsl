@@ -14,10 +14,71 @@ fn skin_hash(p: vec3f) -> vec3f {
     return fract((q.xxy+q.yxx)*q.zyx);
 }
 
+// A signed light/dark pair suggests a shallow fold in albedo. Neither this
+// nor the pore field changes the mesh. Distances are in rest-frame mm.
+fn skin_fold(distance: f32) -> f32 {
+    let rim = distance - 1.65;
+    return exp2(-distance*distance) - 0.33*exp2(-rim*rim);
+}
+
+fn facial_detail(p: vec3f, pixel: f32, weights: vec4f, seed: f32) -> vec3f {
+    let x = abs(p.x);
+    let y = p.y;
+    let face = smoothstep(43.,88.,p.z)*smoothstep(1475.,1505.,y)
+        *(1.-smoothstep(1660.,1700.,y));
+    let fine = 1.-smoothstep(0.45,1.75,pixel);
+    let cheek = (vec2f(x,y)-vec2f(43.,1572.))/vec2f(26.,22.);
+    let flush = exp2(-dot(cheek,cheek));
+    var tone = vec3f(0.);
+
+    if weights.w>0. || weights.x>0. {
+        let u = (x-32.)/18.;
+        let under = y-1585.-6.*u*u;
+        let socket = 1.-smoothstep(0.55,1.23,abs(u));
+        let shade = socket*exp2(-0.029*under*under);
+        tone -= weights.w*shade*vec3f(0.46,0.52,0.32);
+        if weights.x>0. && fine>0. {
+            // Taper the furrow between the nose and mouth, and the shallow
+            // lower lid arc. Use the same seed on both sides with small drift.
+            let drift = 0.4*sin(p.x*0.35+y*0.34+seed*31.);
+            let t = (1556.-y)/29.;
+            let crease = x-16.-t*(24.-12.*t)+drift;
+            let fold = skin_fold(crease*0.71)*smoothstep(-0.1,0.22,t)
+                *(1.-smoothstep(0.64,1.1,t));
+            let lid = socket*skin_fold((under+2.6+drift)*1.25);
+            let temple = x-47.;
+            let rays = vec2f(y-1597.+drift)+vec2f(0.16,0.56)*temple;
+            let corner = smoothstep(0.,5.,temple)*(1.-smoothstep(7.,17.,temple))
+                *(skin_fold(rays.x*1.6)+0.7*skin_fold(rays.y*1.5));
+            tone -= weights.x*fine*vec3f(0.29*fold+0.26*lid+0.21*corner);
+        }
+    }
+    if weights.z>0. && pixel<3. {
+        // Low-frequency colour variation, continuous across cell boundaries.
+        let q = p.xy*0.13+p.z*vec2f(0.04,-0.06)+seed*59.;
+        let f = smoothstep(vec2f(0.),vec2f(1.),fract(q));
+        let cell = vec3f(floor(q),2.);
+        let a = mix(skin_hash(cell).x,skin_hash(cell+vec3f(1.,0.,0.)).x,f.x);
+        let b = mix(skin_hash(cell+vec3f(0.,1.,0.)).x,skin_hash(cell+vec3f(1.,1.,0.)).x,f.x);
+        let mottling = (mix(a,b,f.y)-0.5)*(1.-smoothstep(1.,3.,pixel));
+        tone += weights.z*(0.42+flush)*mottling*vec3f(0.17,0.31,0.37);
+    }
+    if weights.y>0. && pixel<0.65 {
+        let q = p/0.84+seed*127.;
+        let centre = 0.31+0.38*skin_hash(floor(q));
+        let d = length(fract(q)-centre);
+        let pore = skin_fold(d*9.)*(1.-smoothstep(0.21,0.31,d));
+        let zone = max(flush,smoothstep(114.,134.,p.z));
+        tone -= vec3f(weights.y*(0.07+0.18*zone)*pore*(1.-smoothstep(0.17,0.65,pixel)));
+    }
+    return tone*face;
+}
+
 fn complexion(v: Vertex, pixel: f32) -> vec3f {
     let controls = camera.skin;
     let pigment = camera.complexion_detail;
-    if all(controls.xyz==vec3f(0.)) && all(pigment==vec4f(0.)) { return v.colour; }
+    let detail = camera.sculpt[3];
+    if all(controls.xyz==vec3f(0.)) && all(pigment==vec4f(0.)) && all(detail==vec4f(0.)) { return v.colour; }
     let tint = vec3f(0.10,-0.04,-0.19)*controls.y;
     var c = v.colour * exp2(controls.x*vec3f(0.52,0.70,0.85)+tint);
     if controls.z>0. && pixel<0.002 {
@@ -56,6 +117,9 @@ fn complexion(v: Vertex, pixel: f32) -> vec3f {
         c *= exp2(anterior*(pigment.x*lip*vec3f(0.03,-0.67,-0.44)
             + pigment.y*exp(-dot(cheek,cheek))*vec3f(0.14,-0.22,-0.18)
             - vec3f(fine*(pigment.z*folds*1.55+pigment.w*brow*exp(-fold*fold*9.)*0.23))));
+    }
+    if v.rest.y>1.475 && v.rest.y<1.7 && v.rest.z>0.043 && any(detail>vec4f(0.)) {
+        c *= exp2(facial_detail(v.rest*1000.,pixel*1000.,detail,controls.w));
     }
     return c;
 }

@@ -197,6 +197,50 @@ fn portrait(position: vec3f, normal: vec3f, material: u32,
         dz += 1.4*mouth.y*portrait_field(lipx,portrait_band(y,1518.,1528.,1530.,1536.),oral);
         dy += 1.6*mouth.z*portrait_field(portrait_band(x,6.,22.,26.,41.),lips,oral);
         dz += 4.*mouth.w*portrait_field(portrait_ramp(x,45.,22.),lips,portrait_ramp(z,76.,115.));
+        // Local fields use the undeformed scan coordinates. Both sides of a
+        // contact and attached fibres receive the same spatial displacement.
+        let lids = camera.sculpt[0];
+        let profile = camera.sculpt[1];
+        let contours = camera.sculpt[2];
+        let ageing = camera.sculpt[3].x;
+        let orbital = portrait_band(x,12.,25.,40.,54.);
+        let lidplane = portrait_ramp(z,76.,99.);
+        let upper = portrait_field(orbital,portrait_band(y,1597.,1602.,1605.,1615.),lidplane);
+        let under = portrait_field(orbital,portrait_band(y,1580.,1590.,1594.,1599.),lidplane);
+        dy += 1.45*lids.x*upper - 1.1*lids.y*under;
+        let hood = portrait_field(orbital,portrait_band(y,1601.,1608.,1612.,1625.),lidplane);
+        dy -= (1.55*lids.z+0.75*ageing)*hood;
+        dz += (1.35*lids.z+0.6*ageing)*hood+0.85*ageing*under;
+        dx += 2.15*lids.w*portrait_field(portrait_band(x,34.,46.,49.,66.),
+            portrait_band(y,1585.,1595.,1603.,1616.),lidplane);
+
+        dz += 3.1*profile.x*portrait_field(portrait_ramp(x,15.,3.),
+            portrait_band(y,1563.,1575.,1581.,1596.),portrait_ramp(z,103.,121.));
+        dx += 2.1*profile.y*portrait_field(portrait_band(x,5.,14.,17.,29.),
+            portrait_band(y,1549.,1556.,1560.,1569.),portrait_ramp(z,102.,119.));
+        let tipfield = portrait_field(portrait_ramp(x,18.,6.),
+            portrait_band(y,1549.,1558.,1568.,1582.),portrait_ramp(z,118.,135.));
+        dy += 0.14*profile.z*((z-128.)*tipfield+vec4f(0.,0.,0.,tipfield.x));
+        dz -= 0.14*profile.z*((y-1566.)*tipfield+vec4f(0.,0.,tipfield.x,0.));
+
+        dz -= 1.25*profile.w*portrait_field(portrait_ramp(x,6.,0.),
+            portrait_band(y,1540.,1546.,1549.,1555.),oral);
+        dy += 1.22*contours.x*portrait_field(portrait_band(x,0.,5.,7.,14.),
+            portrait_band(y,1537.,1543.,1546.,1551.),oral);
+        dz -= 2.3*contours.y*portrait_field(portrait_band(x,10.,20.,24.,37.),lips,oral);
+        dz += 5.*contours.z*portrait_field(portrait_ramp(x,74.,34.),
+            portrait_band(y,1618.,1650.,1660.,1708.),portrait_ramp(z,23.,78.));
+        dz += 4.4*contours.w*portrait_field(portrait_ramp(x,36.,67.),
+            portrait_band(y,1582.,1619.,1648.,1683.),portrait_ramp(z,4.,55.));
+
+        // The age control is an appearance weight, independent of chronology.
+        let cheek_pad = portrait_field(portrait_band(x,16.,33.,49.,69.),
+            portrait_band(y,1510.,1547.,1569.,1589.),portrait_ramp(z,42.,90.));
+        dy -= 3.6*ageing*cheek_pad;
+        dz -= 2.1*ageing*cheek_pad;
+        dx += 2.2*ageing*portrait_field(portrait_band(x,19.,40.,57.,76.),
+            portrait_band(y,1480.,1504.,1515.,1544.),portrait_ramp(z,20.,77.));
+        dy -= 1.45*ageing*portrait_field(portrait_band(x,8.,21.,28.,39.),lips,oral);
         let pinna = portrait_field(portrait_ramp(x,65.,88.),portrait_band(y,1540.,1570.,1620.,1650.),portrait_band(z,-41.,-8.,21.,56.));
         dx += 5.*ear.x*pinna;
         dy += (5.*ear.z+0.15*ear.y*(y-1597.))*pinna+vec4f(0.,0.,0.15*ear.y*pinna.x,0.);
