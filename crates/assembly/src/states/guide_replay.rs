@@ -87,7 +87,7 @@ fn replay(
     if !tail.is_empty() {
         return Err("Incomplete guide coordinate".into());
     }
-    let mut words = data.iter_mut();
+    let mut words = data;
     for region in regions {
         if !(2..=32).contains(&region.points)
             || region.anchors.len() != region.weights.len()
@@ -96,7 +96,18 @@ fn replay(
             return Err("Invalid composition guide layout".into());
         }
         let strands = region.positions.chunks_exact(region.points);
-        for ((&ids, &weights), strand) in region.anchors.iter().zip(&region.weights).zip(strands) {
+        // Bound each bank once, then pair strands with equally sized rows.
+        let rows = words
+            .split_off_mut(..region.positions.len())
+            .ok_or("Truncated composition guides")?
+            .chunks_exact_mut(region.points);
+        for (((&ids, &weights), strand), rows) in region
+            .anchors
+            .iter()
+            .zip(&region.weights)
+            .zip(strands)
+            .zip(rows)
+        {
             let ids = ids.map(|i| i as usize);
             if ids.iter().any(|&i| i >= rest.len()) {
                 return Err("Guide attachment outside skin".into());
@@ -106,12 +117,11 @@ fn replay(
             let end = frame(triangle)?;
             let root = blend(triangle, weights);
             let origin = blender(strand[0]);
-            for &point in strand {
+            for (&point, word) in strand.iter().zip(rows) {
                 let delta = sub(blender(point), origin);
                 let local = start.map(|axis| dot(axis, delta));
                 let target = blend(end, local);
                 let predicted = canonical(std::array::from_fn(|i| root[i] + target[i]));
-                let word = words.next().ok_or("Truncated composition guides")?;
                 for (field, value) in word.as_chunks_mut::<4>().0.iter_mut().zip(predicted) {
                     let bits = u32::from_le_bytes(*field);
                     let result = if encode {
@@ -124,7 +134,7 @@ fn replay(
             }
         }
     }
-    if words.len() != 0 {
+    if !words.is_empty() {
         return Err("Trailing composition guides".into());
     }
     Ok(())

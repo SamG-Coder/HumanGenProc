@@ -19,8 +19,19 @@ fn dot(a: Point, b: Point) -> f32 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
+// Ordered comparisons give the finite bound for NaNs, like f32::min/max.
+// These lower to selects in WebAssembly even when a clipped edge is invalid.
+fn cap(value: f32, bound: f32) -> f32 {
+    if value < bound { value } else { bound }
+}
+
+fn inv_length(len2: f32) -> f32 {
+    let bounded = if len2 > 1e-30 { len2 } else { 1e-30 };
+    1.0 / bounded.sqrt()
+}
+
 fn unit(v: Point) -> Point {
-    let scale = 1.0 / dot(v, v).max(1e-30).sqrt();
+    let scale = inv_length(dot(v, v));
     v.map(|x| x * scale)
 }
 
@@ -28,7 +39,7 @@ fn unit(v: Point) -> Point {
 // native and WASM transcendental functions. Fit acos(x)/sqrt(1-x) on [0,1]
 // with a cubic least-squares polynomial, then reflect obtuse angles.
 fn angle(cosine: f32) -> f32 {
-    let x = cosine.abs().min(1.0);
+    let x = cap(cosine.abs(), 1.0);
     let p = 1.570_656_4 + x * (-0.211_565_96 + x * (0.073_327_97 - 0.018_310_62 * x));
     let acute = (1.0 - x).sqrt() * p;
     if cosine < 0.0 { PI - acute } else { acute }
@@ -56,10 +67,12 @@ fn correct(row: &mut Row, prediction: Point, encode: bool) -> Point {
 // neighbour's displacement. Encoding walks backwards to keep parents intact.
 fn surface(mesh: &Mesh, rows: &mut [Row], encode: bool) -> Result<(), String> {
     let mut parent = vec![0u32; rows.len()];
-    for &face in &mesh.triangles {
-        let mut ids = face;
-        ids.sort_unstable();
-        let [low, mid, high] = ids;
+    for &[a, b, c] in &mesh.triangles {
+        // Sort just three indices with a fixed number of comparisons.
+        let (lo, hi) = (a.min(b), a.max(b));
+        let low = lo.min(c);
+        let mid = lo.max(c.min(hi));
+        let high = hi.max(c);
         if high as usize >= rows.len() || low == mid || mid == high {
             return Err("Invalid composition surface triangle".into());
         }
@@ -91,7 +104,7 @@ struct Corner {
 // pass over the outer faces. The shell rim is generated later in Blender.
 fn offset<const CLAMP: bool>(
     triangles: &[[u32; 3]],
-    source: &mut [Point],
+    source: impl Fn(usize) -> Point,
     corners: &mut [Corner],
     depth: f32,
     rows: &mut [Row],
@@ -101,41 +114,46 @@ fn offset<const CLAMP: bool>(
         normal: [0.; 3],
         depth_squared: depth * depth,
     });
-    for &face in triangles {
-        let ids = face.map(|i| i as usize);
-        if ids.iter().any(|&i| i >= source.len()) {
+    for &[a, b, c] in triangles {
+        let (a, b, c) = (a as usize, b as usize, c as usize);
+        if a >= corners.len() || b >= corners.len() || c >= corners.len() {
             return Err("Invalid adipose shell topology".into());
         }
-        let [a, b, c] = ids.map(|i| source[i]);
-        let edges = [sub(b, a), sub(c, b), sub(a, c)];
-        let [u, v, _] = edges;
+        let (pa, pb, pc) = (source(a), source(b), source(c));
+        let u = sub(pb, pa);
+        let v = sub(pc, pb);
+        let w = sub(pa, pc);
         let n = unit([
             u[1] * v[2] - u[2] * v[1],
             u[2] * v[0] - u[0] * v[2],
             u[0] * v[1] - u[1] * v[0],
         ]);
-        let length2 = edges.map(|e| dot(e, e));
-        let inv = length2.map(|l| 1.0 / l.max(1e-30).sqrt());
-        for i in 0..3 {
-            let prev = (i + 2) % 3;
-            let weight = angle(-dot(edges[i], edges[prev]) * inv[i] * inv[prev]);
-            let corner = &mut corners[ids[i]];
+        let [uu, vv, ww] = [dot(u, u), dot(v, v), dot(w, w)];
+        let [iu, iv, iw] = [uu, vv, ww].map(inv_length);
+        // Preserve winding and the multiplication order of the two
+        // reciprocal lengths. Rounding here changes the correction words.
+        let mut add = |id: usize, cosine: f32, left: f32, right: f32| {
+            let weight = angle(cosine);
+            let corner = &mut corners[id];
             if CLAMP {
-                corner.depth_squared = corner.depth_squared.min(length2[i]).min(length2[prev]);
+                corner.depth_squared = cap(right, cap(left, corner.depth_squared));
             }
             for (sum, x) in corner.normal.iter_mut().zip(n) {
                 *sum += weight * x;
             }
-        }
+        };
+        add(a, -dot(u, w) * iu * iw, uu, ww);
+        add(b, -dot(v, u) * iv * iu, vv, uu);
+        add(c, -dot(w, v) * iw * iv, ww, vv);
     }
-    for ((point, corner), row) in source.iter_mut().zip(corners).zip(rows) {
+    for (i, (corner, row)) in corners.iter().zip(rows).enumerate() {
         let distance = if !CLAMP {
             depth
         } else {
             corner.depth_squared.sqrt()
         };
-        let prediction = sub(*point, unit(corner.normal).map(|x| x * distance));
-        *point = correct(row, prediction, encode);
+        let prediction = sub(source(i), unit(corner.normal).map(|x| x * distance));
+        correct(row, prediction, encode);
     }
     Ok(())
 }
@@ -156,10 +174,39 @@ pub(crate) fn shells(
     {
         return Err("Incorrect dimensions for adipose shells".into());
     }
-    let mut corners = vec![Corner::default(); SHELL];
-    offset::<false>(faces, points, &mut corners, OFFSET, outer, encode)?;
+    replay(faces, |i| points[i], outer, inner, percent, encode)
+}
+
+fn replay(
+    faces: &[[u32; 3]],
+    source: impl Fn(usize) -> Point,
+    outer: &mut [Row],
+    inner: &mut [Row],
+    percent: u8,
+    encode: bool,
+) -> Result<(), String> {
+    let mut corners = vec![Corner::default(); outer.len()];
     let thickness = (3.0 + 0.36 * f32::from(percent - 12)) / 1000.0;
-    offset::<true>(faces, points, &mut corners, thickness, inner, encode)
+    // The inner shell depends on the actual outer positions. Read the
+    // outer rows before encoding or after decoding, avoiding a copy.
+    let interior = |outer: &[Row], corners: &mut [Corner], inner: &mut [Row]| {
+        offset::<true>(
+            faces,
+            |i| triplet(outer[i]).map(f32::from_bits),
+            corners,
+            thickness,
+            inner,
+            encode,
+        )
+    };
+    if encode {
+        interior(outer, &mut corners, inner)?;
+    }
+    offset::<false>(faces, source, &mut corners, OFFSET, outer, encode)?;
+    if !encode {
+        interior(outer, &mut corners, inner)?;
+    }
+    Ok(())
 }
 
 pub(super) fn transform(
@@ -198,19 +245,29 @@ pub(super) fn transform(
     // The original point mask removes lid supports while preserving order.
     // Match retained skin vertices in one forward scan of the rest shape.
     // 0.5 micrometres covers the observed float conversion of the 1.4 mm offset.
-    let mut retained = skin.vertices.iter().zip(skin_rows.iter());
-    let mut points = Vec::with_capacity(SHELL);
+    let mut retained = skin.vertices.iter().enumerate();
+    // Only the number of skipped vertices is needed per retained point.
+    // A complete correspondence can skip at most 1,610 lid supports.
+    let mut skipped = Vec::with_capacity(SHELL);
     for &vertex in &fat.vertices[..SHELL] {
-        let (_, row) = retained
-            .find(|&(&base, _)| {
+        let (id, _) = retained
+            .find(|&(_, &base)| {
                 let delta = sub(base, vertex);
                 (dot(delta, delta).sqrt() - OFFSET).abs() <= 0.000_000_5
             })
             .ok_or("Missing skin to adipose correspondence")?;
-        points.push(triplet(*row).map(f32::from_bits));
+        skipped
+            .push(u16::try_from(id - skipped.len()).map_err(|_| "Invalid skin exclusion count")?);
     }
     let faces = fat.triangles.get(..OUTER_FACES).ok_or(fail)?;
-    shells(faces, &mut points, outer, inner, percent, encode)?;
+    replay(
+        faces,
+        |i| triplet(skin_rows[i + usize::from(skipped[i])]).map(f32::from_bits),
+        outer,
+        inner,
+        percent,
+        encode,
+    )?;
     if encode {
         surface(skin, skin_rows, true)?;
     }
@@ -239,44 +296,48 @@ mod tests {
 
     #[test]
     fn only_inner_depth_is_clamped_to_incident_edges() {
-        let mut points = [[0.; 3], [0.001, 0., 0.], [0., 0.005, 0.]];
+        let points = [[0.; 3], [0.001, 0., 0.], [0., 0.005, 0.]];
         let mut corners = [Corner::default(); 3];
         let faces = [[0, 1, 2]];
+        let mut outer = [[0; 12]; 3];
+        let mut inner = [[0; 12]; 3];
         offset::<false>(
             &faces,
-            &mut points,
+            |i| points[i],
             &mut corners,
             OFFSET,
-            &mut [[0; 12]; 3],
+            &mut outer,
             false,
         )
         .unwrap();
-        for point in points {
-            assert!((point[2] + OFFSET).abs() < 1e-9);
+        let read = |i: usize| triplet(outer[i]).map(f32::from_bits);
+        for i in 0..3 {
+            assert!((read(i)[2] + OFFSET).abs() < 1e-9);
         }
-        offset::<true>(
-            &faces,
-            &mut points,
-            &mut corners,
-            0.004,
-            &mut [[0; 12]; 3],
-            false,
-        )
-        .unwrap();
-        for (point, expected) in points.iter().zip([0.001, 0.001, 0.004]) {
+        offset::<true>(&faces, read, &mut corners, 0.004, &mut inner, false).unwrap();
+        for (row, expected) in inner.iter().zip([0.001, 0.001, 0.004]) {
+            let point = triplet(*row).map(f32::from_bits);
             assert!((point[2] + OFFSET + expected).abs() < 1e-9);
         }
         assert!(
-            offset::<true>(
-                &[[0, 1, 3]],
-                &mut points,
-                &mut corners,
-                0.004,
-                &mut [[0; 12]; 3],
-                false
-            )
-            .is_err()
+            offset::<true>(&[[0, 1, 3]], read, &mut corners, 0.004, &mut inner, false).is_err()
         );
+    }
+
+    #[test]
+    fn inner_prediction_reads_corrected_outer_rows_in_both_directions() {
+        let points = [[0.; 3], [0.01, 0., 0.], [0., 0.01, 0.]];
+        let faces = [[0, 1, 2]];
+        let original = points.map(|[x, y, _]| bytes([x, y, -0.002]));
+        let mut outer = original;
+        let mut inner = points.map(|[x, y, _]| bytes([x, y, -0.002 - 0.003]));
+        let original_inner = inner;
+        replay(&faces, |i| points[i], &mut outer, &mut inner, 12, true).unwrap();
+        assert_ne!(outer, [[0; 12]; 3]);
+        assert_eq!(inner, [[0; 12]; 3]);
+        replay(&faces, |i| points[i], &mut outer, &mut inner, 12, false).unwrap();
+        assert_eq!(outer, original);
+        assert_eq!(inner, original_inner);
     }
 
     #[test]

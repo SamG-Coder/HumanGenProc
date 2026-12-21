@@ -2,7 +2,9 @@
 //! Preserve the guide centre, radius and ordering through camera changes.
 use super::{Batch, HAIR, Page, gpu};
 use glam::Vec3;
+use gpu::util::DeviceExt;
 use human_assembly::Hair;
+use std::collections::BTreeMap;
 
 const POOLS: &str = include_str!("../../../../research/hair.csv");
 const MAX_RADIUS_M: f32 = 0.00025;
@@ -24,7 +26,7 @@ fn pigment(name: &str) -> Result<f32, String> {
         .ok_or_else(|| format!("Missing hair pigment for {name}"))
 }
 
-fn unorm(x: f32) -> u8 {
+const fn unorm(x: f32) -> u8 {
     (255. * x.clamp(0., 1.)).round() as u8
 }
 
@@ -54,10 +56,36 @@ fn material(melanin: f32, sample: f32) -> (u32, u8) {
 // Reserve a nonzero side even when the source tapers to zero at the tip.
 fn pack_radius(radius: f32) -> (i8, u8) {
     let r = 126. * (radius / MAX_RADIUS_M);
-    (1 + r.floor() as i8, unorm(r.fract()))
+    // The input check limits r to [0, 126], where truncation equals floor.
+    let coarse = r as i8;
+    (1 + coarse, unorm(r - f32::from(coarse)))
 }
 
-fn strand(batch: &mut Batch, points: &[[f32; 3]], radii: &[f32], shade: f32, seed: u32) {
+// Keep the exact UNORM progression for every emitted guide length, including cuts.
+const MAX_POINTS: usize = 32;
+const PROGRESS: [[u8; MAX_POINTS]; MAX_POINTS + 1] = {
+    let mut table = [[0; MAX_POINTS]; MAX_POINTS + 1];
+    let mut n = 2;
+    while n <= MAX_POINTS {
+        let mut i = 0;
+        while i < n {
+            table[n][i] = unorm(i as f32 / (n - 1) as f32);
+            i += 1;
+        }
+        n += 1;
+    }
+    table
+};
+
+#[inline]
+fn strand(
+    batch: &mut Batch,
+    points: &[[f32; 3]],
+    radii: &[f32],
+    shade: f32,
+    seed: u32,
+    emit_indices: bool,
+) {
     // Trimmed guides keep their original storage and root attachment.
     // Drop only the coincident tail emitted by the cutter.
     let mut end = points.len();
@@ -71,6 +99,7 @@ fn strand(batch: &mut Batch, points: &[[f32; 3]], radii: &[f32], shade: f32, see
     let sample = (seed.wrapping_mul(0x9e3779b9) >> 8) as f32 / 8_388_608. - 1.;
     let (colour, roughness) = material(shade, sample);
     let last = points.len() - 1;
+    let progress = &PROGRESS[points.len()];
     for (i, &[x, y, z]) in points.iter().enumerate() {
         let tangent =
             Vec3::from(points[(i + 1).min(last)]) - Vec3::from(points[i.saturating_sub(1)]);
@@ -80,19 +109,19 @@ fn strand(batch: &mut Batch, points: &[[f32; 3]], radii: &[f32], shade: f32, see
             .to_array()
             .map(|v| (v * 127.).round() as i8 as u8);
         let (radius, fine) = pack_radius(radii[i]);
-        let params = u32::from_ne_bytes([roughness, 255, unorm(i as f32 / last as f32), fine]);
+        let params = u32::from_ne_bytes([roughness, 255, progress[i], fine]);
         let k = batch.vertices.len() as u32;
-        for side in [-radius, radius] {
-            batch.vertices.push([
+        batch.vertices.extend([-radius, radius].map(|side| {
+            [
                 x.to_bits(),
                 y.to_bits(),
                 z.to_bits(),
                 u32::from_ne_bytes([a, b, c, side as u8]),
                 colour,
                 params,
-            ]);
-        }
-        if i > 0 {
+            ]
+        }));
+        if emit_indices && i > 0 {
             batch.indices.extend([k - 2, k - 1, k, k, k - 1, k + 1]);
         }
     }
@@ -115,14 +144,17 @@ fn build(
     resident: &[Page],
     dirty: &[&str],
 ) -> Result<(), String> {
+    // Complete, uncut chunks with the same point count have identical local
+    // triangles even across regions. Keep the cache local to this device upload.
+    let mut ribbons = BTreeMap::<usize, Page>::new();
     // The pass visits pages backwards but primitives within a page forwards.
-    // Keep independent uploads for each source chunk, then reverse their storage
+    // Keep independent draws for each source chunk, then reverse their storage
     // within each original 32 MiB batch to reproduce the same blending order.
     let mut first = pages.len();
     let mut used = 0;
     for (region, h) in hair.iter().enumerate() {
         let rebuild = resident.is_empty() || dirty.contains(&h.name.as_str());
-        if !(2..=32).contains(&h.points)
+        if !(2..=MAX_POINTS).contains(&h.points)
             || h.radii.len() != h.positions.len()
             || !h.positions.len().is_multiple_of(h.points)
             || (rebuild && h.radii.iter().any(|r| !(0.0..=MAX_RADIUS_M).contains(r)))
@@ -148,6 +180,17 @@ fn build(
             let key = Some((region, start));
             let before = pages.len();
             if rebuild {
+                // One shortened tail shifts all following local vertex indices.
+                let complete = end - start == CHUNK_GUIDES
+                    && h.positions[start * h.points..end * h.points]
+                        .chunks_exact(h.points)
+                        .all(|g| g[h.points - 1] != g[h.points - 2]);
+                let template = if complete {
+                    batch.vertices.reserve(2 * CHUNK_GUIDES * h.points);
+                    ribbons.get(&h.points)
+                } else {
+                    None
+                };
                 for i in start..end {
                     let range = i * h.points..(i + 1) * h.points;
                     strand(
@@ -156,9 +199,26 @@ fn build(
                         &h.radii[range],
                         shade,
                         seed.wrapping_add(i as u32),
+                        template.is_none(),
                     );
                 }
-                batch.flush(device, pages, HAIR);
+                if let Some(page) = template {
+                    let vertex = device.create_buffer_init(&gpu::util::BufferInitDescriptor {
+                        label: Some("Ribbon vertices"),
+                        usage: gpu::BufferUsages::VERTEX,
+                        contents: bytemuck::cast_slice(&batch.vertices),
+                    });
+                    pages.push(Page {
+                        vertex,
+                        ..page.clone()
+                    });
+                    batch.vertices.clear();
+                } else {
+                    batch.flush(device, pages, HAIR);
+                    if complete {
+                        ribbons.insert(h.points, pages[before].clone());
+                    }
+                }
             } else if let Some(page) = resident.iter().find(|p| p.fibre == key) {
                 // wgpu handles share the original allocations. Fully clipped chunks
                 // have no page, even if the source still has all its guide slots.
@@ -227,6 +287,17 @@ mod tests {
             r.read_rgba().unwrap()
         };
         let original = render(&mut renderer);
+        let mut unique: Vec<_> = renderer
+            .pages
+            .iter()
+            .filter(|p| p.bit == HAIR)
+            .map(|p| &p.index)
+            .collect();
+        assert_eq!(unique.len(), 62);
+        unique.sort_unstable();
+        unique.dedup();
+        let bytes: u64 = unique.iter().map(|index| index.size()).sum();
+        assert_eq!((unique.len(), bytes), (20, 2_363_640));
         let dormant = body.hair.clone();
         let before = renderer.pages.clone();
         human_assembly::beard::activate(
@@ -255,14 +326,33 @@ mod tests {
     }
 
     #[test]
+    fn packed_vertices_are_identical_with_and_without_shared_indices() {
+        for length in 2..=MAX_POINTS {
+            let points: Vec<_> = (0..length).map(|i| [i as f32, 0., 0.]).collect();
+            let radii = [0.00003; MAX_POINTS];
+            let mut ordinary = Batch::default();
+            let mut shared = Batch::default();
+            strand(&mut ordinary, &points, &radii, 0.4, 0, true);
+            strand(&mut shared, &points, &radii, 0.4, 0, false);
+            assert_eq!(ordinary.vertices, shared.vertices);
+            assert_eq!(ordinary.indices.len(), 6 * (length - 1));
+            assert!(shared.indices.is_empty());
+            for (i, pair) in shared.vertices.chunks_exact(2).enumerate() {
+                let progress = unorm(i as f32 / (length - 1) as f32);
+                assert_eq!(pair[0][5].to_ne_bytes()[2], progress);
+            }
+        }
+    }
+
+    #[test]
     fn clipping_keeps_the_final_direction_without_degenerate_faces() {
         let mut batch = Batch::default();
         let root = [0.; 3];
         let tip = [0., 0., 0.003];
         let widths = [0.00003; 3];
-        strand(&mut batch, &[root; 3], &widths, 0.4, 0);
+        strand(&mut batch, &[root; 3], &widths, 0.4, 0, true);
         assert!(batch.vertices.is_empty() && batch.indices.is_empty());
-        strand(&mut batch, &[root, tip, tip], &widths, 0.4, 0);
+        strand(&mut batch, &[root, tip, tip], &widths, 0.4, 0, true);
         assert_eq!(batch.vertices.len(), 4);
         assert_eq!(batch.indices.len(), 6);
         assert_eq!(batch.vertices[2][2], tip[2].to_bits());
@@ -301,6 +391,7 @@ mod tests {
                 &[40e-6, 20e-6, 1e-6],
                 0.7,
                 i,
+                true,
             );
         }
         assert_eq!(batch.vertices.len(), 12);
@@ -336,7 +427,7 @@ mod tests {
             for (points, radii) in guides {
                 batch.vertices.clear();
                 batch.indices.clear();
-                strand(&mut batch, points, radii, shade, total);
+                strand(&mut batch, points, radii, shade, total, true);
                 for ((pair, xyz), &radius) in batch.vertices.chunks_exact(2).zip(points).zip(radii)
                 {
                     assert_eq!(pair[1][..3], xyz.map(f32::to_bits));

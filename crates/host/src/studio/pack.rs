@@ -3,11 +3,18 @@
 //! assembly data, render surfaces or previously applied compositions.
 use super::{dom::window, progress};
 use crate::body::Body;
-use futures_util::stream::{self, StreamExt};
+use futures_util::{
+    future::try_join,
+    stream::{self, Peekable, Stream, StreamExt},
+};
 use human_assembly::{beard, editable, states};
 use human_body_render::{BakeManifest, Lod, Renderer};
 use js_sys::Uint8Array;
 use serde_json::Value;
+use std::{
+    future::poll_fn,
+    pin::{Pin, pin},
+};
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::JsFuture;
 use web_sys::{
@@ -88,6 +95,21 @@ fn decode(data: Uint8Array, size: usize) -> Result<Vec<u8>, String> {
     human_capture_codec::decode(&encoded, size)
 }
 
+// A buffered stream only advances when polled. Drive header/body reads during
+// WebGPU setup and each asynchronous digest. Peeking keeps the next compressed
+// page in order and never makes the current task wait for a later download.
+async fn prefetch_during<S: Stream, F: Future>(
+    mut pages: Pin<&mut Peekable<S>>,
+    task: F,
+) -> F::Output {
+    let mut task = pin!(task);
+    poll_fn(|cx| {
+        let _ = pages.as_mut().poll_peek(cx);
+        task.as_mut().poll(cx)
+    })
+    .await
+}
+
 pub(super) async fn changes(
     signal: &AbortSignal,
     key: &str,
@@ -145,28 +167,35 @@ pub(super) async fn open(
     check(signal)?;
     let mut presets = states::Presets::from_editable(body)?;
     drop(edit);
-    let beard = binary(signal, "beard/guides.bin", beard::SIZE).await?;
-    let delta = changes(signal, key).await?;
+    let (beard, delta) = try_join(
+        binary(signal, "beard/guides.bin", beard::SIZE),
+        changes(signal, key),
+    )
+    .await?;
     let (sparse, guides) = presets.stage_composition(key, delta, &beard)?;
     progress("Preparing the WebGPU viewport", 0.25);
-    let mut renderer = Renderer::web_baked(canvas, sparse, manifest).await?;
-    presets.release();
     let total = sizes.iter().sum::<usize>();
     let mut uploaded = 0;
-    // Start the next request before decoding. Buffered preserves manifest
-    // order and backpressure, even on a connection with out-of-order replies.
     let pages = stream::iter(sizes.into_iter().enumerate())
         .map(|(i, size)| async move {
             let path = format!("bake/{detail}-{i:03}.bin");
             let data = fetch(signal, &path, size + human_capture_codec::OVERHEAD).await;
             (i, size, data)
         })
-        .buffered(2);
-    futures_util::pin_mut!(pages);
+        .buffered(2)
+        .peekable();
+    let mut pages = pin!(pages);
+    let mut renderer = prefetch_during(
+        pages.as_mut(),
+        Renderer::web_baked(canvas, sparse, manifest),
+    )
+    .await?;
+    presets.release();
     while let Some((i, size, encoded)) = pages.next().await {
         check(signal)?;
         let data = decode(encoded?, size)?;
-        renderer.upload_baked(i, &data).await?;
+        prefetch_during(pages.as_mut(), renderer.upload_baked(i, &data)).await?;
+        check(signal)?;
         uploaded += size;
         progress(
             "Loading anatomical layers",
