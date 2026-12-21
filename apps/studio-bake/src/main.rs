@@ -1,7 +1,7 @@
 //! Build a private, read-only web distribution. No original DCC tooling
 //! or study folders are needed after the initial source pack was verified.
 use human_assembly::{beard, editable, load_reader, quality, states};
-use human_body_render::{BakeManifest, Lod, bake_static};
+use human_body_render::{BakeManifest, Lod, SurfaceFields, bake_with_fields};
 use human_capture_codec::{ControlPoints, Kind, PageStats, Segment, decode, encode, encode_pages};
 use sha2::{Digest, Sha256};
 use std::fs::{self, File};
@@ -44,8 +44,9 @@ fn fixed(
     dest: &Path,
     audit: bool,
     controls: &ControlPoints,
+    fields: Option<&SurfaceFields>,
 ) -> Result<()> {
-    bake_static(body, lod, dest)?;
+    bake_with_fields(body, lod, dest, fields)?;
     let name = match lod {
         Lod::Full => "full",
         Lod::Viewport => "viewport",
@@ -168,7 +169,7 @@ fn share_fixed(dest: &Path) -> Result<()> {
     Ok(())
 }
 
-fn bake(source: &mut Source, output: &Path, audit: bool) -> Result<()> {
+fn bake(source: &mut Source, output: &Path, audit: bool, fields: Option<&Path>) -> Result<()> {
     let dest = output.join("bake");
     fs::create_dir(&dest)?;
     let manifest = String::from_utf8(read(source, "manifest.json", 4 << 20)?)?;
@@ -257,7 +258,24 @@ fn bake(source: &mut Source, output: &Path, audit: bool) -> Result<()> {
     }
     pack.finish()?;
     drop(presets);
-    fixed(&body, Lod::Viewport, &dest, audit, &ControlPoints::new())?;
+    let fields = if let Some(path) = fields {
+        if fs::metadata(path)?.len() > 784_866 + human_capture_codec::OVERHEAD as u64 {
+            return Err("Oversized surface program".into());
+        }
+        let packed = fs::read(path)?;
+        let bytes = decode(&packed, 784_866)?;
+        Some(SurfaceFields::load(&body, &bytes)?)
+    } else {
+        None
+    };
+    fixed(
+        &body,
+        Lod::Viewport,
+        &dest,
+        audit,
+        &ControlPoints::new(),
+        fields.as_ref(),
+    )?;
     // The render supplement keeps each source vertex in its original slot
     // and appends new edge and face points. Retain just the candidate cages
     // during the upgrade, before draw splitting introduces page-local IDs.
@@ -300,7 +318,7 @@ fn bake(source: &mut Source, output: &Path, audit: bool) -> Result<()> {
             controls.entry(xyz.map(f32::to_bits)).or_insert(source);
         }
     }
-    fixed(&body, Lod::Full, &dest, audit, &controls)?;
+    fixed(&body, Lod::Full, &dest, audit, &controls, fields.as_ref())?;
     if !audit {
         share_fixed(&dest)?;
     }
@@ -358,17 +376,47 @@ fn install_web(root: &Path) -> Result<()> {
 
 fn main() -> Result<()> {
     let mut args = std::env::args_os().skip(1);
-    let usage = "Usage: human-studio-bake <original-model.hgp> <new-output-directory> [--raw]";
+    let usage = "Usage: human-studio-bake <original-model.hgp> <new-output-directory> [--raw] [--surface-fields FILE]\n       human-studio-bake --compile-fields <original-model.hgp> <measurements-dir> <new-file>";
     let input = args.next().ok_or(usage)?;
+    if input == "--compile-fields" {
+        let original = args.next().ok_or(usage)?;
+        let measurements = args.next().ok_or(usage)?;
+        let recipe = args.next().ok_or(usage)?;
+        if args.next().is_some() {
+            return Err(usage.into());
+        }
+        let mut source = ZipArchive::new(File::open(original)?)?;
+        let manifest = String::from_utf8(read(&mut source, "manifest.json", 4 << 20)?)?;
+        let body = load_reader(&manifest, source.by_name("data.bin")?)?;
+        let bytes = SurfaceFields::compile(&body, Path::new(&measurements), |key| {
+            read(&mut source, &format!("{key}.bin"), 32 << 20).map_err(|e| e.to_string())
+        })?;
+        let stream = compressed(&bytes, &[])?;
+        println!(
+            "Surface program {} -> {} bytes, {:x}",
+            bytes.len(),
+            stream.len(),
+            Sha256::digest(&bytes)
+        );
+        SurfaceFields::load(&body, &bytes)?;
+        File::create_new(recipe)?.write_all(&stream)?;
+        return Ok(());
+    }
     let output = args.next().ok_or(usage)?;
     if input == "--web-only" && args.next().is_none() {
         return install_web(Path::new(&output));
     }
-    let audit = match args.next() {
-        Some(s) if s == "--raw" && args.next().is_none() => true,
-        None => false,
-        _ => return Err(usage.into()),
-    };
+    let mut audit = false;
+    let mut fields = None;
+    while let Some(key) = args.next() {
+        if key == "--raw" && !audit {
+            audit = true;
+        } else if key == "--surface-fields" && fields.is_none() {
+            fields = Some(args.next().ok_or(usage)?);
+        } else {
+            return Err(usage.into());
+        }
+    }
     let output = Path::new(&output);
     let mut source = ZipArchive::new(File::open(input)?)?;
     if source.comment() != b"HumanGenProc/1" {
@@ -376,7 +424,7 @@ fn main() -> Result<()> {
     }
     // Never overwrite an installed studio or modify the source pack.
     fs::create_dir(output)?;
-    bake(&mut source, output, audit)?;
+    bake(&mut source, output, audit, fields.as_deref().map(Path::new))?;
     if !audit {
         install_web(output)?;
     }

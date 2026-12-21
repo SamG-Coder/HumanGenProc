@@ -1,5 +1,10 @@
 pub(super) mod bake;
 mod fibres;
+pub(super) mod fields;
+mod polygon_normals;
+use fields::{Corrections, Shading};
+#[cfg(not(target_arch = "wasm32"))]
+mod limbus;
 mod ocular;
 mod shorts;
 mod tissue;
@@ -36,9 +41,13 @@ pub struct Page {
 
 // Interleaved position, direction, linear RGBA and material parameters.
 // Alpha encodes material class in the vertex buffer. The output is always opaque.
+fn pack_component(v: f32) -> u8 {
+    (v * 127.).round() as i8 as u8
+}
+
 fn vertex(p: [f32; 3], n: Vec3, colour: [u8; 4], surface: [u8; 4]) -> [u32; 6] {
     let [x, y, z] = p.map(f32::to_bits);
-    let [a, b, c] = n.to_array().map(|v| (v * 127.).round() as i8 as u8);
+    let [a, b, c] = n.to_array().map(pack_component);
     [
         x,
         y,
@@ -133,7 +142,7 @@ impl Batch {
 }
 
 pub fn upload(device: &gpu::Device, body: &Assembly) -> Result<Vec<Page>, String> {
-    build_pages(device, body, None)
+    build_pages(device, body, None, &[])
 }
 
 impl crate::Renderer {
@@ -157,7 +166,7 @@ impl crate::Renderer {
             return Err("Mismatched composition guide banks".into());
         }
         let bounds = privacy_bounds(body)?;
-        let pages = build_groomed_pages(&self.device, body, hair, Some(&self.pages))?;
+        let pages = build_groomed_pages(&self.device, body, hair, Some(&self.pages), &self.edits)?;
         self.pages = pages;
         self.bounds = bounds;
         Ok(())
@@ -174,8 +183,9 @@ pub(super) fn build_pages(
     device: &gpu::Device,
     body: &Assembly,
     resident: Option<&[Page]>,
+    edits: &[Corrections],
 ) -> Result<Vec<Page>, String> {
-    build_groomed_pages(device, body, &body.hair, resident)
+    build_groomed_pages(device, body, &body.hair, resident, edits)
 }
 
 fn build_groomed_pages(
@@ -183,6 +193,7 @@ fn build_groomed_pages(
     body: &Assembly,
     hair: &[Hair],
     resident: Option<&[Page]>,
+    edits: &[Corrections],
 ) -> Result<Vec<Page>, String> {
     if resident.is_none() && human_assembly::editable::is_sparse(body) {
         return Err("Editable geometry requires a complete static upload".into());
@@ -201,6 +212,7 @@ fn build_groomed_pages(
         body,
         &names,
         resident.is_some(),
+        Shading::for_state(body, edits)?,
         |bit, transparent, part| {
             pages.push(part.upload(device, bit, transparent));
             Ok(())
@@ -230,6 +242,7 @@ fn surfaces(
     body: &Assembly,
     names: &[String],
     editable_only: bool,
+    shading: Shading,
     mut emit: impl FnMut(u32, bool, &Batch) -> Result<(), String>,
 ) -> Result<(), String> {
     let mut batch = Batch::default();
@@ -298,7 +311,8 @@ fn surfaces(
             {
                 return Err(format!("Missing preset geometry for {}", mesh.name));
             }
-            let eyes = ocular::colours(mesh, body);
+            let fields = shading.for_mesh(id, mesh)?;
+            let eyes = ocular::colours(mesh, fields.opacity);
             let palette = if name.starts_with("T09") {
                 skin.as_deref()
             } else {
@@ -317,7 +331,7 @@ fn surfaces(
                     .as_deref()
                     .filter(|_| mesh.original_slots == mesh.materials.len())
             };
-            let part = prepare(mesh, palette, attrs, offset)?;
+            let part = prepare(mesh, palette, attrs, offset, fields.codes)?;
             for chunk in partition(part, LIMIT) {
                 if chunk.size() > LIMIT {
                     return Err("Object exceeds a 32 MiB page".into());
@@ -433,11 +447,14 @@ fn prepare(
     palette: Option<&[Sample]>,
     attributes: Option<&[u8]>,
     offset: usize,
+    codes: Option<&[u32]>,
 ) -> Result<Batch, String> {
     if palette.is_some_and(|p| p.len() != mesh.vertices.len()) {
         return Err(format!("Surface count mismatch on {}", mesh.name));
     }
-    let normals = if mesh.normals.is_empty() {
+    let normals = if let Some(codes) = codes {
+        fields::smooth(mesh, codes)?
+    } else if mesh.normals.is_empty() {
         smooth_normals(mesh)
     } else {
         if mesh.normals.len() != mesh.vertices.len() {
@@ -687,7 +704,7 @@ mod tests {
             normals: vec![],
         };
         let data: Vec<u8> = (0..30).collect();
-        let part = prepare(&mesh, None, Some(&data), 6).unwrap();
+        let part = prepare(&mesh, None, Some(&data), 6, None).unwrap();
         assert_eq!(part.vertices.len(), 6);
         for (i, pixel) in part.vertices.iter().enumerate() {
             assert_eq!(pixel[3].to_ne_bytes(), [0, 0, 127, 0]);

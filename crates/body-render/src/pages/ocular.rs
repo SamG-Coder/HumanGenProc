@@ -1,6 +1,6 @@
 //! Optical regions of the pinned Groom scene. Their shapes (including the
 //! iris aperture) come exclusively from the imported Blender meshes.
-use human_assembly::{Assembly, Mesh};
+use human_assembly::Mesh;
 
 type Sample = ([u8; 4], u8);
 
@@ -43,7 +43,7 @@ fn limbal_opacity(ring: usize) -> u8 {
         .unwrap_or(140)
 }
 
-pub(super) fn colours(mesh: &Mesh, _body: &Assembly) -> Option<Vec<Sample>> {
+pub(super) fn colours(mesh: &Mesh, opacity: Option<&[u8]>) -> Option<Vec<Sample>> {
     let n = mesh.vertices.len();
     let [Some(material)] = mesh.materials.as_slice() else {
         return None;
@@ -67,7 +67,16 @@ pub(super) fn colours(mesh: &Mesh, _body: &Assembly) -> Option<Vec<Sample>> {
             let (colour, _) = sample([0.63, 0.51, 0.45], 5, 0.21);
             // Class 5 reserves the scalar for opacity. The page assembler
             // assigns the common roughness and carries opacity in material.a.
-            return Some((0..n).map(|i| (colour, limbal_opacity(i / 256))).collect());
+            return Some(
+                (0..n)
+                    .map(|i| {
+                        (
+                            colour,
+                            opacity.map_or_else(|| limbal_opacity(i / 256), |a| a[i]),
+                        )
+                    })
+                    .collect(),
+            );
         }
         _ => return None,
     };
@@ -103,7 +112,7 @@ mod tests {
         .unwrap();
         let mut counts = [0; 256];
         for m in &body.meshes {
-            if let Some(samples) = colours(m, &body) {
+            if let Some(samples) = colours(m, None) {
                 assert_eq!(samples.len(), m.vertices.len());
                 let class = samples[0].0[3];
                 assert!(samples.iter().all(|(c, _)| c[3] == class));

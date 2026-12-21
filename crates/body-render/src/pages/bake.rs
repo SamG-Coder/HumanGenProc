@@ -1,7 +1,7 @@
 //! Device-ready static surfaces. The manifest is pinned by the host, then
 //! each file is independently authenticated before allocating a GPU buffer.
 //! The editable skin, fat, ocular lining, ribbons and garment remain live.
-use super::{Page, layer_names, preset_layer};
+use super::{Page, fields, layer_names, preset_layer};
 use crate::{Lod, Renderer};
 use glam::Vec3;
 use human_assembly::Assembly;
@@ -12,17 +12,21 @@ use wgpu::{self as gpu, util::DeviceExt};
 #[cfg(not(target_arch = "wasm32"))]
 mod writer;
 #[cfg(not(target_arch = "wasm32"))]
-pub use writer::bake_static;
+pub use writer::{bake_static, bake_with_fields};
 
 const MAX_CHUNK: usize = 16 * 1024 * 1024;
 const MAX_VERTICES: usize = 1 << 16;
 const VERSION: u32 = 1;
+const SURFACE_VERSION: u32 = 2;
 
 // Exact manifests from the native renderer. They cover per-file hashes,
 // page bounds, draw order, inventory and material pass assignment.
 pub const FULL_SHA256: &str = "f4dcc5d2193a0ccf1965c72a4d56f4fc0cff9094944837266a11c6bfb6bcff61";
 pub const VIEWPORT_SHA256: &str =
     "3d82cf2a4c40667dfe29bd8b6b7aa12598e5ee15792a69282efaaa80149672b6";
+
+const REFERENCE_FULL: &str = "eef09bc13ea4210d2cd2a5e4c7864b2cdbd46a3ff7adde5f49b22394c813b289";
+const REFERENCE_VIEWPORT: &str = "586d7afde077231f5f0021b95a325579d52fb2c353f40c37b44d69a6374df1e3";
 
 fn name(lod: Lod) -> &'static str {
     match lod {
@@ -86,6 +90,8 @@ struct Document {
     lod: String,
     inventory: Inventory,
     chunks: Vec<Chunk>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    editable: Vec<fields::Corrections>,
 }
 
 /// A checked description of a specific source detail level. Callers pin the
@@ -94,11 +100,12 @@ pub struct BakeManifest(Document);
 
 impl BakeManifest {
     pub fn verified(raw: &str, lod: Lod) -> Result<Self, String> {
-        let digest = match lod {
-            Lod::Full => FULL_SHA256,
-            Lod::Viewport => VIEWPORT_SHA256,
+        let allowed = match lod {
+            Lod::Full => [FULL_SHA256, REFERENCE_FULL],
+            Lod::Viewport => [VIEWPORT_SHA256, REFERENCE_VIEWPORT],
         };
-        if format!("{:x}", Sha256::digest(raw.as_bytes())) != digest {
+        let digest = format!("{:x}", Sha256::digest(raw.as_bytes()));
+        if !allowed.contains(&digest.as_str()) {
             return Err("The baked model and application versions differ.".into());
         }
         Self::parse(raw, lod)
@@ -111,7 +118,7 @@ impl BakeManifest {
         let doc: Document = serde_json::from_str(raw).map_err(|e| e.to_string())?;
         let inventory = &doc.inventory;
         let (vertices, triangles, upgraded) = lod.topology();
-        if doc.version != VERSION
+        if !matches!(doc.version, VERSION | SURFACE_VERSION)
             || doc.lod != name(lod)
             || !inventory.sampled_skin
             || !inventory.sampled_tissues
@@ -123,6 +130,11 @@ impl BakeManifest {
             || !(1..=128).contains(&doc.chunks.len())
         {
             return Err("Wrong static geometry revision or inventory".into());
+        }
+        if doc.version == SURFACE_VERSION {
+            fields::validate(&doc.editable)?;
+        } else if !doc.editable.is_empty() {
+            return Err("Unexpected legacy surface fields".into());
         }
         let layers = &inventory.layers;
         let mut totals = [0u64; 3];
@@ -182,6 +194,10 @@ impl BakeManifest {
             return Err("Incomplete static geometry".into());
         }
         Ok(Self(doc))
+    }
+
+    pub(crate) fn take_edits(&mut self) -> Vec<fields::Corrections> {
+        std::mem::take(&mut self.0.editable)
     }
 
     pub fn inventory(&self) -> serde_json::Value {

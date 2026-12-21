@@ -316,7 +316,10 @@ def audit_lod(folder, level, entries, buffers, hair):
     regions = len(hair)
     strands = sum(h["strands"] for h in hair)
     points = sum(h["strands"] * h["points"] for h in hair)
-    require(info["version"] == 1 and info["lod"] == level and inv["sampledSkin"] and inv["sampledTissues"]
+    if info["version"] == 2:
+        sets = info.get("editable", [])
+        require(len(sets) == 21 and all(len(s) == 4 for s in sets), "Missing editable shading data")
+    require(info["version"] in (1, 2) and info["lod"] == level and inv["sampledSkin"] and inv["sampledTissues"]
             and (regions, strands, points) == (inv["regions"], inv["strands"], inv["points"])
             and inv["upgraded"] == sum("index" in m for m in entries), "Wrong bake revision")
     layers = sorted({m["layer"] for m in entries})

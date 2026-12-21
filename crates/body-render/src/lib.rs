@@ -3,9 +3,12 @@ mod pages;
 use glam::Vec3;
 use gpu::{BufferUsages as Usage, TextureFormat as Format};
 use human_assembly::Assembly;
-#[cfg(not(target_arch = "wasm32"))]
-pub use pages::bake::bake_static;
 pub use pages::{ALL, HAIR, bake::BakeManifest, layer_names};
+#[cfg(not(target_arch = "wasm32"))]
+pub use pages::{
+    bake::{bake_static, bake_with_fields},
+    fields::SurfaceFields,
+};
 use wgpu as gpu;
 
 const DEPTH: Format = Format::Depth32Float;
@@ -116,6 +119,7 @@ pub struct Renderer {
     bounds: [[f32; 3]; 2],
     pages: Vec<pages::Page>,
     loading: Option<pages::bake::Stream>,
+    edits: Vec<pages::fields::Corrections>,
     camera: gpu::Buffer,
     targets: Targets,
     format: Format,
@@ -199,6 +203,11 @@ impl Renderer {
         #[cfg(target_arch = "wasm32")] canvas: web_sys::HtmlCanvasElement,
     ) -> Result<Self, String> {
         dimensions(width, height)?;
+        let mut manifest = manifest;
+        let edits = manifest
+            .as_mut()
+            .map(BakeManifest::take_edits)
+            .unwrap_or_default();
         let loading = manifest.map(|m| m.begin(body)).transpose()?;
 
         let instance = gpu::Instance::new(gpu::InstanceDescriptor::new_without_display_handle());
@@ -317,7 +326,7 @@ impl Renderer {
         let finish = screen_pipeline("finish", format);
         let bounds = pages::privacy_bounds(body)?;
         let pages = if loading.is_some() {
-            pages::build_pages(&device, body, Some(&[]))?
+            pages::build_pages(&device, body, Some(&[]), &edits)?
         } else {
             pages::upload(&device, body)?
         };
@@ -331,6 +340,7 @@ impl Renderer {
             bounds,
             pages,
             loading,
+            edits,
             camera,
             targets,
             format,
@@ -351,6 +361,7 @@ impl Renderer {
         lod.validate(body)?;
         self.bounds = pages::privacy_bounds(body)?;
         self.loading = None;
+        self.edits.clear();
         self.pages.clear();
         self.pages = pages::upload(&self.device, body)?;
         Ok(self)

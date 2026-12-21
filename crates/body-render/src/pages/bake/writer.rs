@@ -1,6 +1,7 @@
 //! Native preprocessing. Each packed draw preserves the exact corner stream
 //! of the existing renderer, including position bits and material seam normals.
 use super::*;
+use crate::pages::fields::{Shading, SurfaceFields};
 use crate::pages::{Batch, privacy_bounds, shorts, split_corners, surfaces};
 use std::{fs, path::Path};
 
@@ -73,6 +74,15 @@ impl Writer<'_> {
 /// Bake the pinned rest geometry without a GPU. All colours must already
 /// have been verified and attached by the caller. Publish the manifest last.
 pub fn bake_static(body: &Assembly, lod: Lod, output: &Path) -> Result<(), String> {
+    bake_with_fields(body, lod, output, None)
+}
+
+pub fn bake_with_fields(
+    body: &Assembly,
+    lod: Lod,
+    output: &Path,
+    source: Option<&SurfaceFields>,
+) -> Result<(), String> {
     if cfg!(target_endian = "big") {
         return Err("Static anatomy must be baked on a little-endian machine".into());
     }
@@ -114,15 +124,21 @@ pub fn bake_static(body: &Assembly, lod: Lod, output: &Path) -> Result<(), Strin
         pages: vec![],
         chunks: vec![],
     };
-    surfaces(body, &names, false, |bit, transparent, batch| {
-        let layer = bit.trailing_zeros() as usize;
-        if preset_layer(&names[layer]) {
-            geometry_bytes += batch.size();
-            Ok(())
-        } else {
-            writer.push(layer, transparent, batch)
-        }
-    })?;
+    surfaces(
+        body,
+        &names,
+        false,
+        Shading::for_bake(source),
+        |bit, transparent, batch| {
+            let layer = bit.trailing_zeros() as usize;
+            if preset_layer(&names[layer]) {
+                geometry_bytes += batch.size();
+                Ok(())
+            } else {
+                writer.push(layer, transparent, batch)
+            }
+        },
+    )?;
     writer.flush()?;
     geometry_bytes += writer.chunks.iter().map(|chunk| chunk.bytes).sum::<usize>();
     let layers = names
@@ -138,7 +154,11 @@ pub fn bake_static(body: &Assembly, lod: Lod, output: &Path) -> Result<(), Strin
         })
         .collect();
     let manifest = Document {
-        version: VERSION,
+        version: if source.is_some() {
+            SURFACE_VERSION
+        } else {
+            VERSION
+        },
         lod: name(lod).to_owned(),
         inventory: Inventory {
             layers,
@@ -151,6 +171,7 @@ pub fn bake_static(body: &Assembly, lod: Lod, output: &Path) -> Result<(), Strin
             sampled_tissues: true,
         },
         chunks: writer.chunks,
+        editable: source.map(|s| s.editable.clone()).unwrap_or_default(),
     };
     let json = serde_json::to_string(&manifest).map_err(|e| e.to_string())?;
     BakeManifest::parse(&json, lod)?;
