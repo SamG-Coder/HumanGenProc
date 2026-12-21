@@ -63,7 +63,29 @@ fn samples(bytes: &[u8]) -> Result<impl Iterator<Item = Sample> + '_, String> {
     if bytes.len() != COUNT * 44 || format!("{:x}", Sha256::digest(bytes)) != DIGEST {
         return Err(INVALID.into());
     }
-    Ok(bytes.chunks_exact(44).map(|row| {
+    Ok(decode_rows(bytes))
+}
+
+/// Shade the procedural candidate. Reference loading always goes through
+/// the independent digest check above.
+pub fn generated_palette(bytes: &[u8]) -> Result<Vec<PackedSample>, String> {
+    if bytes.len() != COUNT * 44
+        || bytes
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .any(|&b| !f32::from_le_bytes(b).is_finite())
+    {
+        return Err("Invalid generated skin fields".into());
+    }
+    let shader = Controls::default().at_frame(240.)?;
+    Ok(decode_rows(bytes)
+        .map(|row| shader.shade(&row).packed())
+        .collect())
+}
+
+fn decode_rows(bytes: &[u8]) -> impl Iterator<Item = Sample> + '_ {
+    bytes.chunks_exact(44).map(|row| {
         let [
             response,
             lag,
@@ -88,7 +110,7 @@ fn samples(bytes: &[u8]) -> Result<impl Iterator<Item = Sample> + '_, String> {
             pore,
             micro,
         }
-    }))
+    })
 }
 
 /// Linear RGB, material class and roughness in the renderer's vertex format.

@@ -1,0 +1,381 @@
+"""Verify a fresh Full studio offline after the shell. --measure profiles the online baseline.
+
+Counts encoded HTTP response bodies, excluding headers. The shell checks flag known
+tables, common embedded payloads and size regressions. They cannot prove that all
+possible encodings of model data are absent. Inspect changes to the generator too.
+"""
+import hashlib
+import json
+import re
+import zlib
+from collections import Counter
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from layer_crosswalk import PRESETS, require
+
+ROOT = Path(__file__).resolve().parents[1]
+WASM = "/pkg/human_host_bg.wasm"
+# Compare decoded sizes too, so HTTP compression cannot hide large payloads.
+# The initial release shell uses ~1.45 MB of WASM, including ~241 KB of data.
+SHELL = {
+    "/": ("text/html", 32 * 1024),
+    "/assembly.css": ("text/css", 32 * 1024),
+    "/export.css": ("text/css", 8 * 1024),
+    "/assembly.js": ("text/javascript", 8 * 1024),
+    "/pkg/human_host.js": ("text/javascript", 160 * 1024),
+    WASM: ("application/wasm", 2 * 1024 * 1024),
+}
+TABLES = ("research/reference/PSN511-motion/checks/nodes.csv", "research/hair.csv",
+          "crates/assembly/src/states.json")
+MANIFEST = "/local/bake/full.json"
+EDIT = "/local/bake/edit.bin"
+BEARD = "/local/beard/guides.bin"
+GENERATED_BITS = {4: "Foot", 5: "Hand", 24: "Thorax"}
+CHUNK = re.compile(r"/local/bake/full-[0-9]{3}\.bin")
+FAT = re.compile(r"/local/fat/(?:1[3-9]|2[0-9]|3[0-2])\.bin")
+FULL = {"meshes": "2,164", "vertices": "12,471,853", "triangles": "24,886,457",
+        "resolution": "457 / 457"}
+
+
+def allowed(base, url, method, phase, measure):
+    parts = urlsplit(url)
+    path = parts.path
+    if method != "GET" or url != base.rstrip("/") + path:
+        return False
+    if phase == "shell":
+        return path in SHELL
+    return bool(measure and phase in ("startup", "interaction")
+                and (path in (MANIFEST, EDIT, BEARD) or CHUNK.fullmatch(path) or FAT.fullmatch(path)))
+
+
+def u32(data, offset):
+    value = 0
+    for shift in range(0, 35, 7):
+        require(offset < len(data), "Truncated WASM length")
+        byte = data[offset]
+        offset += 1
+        value |= (byte & 127) << shift
+        if byte < 128:
+            require(value < 2**32, "Invalid WASM length")
+            return value, offset
+    raise ValueError("Invalid WASM length")
+
+
+def wasm_sections(data):
+    require(data[:8] == b"\0asm\1\0\0\0", "Invalid WASM header")
+    sizes = Counter()
+    pos = 8
+    while pos < len(data):
+        kind = data[pos]
+        length, start = u32(data, pos + 1)
+        pos = start + length
+        require(pos <= len(data), "Truncated WASM section")
+        if kind == 0:
+            n, name = u32(data, start)
+            require(name + n <= pos, "Truncated WASM custom section")
+            require(data[name:name+n] in (b"name", b"producers", b"target_features"),
+                    "Unexpected WASM custom section")
+        sizes[kind] += length
+    require(sizes[10] > 0, "Missing WASM code")
+    require(sizes[11] <= 320 * 1024, "Oversized WASM data sections")
+    require(sizes[0] <= 384 * 1024, "Oversized WASM custom sections")
+    return {"code": sizes[10], "data": sizes[11], "custom": sizes[0]}
+
+
+def inspect_file(path, body):
+    require(0 < len(body) <= SHELL[path][1], "Unexpected decoded file size")
+    if path == WASM:
+        # Flag large, incompressible spans even when they lack a known file signature.
+        window = 32 * 1024
+        for start in range(0, len(body) - window + 1, window // 2):
+            require(len(zlib.compress(body[start:start+window], 1)) < window * 0.95,
+                    "Large opaque WASM payload")
+    else:
+        body.decode("utf-8")
+        require(b"\0" not in body, "Binary content in a text file")
+        require(not re.search(rb"(?:\bdata:[^,\s]{0,128},[^\s'\"()]{8,}|"
+                              rb"(?:\s*(?:0x[\da-f]+|[-.\d]+)\s*,){256}|"
+                              rb"(?:\\x[\da-f]{2}|\\u[\da-f]{4}){64})", body, re.I),
+                "Embedded payload in a text file")
+    require(not re.search(rb"[A-Za-z0-9+/_=-]{2048,}|HGPCAP01|HGPMES0[12]|HGPRCP01|PK\x03\x04", body),
+            "Embedded encoded data or model frame")
+    return wasm_sections(body) if path == WASM else {}
+
+
+def embedded_tables(body):
+    hits = {}
+    for name in TABLES:
+        source = (ROOT / name).read_bytes().replace(b"\r\n", b"\n")
+        count = sum(body.count(data) * len(data)
+                    for data in {source, source.replace(b"\n", b"\r\n")})
+        if count:
+            hits[name] = count
+    return hits
+
+
+def dependencies(manifest, sizes, generated=False):
+    """Attribute each compressed file once. Editable layers share one indivisible stream."""
+    require(manifest["lod"] == "full", "Wrong detail manifest")
+    layers = [{"name": " ".join(row["name"].split()), "files": [], "bytes": 0}
+              for row in manifest["inventory"]["layers"]]
+    seen, generated_bits = set(), set()
+    for i, chunk in enumerate(manifest["chunks"]):
+        path = f"/local/bake/full-{i:03}.bin"
+        ids = {page["layer"] for page in chunk["pages"]}
+        require(len(ids) == 1, f"Cannot assign a mixed or empty chunk to one layer {path}")
+        bit = ids.pop()
+        require(0 <= bit < len(layers), f"Invalid layer in {path}")
+        if generated and bit in GENERATED_BITS:
+            require(layers[bit]["name"] == GENERATED_BITS[bit], f"Unexpected generated layer {bit}")
+            require(path not in sizes, f"Generated layer requested {path}")
+            layers[bit].setdefault("omittedFiles", []).append(path)
+            generated_bits.add(bit)
+            continue
+        require(sizes.get(path, 0) > 0, f"Missing response for {path}")
+        layers[bit]["files"].append(path)
+        layers[bit]["bytes"] += sizes[path]
+        seen.add(path)
+    require(seen == {p for p in sizes if CHUNK.fullmatch(p)}, "Unlisted Full chunk")
+    if generated:
+        require(generated_bits == GENERATED_BITS.keys(), "Missing generated layer in manifest")
+        require(BEARD not in sizes, "Generated groom requested the beard pack")
+        require({MANIFEST, EDIT, "/local/fat/14.bin"} <= sizes.keys(), "Missing generated studio input")
+    shared = {p: n for p, n in sizes.items() if p not in seen}
+    layers.append({"name": "Hair", "files": [], "bytes": 0})
+    for bit, layer in enumerate(layers):
+        layer["bit"] = bit
+        if not layer["files"] and bit not in generated_bits:
+            layer["shared"] = [p for p in shared if p == EDIT or FAT.fullmatch(p)
+                               or (layer["name"] == "Hair" and p == BEARD)]
+    return {"layers": layers, "sharedBytesByFile": shared}
+
+
+class Traffic:
+    def __init__(self, base, measure, generated=False):
+        self.base = base
+        self.measure = measure
+        self.generated = generated
+        self.phase = "shell"
+        self.requests = []
+        self.errors = []
+
+    def observe(self, request):
+        self.requests.append((self.phase, request))
+        if not allowed(self.base, request.url, request.method, self.phase, self.measure):
+            self.errors.append(f"Unexpected {self.phase} request {request.method} {request.url[:160]}")
+
+    def route(self, route):
+        request = route.request
+        if allowed(self.base, request.url, request.method, self.phase, self.measure):
+            route.continue_()
+        else:
+            route.abort("blockedbyclient")
+
+    def shell(self, report):
+        files = {}
+        for phase, request in self.requests:
+            path = urlsplit(request.url).path
+            require(phase == "shell" and path in SHELL and path not in files, f"Unexpected shell request {path}")
+            response = request.response()
+            require(response and response.ok and not response.from_service_worker, f"Failed shell request {path}")
+            mime = response.headers["content-type"].split(";")[0]
+            require(mime == SHELL[path][0], f"Unexpected content type {path}")
+            data = response.body()
+            files[path] = {"bytes": body_size(request), "decodedBytes": len(data),
+                           "sha256": hashlib.sha256(data).hexdigest()}
+            tables = embedded_tables(data)
+            if tables:
+                files[path]["embeddedTables"] = tables
+                if not self.measure:
+                    self.errors.append(f"Embedded source tables in {path} {list(tables)}")
+            files[path].update(inspect_file(path, data))
+        require(files.keys() == SHELL.keys(), "Incomplete application shell")
+        report["appFiles"] = files
+        report["appBytes"] = sum(file["bytes"] for file in files.values())
+        report["embeddedTableBytesWithinApp"] = sum(sum(file.get("embeddedTables", {}).values())
+                                                    for file in files.values())
+
+    def summarize(self, report):
+        startup, edits = Counter(), Counter()
+        manifest = None
+        for phase, request in self.requests:
+            if phase == "shell":
+                continue
+            path = urlsplit(request.url).path
+            if not self.measure:
+                report.setdefault("attemptedAfterShell", []).append(path[:160])
+                continue
+            size = body_size(request)
+            (startup if phase == "startup" else edits)[path] += size
+            if path == MANIFEST:
+                manifest = request.response().json()
+        report.update(initialModelBytes=startup.total(), initialTotalBytes=report["appBytes"] + startup.total(),
+                      editModelBytes=edits.total(), requestsAfterShell=sum(p != "shell" for p, _ in self.requests),
+                      editBytesByFile=dict(edits), modelBytes=startup.total() + edits.total(),
+                      totalResponseBytes=report["appBytes"] + startup.total() + edits.total())
+        if self.generated:
+            require(startup and all(FAT.fullmatch(p) for p in edits),
+                    "Generated profile requires the Full manifest and composition-only edits")
+        if startup:
+            require(manifest is not None, "Missing Full manifest for layer attribution")
+            report.update(dependencies(manifest, startup, self.generated))
+
+
+def body_size(request):
+    response = request.response()
+    require(response and response.status == 200 and not response.from_service_worker,
+            f"Failed response {request.url}")
+    size = request.sizes()["responseBodySize"]
+    require(size > 0 and int(response.headers.get("content-length", size)) == size,
+            f"Unverified response size {request.url}")
+    return size
+
+
+def exercise(page, traffic, report):
+    from studio_browser import change_fat, frame_difference, verify_gate, wait_for_design, wait_for_frame
+
+    page.set_default_timeout(90_000)
+    page.goto(traffic.base + "#seed=838865", wait_until="networkidle")
+    verify_gate(page, [urlsplit(r.url).path for _, r in traffic.requests])
+    traffic.shell(report)
+    traffic.phase = "gate"
+    if not traffic.measure:
+        page.context.set_offline(True)
+        require(not page.evaluate("navigator.onLine"), "Browser remained online")
+    # Count submitted triangles separately from the text inventory. Keep model
+    # buffers on the GPU. The screenshots used for comparisons stay in memory.
+    page.evaluate("""() => {
+        window.probe = {draws: 0, indices: 0};
+        const original = GPURenderPassEncoder.prototype.drawIndexed;
+        GPURenderPassEncoder.prototype.drawIndexed = function(...args) {
+            probe.draws++;
+            probe.indices += args[0] * (args[1] ?? 1);
+            return original.apply(this, args);
+        };
+        document.querySelector('#continue').addEventListener('click',
+            () => probe.start = performance.now(), true);
+    }""")
+    page.check("#age")
+    require(page.is_visible("#gate") and page.is_enabled("#continue"), "Studio opened before confirmation")
+    traffic.phase = "startup"
+    page.click("#continue")
+    wait_for_design(page, "fat/14")
+    wait_for_frame(page)
+    draw = page.evaluate("""() => ({draws: probe.draws, triangles: probe.indices / 3,
+        continueToReadyMs: Math.round(performance.now() - probe.start)})""")
+    require(draw["triangles"] >= 24_886_457, f"Incomplete Full drawing {draw}")
+    report["initialDraw"] = draw
+    traffic.phase = "interaction"
+    require(page.input_value("#seed") == "838865", "Wrong seed")
+    require(page.input_value("#detail") == "full", "Wrong detail")
+    counts = {key: page.text_content("#" + key) for key in FULL}
+    require(counts == FULL, f"Unexpected model counts {counts}")
+    report["inventory"] = counts
+    layers = page.locator("#layers label:has(small) input")
+    require(layers.count() == 26, "Incomplete layer controls")
+
+    def frame():
+        wait_for_frame(page)
+        return page.locator("#viewport").screenshot()
+
+    def changed(before, name):
+        after = frame()
+        maximum, channels = frame_difference(before, after)
+        require(maximum > 10 and channels > 1000, f"Viewport did not change during {name}")
+        return after
+
+    initial = frame()
+    page.select_option("#focus", "head")
+    head = changed(initial, "head focus")
+    page.click("#side")
+    changed(head, "camera rotation")
+    page.click("#reset")
+    page.click("label[for=viewLayers]")
+    previous = frame()
+    for name, mask in PRESETS.items():
+        page.click("#" + name)
+        wait_for_frame(page)
+        selected = layers.evaluate_all("els => els.reduce((m,e) => e.checked ? m | Number(e.value) : m, 0)")
+        require(selected == mask, f"Wrong visibility mask {name}")
+        if name != "all":
+            previous = changed(previous, name)
+    page.click("#all")
+    page.click("label[for=viewSimulation]")
+    before_edit = frame()
+    change_fat(page, 31)
+    edited = changed(before_edit, "composition change")
+    change_fat(page, 14)
+    restored = changed(edited, "composition restore")
+    # A manual edit can also clamp grooming settings. Report replay differences
+    # separately from the two required composition changes.
+    maximum, channels = frame_difference(before_edit, restored)
+    report["editReplay"] = {"maxChannelDelta": maximum, "changedChannels": channels}
+    if not traffic.measure:
+        require(not page.evaluate("navigator.onLine"), "Browser left offline mode")
+    require(page.input_value("#detail") == "full" and page.get_attribute("#all", "aria-pressed") == "true",
+            "Full view was not restored")
+    report["interactions"] = ["head", "side", *PRESETS, "fat/31", "fat/14"]
+
+
+def run(browser, url, measure, generated=False):
+    context = browser.new_context(viewport={"width": 1536, "height": 980}, service_workers="block")
+    traffic = Traffic(url, measure, generated)
+    context.on("request", traffic.observe)
+    context.route("**/*", traffic.route)
+    context.route_web_socket("**/*", lambda ws: traffic.errors.append("Unexpected WebSocket"))
+    page = context.new_page()
+    page.on("pageerror", lambda error: traffic.errors.append(str(error)))
+    session = context.new_cdp_session(page)
+    session.send("Network.enable")
+    session.send("Network.setCacheDisabled", {"cacheDisabled": True})
+    session.on("Network.requestServedFromCache", lambda _: traffic.errors.append("Cache hit"))
+
+    def check_in_memory(event):
+        # These schemes need not reach Playwright's HTTP routing hooks.
+        target = event["request"]["url"]
+        if target.startswith(("blob:", "data:")) and target != "data:,":
+            traffic.errors.append("Unexpected blob or data URL")
+
+    session.on("Network.requestWillBeSent", check_in_memory)
+    report = {"mode": "measure" if measure else "strict", "generated": generated,
+              "browser": browser.version, "seed": 838865}
+    try:
+        exercise(page, traffic, report)
+    except Exception as error:
+        traffic.errors.append(str(error) or type(error).__name__)
+    try:
+        if "appBytes" in report:
+            traffic.summarize(report)
+    except Exception as error:
+        traffic.errors.append(str(error) or type(error).__name__)
+    finally:
+        context.close()
+    report["errors"] = list(dict.fromkeys(traffic.errors))
+    report["zeroDownloadVerified"] = not report["errors"] and not measure
+    print(json.dumps(report, allow_nan=False), flush=True)
+    return int(bool(report["errors"]))
+
+
+def main():
+    from playwright.sync_api import sync_playwright
+    from studio_browser import browser_parser, studio_url
+
+    require(__debug__, "Run without -O to retain browser assertions")
+    parser = browser_parser(__doc__)
+    parser.add_argument("--measure", action="store_true", help="Allow online baseline model requests for accounting")
+    parser.add_argument("--generated", action="store_true",
+                        help="With --measure, require generated Foot, Hand, Thorax and beard omissions")
+    args = parser.parse_args()
+    if args.generated and not args.measure:
+        parser.error("--generated requires --measure")
+    with studio_url(args.url) as url, sync_playwright() as pw:
+        browser = pw.chromium.launch(channel=args.channel, headless=True)
+        try:
+            return run(browser, url, args.measure, args.generated)
+        finally:
+            browser.close()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

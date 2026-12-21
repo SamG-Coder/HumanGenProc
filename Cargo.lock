@@ -1048,6 +1048,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "human-procedural"
+version = "0.1.0"
+dependencies = [
+ "glam",
+ "human-assembly",
+ "human-skin",
+]
+
+[[package]]
 name = "human-render"
 version = "0.1.0"
 dependencies = [

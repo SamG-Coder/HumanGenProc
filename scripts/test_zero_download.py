@@ -1,0 +1,138 @@
+"""Public synthetic verifier tests. No installed model, browser, GPU or network required."""
+import random
+import unittest
+from types import SimpleNamespace
+
+import zero_download as audit
+
+
+URL = "http://127.0.0.1:8348/"
+HEADER = b"\0asm\1\0\0\0"
+
+
+def section(kind, payload):
+    size = len(payload)
+    prefix = bytearray([kind])
+    while size >= 128:
+        prefix.append((size & 127) | 128)
+        size >>= 7
+    prefix.append(size)
+    return prefix + payload
+
+
+CODE = HEADER + section(10, b"\x01\x02\0\x0b")
+
+
+class ZeroDownloadTests(unittest.TestCase):
+    def test_shell_only_before_gate_and_no_other_origins(self):
+        for path in audit.SHELL:
+            self.assertTrue(audit.allowed(URL, URL[:-1] + path, "GET", "shell", False))
+            self.assertFalse(audit.allowed(URL, URL[:-1] + path, "GET", "startup", False))
+        for address in ("https://example.org/assembly.css", URL + "assembly.css?model",
+                        URL + "other.js", URL + "local/bake/full.json", "data:,bytes", "blob:opaque"):
+            self.assertFalse(audit.allowed(URL, address, "GET", "shell", True), address)
+        self.assertFalse(audit.allowed(URL, URL, "POST", "shell", False))
+
+    def test_model_requests_require_explicit_measure_mode_and_consent(self):
+        for path in (audit.EDIT, audit.BEARD, audit.MANIFEST, "/local/bake/full-003.bin", "/local/fat/31.bin"):
+            url = URL[:-1] + path
+            self.assertFalse(audit.allowed(URL, url, "GET", "shell", True))
+            self.assertFalse(audit.allowed(URL, url, "GET", "gate", True))
+            for phase in ("startup", "interaction"):
+                self.assertFalse(audit.allowed(URL, url, "GET", phase, False))
+                self.assertTrue(audit.allowed(URL, url, "GET", phase, True))
+        for path in ("local/bake/viewport-123.bin", "local/fat/99.bin", "local/data.bin", "extra.css"):
+            self.assertFalse(audit.allowed(URL, URL + path, "GET", "startup", True))
+
+    def test_blocked_attempt_is_a_failure_even_with_zero_bytes(self):
+        traffic = audit.Traffic(URL, False)
+        traffic.phase = "interaction"
+        request = SimpleNamespace(url=URL + "local/fat/31.bin", method="GET")
+        traffic.observe(request)
+        report = {"appBytes": 64}
+        traffic.summarize(report)
+        self.assertTrue(traffic.errors)
+        self.assertEqual(report["requestsAfterShell"], 1)
+        self.assertEqual(report["attemptedAfterShell"], ["/local/fat/31.bin"])
+        self.assertEqual(report["modelBytes"], 0)
+
+    def test_incomplete_or_cached_response_cannot_pass_measurement(self):
+        response = SimpleNamespace(status=200, headers={"content-length": "22"}, from_service_worker=False)
+        request = SimpleNamespace(url=URL, response=lambda: response, sizes=lambda: {"responseBodySize": 22})
+        self.assertEqual(audit.body_size(request), 22)
+        response.from_service_worker = True
+        with self.assertRaises(ValueError):
+            audit.body_size(request)
+        response.from_service_worker = False
+        response.headers["content-length"] = "24"
+        with self.assertRaises(ValueError):
+            audit.body_size(request)
+
+    def test_embedded_data_in_application_text(self):
+        self.assertEqual(audit.inspect_file("/assembly.js", b"start_studio();"), {})
+        for blob in (b"data:application/octet-stream;base64,ABCD1234", b"HGPCAP01",
+                     b"export const a=[" + b"0x9a," * 256 + b"]", b"\\x7f" * 64,
+                     b"A" * 2048, b"\x00", b" " * 8193, b"PK\x03\x04"):
+            with self.assertRaises(ValueError):
+                audit.inspect_file("/assembly.js", blob)
+
+    def test_exact_embedded_source_table_including_alternate_line_endings(self):
+        name = audit.TABLES[1]
+        table = (audit.ROOT / name).read_bytes().replace(b"\r\n", b"\n")
+        body = CODE + section(11, table + b"..." + table.replace(b"\n", b"\r\n"))
+        self.assertEqual(audit.embedded_tables(body), {name: 2 * len(table) + table.count(b"\n")})
+        self.assertEqual(audit.embedded_tables(CODE), {})
+
+    def test_wasm_limits_and_signatures(self):
+        sample = CODE + section(0, b"\x04name") + section(11, b"\0" * 257)
+        self.assertEqual(audit.inspect_file(audit.WASM, sample), {"code": 4, "data": 257, "custom": 5})
+        for module in (b"wrong", HEADER, CODE + b"\x01\x81", CODE + b"\x01\x80\x80\x80\x80\x80",
+                       CODE + b"\x01\x02\0", CODE + section(0, b"\x03raw"),
+                       CODE + section(11, b"HGPMES02"), CODE + section(11, b"\0" * 330_000),
+                       CODE + section(0, b"\x04name" + b"\0" * 400_000),
+                       CODE + section(11, random.Random(42).randbytes(65536)),
+                       CODE + section(10, b"\0" * (2 << 20))):
+            with self.assertRaises(ValueError):
+                audit.inspect_file(audit.WASM, module)
+
+    def test_layer_bytes_are_not_duplicated_for_pages_or_shared_files(self):
+        manifest = {"lod": "full", "inventory": {"layers": [{"name": "A"}, {"name": "T09   Skin"}]},
+                    "chunks": [{"pages": [{"layer": 0}, {"layer": 0}]}, {"pages": [{"layer": 0}]}]}
+        sizes = {audit.MANIFEST: 11, audit.EDIT: 500, audit.BEARD: 31, "/local/fat/14.bin": 26,
+                 "/local/bake/full-000.bin": 42, "/local/bake/full-001.bin": 43}
+        report = audit.dependencies(manifest, sizes)
+        first, edit, hair = report["layers"]
+        self.assertEqual(first["bytes"], 85)
+        self.assertEqual(edit["shared"], [audit.EDIT, "/local/fat/14.bin"])
+        self.assertEqual(hair["shared"], [audit.EDIT, audit.BEARD, "/local/fat/14.bin"])
+        self.assertEqual(sum(sizes.values()), sum(row["bytes"] for row in report["layers"])
+                         + sum(report["sharedBytesByFile"].values()))
+        for invalid in ({}, dict(sizes, **{"/local/bake/full-002.bin": 1})):
+            with self.assertRaises(ValueError):
+                audit.dependencies(manifest, invalid)
+        manifest["chunks"][0]["pages"][0]["layer"] = 1
+        with self.assertRaises(ValueError):
+            audit.dependencies(manifest, sizes)
+
+    def test_generated_measurement_requires_only_the_expected_omissions(self):
+        layers = [{"name": str(bit)} for bit in range(25)]
+        for bit, label in ((4, "Foot"), (5, "Hand"), (24, "Thorax")):
+            layers[bit]["name"] = label
+        manifest = {"lod": "full", "inventory": {"layers": layers},
+                    "chunks": [{"pages": [{"layer": bit}]} for bit in (0, 4, 4, 5, 6, 24)]}
+        sizes = {audit.MANIFEST: 11, audit.EDIT: 40, "/local/fat/14.bin": 12,
+                 "/local/bake/full-000.bin": 20, "/local/bake/full-004.bin": 30}
+        report = audit.dependencies(manifest, sizes, generated=True)
+        self.assertEqual(report["layers"][4]["omittedFiles"],
+                         ["/local/bake/full-001.bin", "/local/bake/full-002.bin"])
+        for bit in (4, 5, 24):
+            self.assertEqual(report["layers"][bit]["bytes"], 0)
+            self.assertNotIn("shared", report["layers"][bit])
+        with self.assertRaises(ValueError):
+            audit.dependencies(manifest, sizes)
+        for unexpected in (audit.BEARD, "/local/bake/full-001.bin", "/local/bake/full-005.bin"):
+            with self.assertRaises(ValueError):
+                audit.dependencies(manifest, {**sizes, unexpected: 42}, generated=True)
+        for missing in sizes:
+            with self.assertRaises(ValueError):
+                audit.dependencies(manifest, {p: n for p, n in sizes.items() if p != missing}, generated=True)
