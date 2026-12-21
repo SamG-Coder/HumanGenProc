@@ -134,6 +134,31 @@ class HybridTests(unittest.TestCase):
                                        self.root / "surf-calibrated.hgf", "--fit-head"])
             hybrid.copy_bake(self.source, package)
 
+    def test_leg_overlay_requires_both_complete_fields(self):
+        folder = self.root / "maps"
+        fitted = self.root / "trialmaps"
+        target = self.root / "installed"
+        for d in (folder, fitted, target):
+            d.mkdir()
+        html = self.root / "viewer.html"
+        flag = b'<button id="legOverlay" hidden>'
+        html.write_bytes(flag)
+        names = ["legs.bin"] + [f"legs-{a}-{p}.bin" for a in range(4) for p in range(12, 33)]
+        for name in names:
+            (folder / name).write_bytes(b"a")
+            (fitted / name).write_bytes(b"b")
+        with patch.object(hybrid, "LEG_STREAM", hashlib.sha256(b"a" * 85).hexdigest()), \
+             patch.object(hybrid, "FITTED_LEG_STREAM", hashlib.sha256(b"b" * 85).hexdigest()):
+            sample = fitted / "legs-3-32.bin"
+            sample.write_bytes(b"a")
+            with self.assertRaises(ValueError):
+                hybrid.install_leg_depth(folder, target, html)
+            self.assertEqual(html.read_bytes(), flag)
+            sample.write_bytes(b"b")
+            hybrid.install_leg_depth(folder, target, html)
+            self.assertNotIn(b"hidden", html.read_bytes())
+            self.assertEqual((target / "fit-legs-3-32.bin").read_bytes(), b"b")
+
     def test_copy_uses_only_the_generated_private_files_and_fresh_shell(self):
         (self.source / "bake/misc.txt").write_bytes(b"unrelated")
         (self.source / "old.html").write_bytes(b"unused")

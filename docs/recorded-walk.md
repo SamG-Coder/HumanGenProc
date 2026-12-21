@@ -1,6 +1,6 @@
 # The recorded walk in the hybrid studio
 
-Choose **Motion → Walk**. Pause or scrub the timeline, then switch between **Layers → Skeleton** and **Exterior**. These views share the same time, camera and bone transforms. A bones-only selection shows the complete pelvis. The cloth and its fitting volume are absent when only skeletal meshes are visible. Every body view retains opaque coverage.
+Choose **Motion → Walk**. Pause or scrub the timeline, then switch between **Layers → Skeleton** and **Exterior**. These views share the same time, camera and bone transforms. Skeleton and Bones & muscles show the complete pelvis. These isolated views omit the garment and its fitting volume. The rest thigh fit switches off during motion to preserve the recorded walk. Every body view retains opaque coverage.
 
 ## Where the restriction came from
 

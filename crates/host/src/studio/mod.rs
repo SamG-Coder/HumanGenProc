@@ -5,6 +5,7 @@ mod camera;
 mod design;
 mod dom;
 mod export;
+mod legs;
 mod pack;
 mod playback;
 mod stream;
@@ -44,6 +45,7 @@ struct Editor {
     key: String,
     detail: String,
     modified: bool,
+    thigh_fit: bool,
     stream: stream::Layers,
     playback: playback::Playback,
     #[cfg(feature = "exterior")]
@@ -53,6 +55,7 @@ struct Editor {
 
 impl Editor {
     fn render(&mut self) -> Result<(), String> {
+        self.body.renderer.thigh_registration = self.thigh_fit;
         self.body.renderer.set_pose(match self.playback.frame() {
             (1, t) => Pose::Walk(t),
             (2, t) => Pose::Idle(t),
@@ -97,6 +100,7 @@ impl Editor {
     }
 
     fn publish_ui(&mut self) -> Result<(), String> {
+        input("thighFit").set_checked(self.thigh_fit);
         for field in ["regions", "strands", "points"] {
             text(
                 field,
@@ -245,6 +249,7 @@ fn confirmed() -> bool {
 }
 
 fn lock(message: &str) {
+    legs::dismiss();
     cancel();
     agent::dispose();
     EDITOR.take();
@@ -404,6 +409,7 @@ fn open(start: Option<Start>) {
                     detail,
                     seed: s.seed,
                     modified: false,
+                    thigh_fit: s.seed.is_some(),
                 }
             } else {
                 let mut previous = EDITOR.take().ok_or("The studio was locked")?;
@@ -488,6 +494,7 @@ fn change(key: String, start: Option<Start>) {
             )?;
             if let Some(s) = &start {
                 e.seed = s.seed;
+                e.thigh_fit = s.seed.is_some();
                 e.look = Identity::seeded(s.seed);
                 e.modified = false;
             } else {
@@ -554,6 +561,11 @@ pub fn start_studio() {
         contours.append_child(&path).unwrap_throw();
     }
     camera::bind();
+    legs::bind();
+    on(&el("thighFit"), "change", |_| {
+        with_editor(|e| e.thigh_fit = input("thighFit").checked());
+        request_draw();
+    });
     design::bind();
     style::bind();
     playback::bind();

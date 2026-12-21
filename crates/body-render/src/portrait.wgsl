@@ -16,6 +16,30 @@ fn portrait_band(t: f32, a: f32, b: f32, c: f32, d: f32) -> vec2f {
     return portrait_ramp(t,a,b) - portrait_ramp(t,c,d);
 }
 
+// tools/assembly/thigh_restore.py fits the two nonzero Bernstein terms.
+// The archived Blender rest coordinates are in mm, anterior is +Z here.
+fn thigh_fit(position: vec3f, normal: vec3f, material: u32) -> PortraitVertex {
+    let p = position*1000.;
+    if p.y <= 508. || p.y >= 826. || p.z <= 35. || abs(p.x) >= 185. {
+        return PortraitVertex(position,normal);
+    }
+    let lateral = portrait_ramp(abs(p.x),185.,155.);
+    let anterior = portrait_ramp(p.z,35.,65.);
+    let t = (p.y-508.)/318.;
+    let u = 1.-t;
+    let a = 56.*16.734285*t*t*u*u*u*u;
+    let b = 28.*67.422452*t*t*t*t*t*u;
+    let h = (a+b)*t*u;
+    let dh = (a*(3.*u-5.*t)+b*(6.*u-2.*t))/318.;
+    let gradient = vec3f(sign(p.x)*lateral.y*anterior.x*h,
+                         lateral.x*anterior.x*dh,lateral.x*anterior.y*h);
+    let offset = lateral.x*anterior.x*h*0.001;
+    // Covectors use the inverse transpose. Fibre tangents follow the map.
+    var n = normal-gradient*(normal.z/(1.+gradient.z));
+    if material == 7u { n = normal+vec3f(0.,0.,dot(gradient,normal)); }
+    return PortraitVertex(position+vec3f(0.,0.,offset),n*inverseSqrt(max(dot(n,n),1e-12)));
+}
+
 // Soft onset with a linear continuation.
 fn portrait_slope(t: f32, start: f32, end: f32) -> vec2f {
     let d = clamp((t-start)/(end-start),0.,1.);

@@ -99,6 +99,47 @@ async fn binary(signal: &AbortSignal, name: &str, size: usize) -> Result<Vec<u8>
     decode(data, size)
 }
 
+pub(super) async fn leg_map(
+    signal: &AbortSignal,
+    angle: u8,
+    percent: u8,
+    fitted: bool,
+) -> Result<human_body_render::leg_depth::Maps, String> {
+    use human_body_render::leg_depth::{BYTES, Maps};
+    use sha2::{Digest, Sha256};
+
+    const PIN: &str = "d3a027046bcb41b057ec95f703cb6f4197e7058e2dfc1fc7ba8e14263273f104";
+    const SIZE: usize = 4 * 21 * 32;
+    if angle >= 4 || !(12..=32).contains(&percent) {
+        return Err("Unknown leg measurement.".into());
+    }
+    let (prefix, pin) = if fitted {
+        (
+            "bake/fit-legs",
+            "90b10d441c6edc4c0fc0a4eccf8aa67c7a6c1011cee2296df3fe52ef6278c4e2",
+        )
+    } else {
+        ("bake/legs", PIN)
+    };
+    let index_path = format!("{prefix}.bin");
+    let name = format!("{prefix}-{angle}-{percent}.bin");
+    let (index, blob) = try_join(
+        fetch(signal, &index_path, SIZE),
+        fetch(signal, &name, 2 << 20),
+    )
+    .await?;
+    let index = index.to_vec();
+    if index.len() != SIZE || format!("{:x}", Sha256::digest(&index)) != pin {
+        return Err("Unrecognised leg measurement index.".into());
+    }
+    let bytes = decode(blob, BYTES)?;
+    let start = (usize::from(angle) * 21 + usize::from(percent - 12)) * 32;
+    if Sha256::digest(&bytes)[..] != index[start..start + 32] {
+        return Err("The projected layers failed verification.".into());
+    }
+    Maps::decode(&bytes)
+}
+
 fn decode(data: Uint8Array, size: usize) -> Result<Vec<u8>, String> {
     let encoded = data.to_vec();
     drop(data);

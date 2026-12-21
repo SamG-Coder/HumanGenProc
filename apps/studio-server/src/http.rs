@@ -34,12 +34,23 @@ fn baked_file(name: &str) -> bool {
         "edit.bin"
             | "eyes.bin"
             | "walk.bin"
+            | "legs.bin"
+            | "fit-legs.bin"
             | "exterior.bin"
             | "adipose.bin"
             | "full.json"
             | "viewport.json"
     ) {
         return true;
+    }
+    if let Some(parts) = name
+        .strip_prefix("legs-")
+        .or_else(|| name.strip_prefix("fit-legs-"))
+        .and_then(|s| s.strip_suffix(".bin"))
+    {
+        return parts.split_once('-').is_some_and(|(view, pct)| {
+            matches!(view, "0" | "1" | "2" | "3") && (pct == "12" || model::preset_percent(pct))
+        });
     }
     // Split streams share the archive's exact preset range. The 12% base
     // is available only through the two unnumbered files above.

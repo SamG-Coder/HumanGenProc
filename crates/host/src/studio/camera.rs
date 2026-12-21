@@ -175,6 +175,8 @@ pub(super) fn sync(view: &View) {
             "privacyStatus",
             if human_body_render::bones_only(view.mask) {
                 "Skeleton"
+            } else if human_body_render::locomotor_only(view.mask) {
+                "Musculoskeletal"
             } else {
                 "Boxer briefs"
             },

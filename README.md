@@ -1,6 +1,6 @@
 # HumanGenProc
 
-HumanGenProc is a Rust and WebGPU studio for designing adult male characters. Rust handles the browser editor, model changes, WebMCP commands, export, compression and local server. The web page uses HTML, CSS, a JavaScript loader and generated WebAssembly bindings. The native viewer shares the renderer. Body views use fitted opaque boxer briefs. Isolating only bones reveals the entire skeleton.
+HumanGenProc is a Rust and WebGPU studio for designing adult male characters. Rust handles the browser editor, model changes, WebMCP commands, export, compression and local server. The web page uses HTML, CSS, a JavaScript loader and generated WebAssembly bindings. The native viewer shares the renderer. Body views use fitted opaque boxer briefs. Skeleton and Bones & muscles reveal the full pelvis and thighs. See the [Blender registration and depth study](docs/leg-registration.md).
 
 ## Working with the character
 

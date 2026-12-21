@@ -59,6 +59,10 @@ fn unit(n:vec3f) -> vec3f {
     } else {
         posed = pose_vertex(shaped.position, shaped.normal, out.material, select(0.,normal.w,out.material == 10u));
     }
+    if camera.viewport.z > 0. {
+        let fit = thigh_fit(posed.position,posed.normal,out.material);
+        posed = PosedVertex(fit.position,fit.normal);
+    }
     let p = (posed.position - camera.origin.xyz) * view;
     out.normal = posed.normal * view;
     out.colour = colour.rgb;

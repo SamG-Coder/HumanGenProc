@@ -1,5 +1,7 @@
-//! Full pinned rest assembly, with opaque coverage in every soft tissue view.
+//! Full pinned rest assembly. The isolated locomotor layers use their own
+//! unoccluded anatomy view. Body and other tissue views retain coverage.
 mod appearance;
+pub mod leg_depth;
 pub mod motion;
 mod pages;
 mod recorded;
@@ -23,11 +25,18 @@ const DEPTH: Format = Format::Depth32Float;
 const LINEAR: Format = Format::Rgba16Float;
 const SAMPLES: u32 = 4;
 
-/// Only skeletal layers in the pinned 26-layer inventory. Never infer this
-/// from the absence of skin alone, since other soft tissue may be enabled.
+const SKELETAL: u32 = ((1 << 11) - 1) | (3 << 23);
+
 pub const fn bones_only(mask: u32) -> bool {
-    const SKELETAL: u32 = ((1 << 11) - 1) | (3 << 23);
     mask != 0 && mask & !SKELETAL == 0
+}
+
+/// The same positive allowlist as the Bones & muscles preset. T01, T03
+/// and T04 use the walk's skeletal field. Other tissues, including T02,
+/// require the full surface pass. An empty selection is never an isolation.
+pub const fn locomotor_only(mask: u32) -> bool {
+    const SUPPORT: u32 = (1 << 11) | (1 << 13) | (1 << 14);
+    mask != 0 && mask & !(SKELETAL | SUPPORT) == 0
 }
 
 /// Geometry source for a verified assembly. Both choices retain every hair guide.
@@ -143,6 +152,7 @@ pub struct Renderer {
     camera: gpu::Buffer,
     appearance: Appearance,
     pose: Pose,
+    pub thigh_registration: bool,
     recorded: recorded::Walk,
     haircut: pages::haircut::Haircut,
     optics: Vec<pages::Page>,
@@ -428,6 +438,7 @@ impl Renderer {
             camera,
             appearance: Appearance::default(),
             pose: Pose::Rest,
+            thigh_registration: false,
             recorded,
             haircut,
             optics: Vec::new(),
@@ -579,10 +590,15 @@ impl Renderer {
                 Vec3::from(self.bounds[1]).extend(0.).to_array(),
             ],
         );
-        let skeleton = bones_only(mask);
-        if skeleton {
-            // No body surface is drawn. Preserve every bone fragment, including
-            // femoral heads and iliac crests inside the rest fitting bounds.
+        let fitted = self.thigh_registration && matches!(self.pose, Pose::Rest);
+        let margin = self
+            .appearance
+            .margin(self.pose)
+            .max(if fitted { 0.022 } else { 0. });
+        scene[4][2] = u8::from(fitted) as f32;
+        let isolated = locomotor_only(mask);
+        if isolated {
+            // Preserve the complete hip and upper thigh in anatomical views.
             scene[6] = [0.; 4];
         }
         if captured {
@@ -593,7 +609,7 @@ impl Renderer {
 
         let mut encoder = self.device.create_command_encoder(&Default::default());
         if captured && let Pose::Walk(time) = self.pose {
-            if skeleton {
+            if isolated {
                 self.prepare_bones(time);
             } else {
                 self.prepare_walk(time, &mut encoder);
@@ -636,14 +652,14 @@ impl Renderer {
                     .chain(eyes)
                     .chain(self.haircut.page())
                 {
-                    if (page.bit == 0 && skeleton)
+                    if (page.bit == 0 && isolated)
                         || (page.bit == HAIR || page.transparent) != blended
                         || (page.bit != 0 && mask & page.bit == 0)
                     {
                         continue;
                     }
                     if let Some(slice) = &page.baked {
-                        if !slice.visible_with_margin(&camera, self.appearance.margin(self.pose)) {
+                        if !slice.visible_with_margin(&camera, margin) {
                             continue;
                         }
                         pass.set_vertex_buffer(0, page.vertex.slice(slice.start..slice.indices));
@@ -807,10 +823,15 @@ mod tests {
         let bones = ((1 << 11) - 1) | (3 << 23);
         assert!(bones_only(bones));
         assert!(!bones_only(0));
+        let muscles = bones | (0b1101 << 11);
+        assert!(locomotor_only(muscles));
+        assert!(!locomotor_only(0));
         for layer in 0..26 {
             let bit = 1 << layer;
             assert_eq!(bones_only(bones | bit), bit & bones != 0);
             assert_eq!(bones_only(bit), bit & bones != 0);
+            assert_eq!(locomotor_only(muscles | bit), bit & muscles != 0);
+            assert_eq!(locomotor_only(bit), bit & muscles != 0);
         }
     }
 
@@ -955,7 +976,7 @@ mod tests {
             let pixels = gpu.read_rgba().unwrap();
             // Limbs can occlude the shorts from the side. Test its centre with
             // all covered masks except when a nearer limb is visible.
-            if !bones_only(mask) && (yaw != std::f32::consts::FRAC_PI_2 || mask == 0) {
+            if !locomotor_only(mask) && (yaw != std::f32::consts::FRAC_PI_2 || mask == 0) {
                 for y in 427..439 {
                     for x in 241..252 {
                         let offset = 4 * (y * 480 + x);

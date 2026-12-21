@@ -295,6 +295,11 @@
       <div id="layerPanel">
         <h2>Layers</h2>
         <p>Internal anatomy loads when selected. Body fat still shapes the skin with these layers off.</p>
+        <button id="legOverlay" hidden type="button" aria-haspopup="dialog" aria-controls="legDialog">
+          <svg aria-hidden="true"><use href="#stack"/></svg>Leg depth &amp; heat maps
+          <span aria-hidden="true">↗</span>
+        </button>
+        <label class="toggle" id="thighControl">Thigh registration · rest only<input id="thighFit" type="checkbox" checked></label>
         <div id="presets">
           <button id="skin">Exterior</button>
           <button id="all">Full assembly</button>
@@ -335,5 +340,38 @@
       <span id="privacyStatus">Boxer briefs</span>
     </footer>
   </main>
+  <dialog id="legDialog" aria-labelledby="legTitle">
+    <div class="leg-head">
+      <div><h2 id="legTitle">Leg analysis</h2><p id="legSource"></p></div>
+      <button type="button" id="legClose" autofocus>Close <span aria-hidden="true">×</span></button>
+    </div>
+    <div class="leg-tools">
+      <div class="leg-pair" role="group" aria-label="Leg analysis mode">
+        <button type="button" id="legDepth" aria-pressed="true">Depth</button>
+        <button type="button" id="legHeat" aria-pressed="false">Heat</button>
+      </div>
+      <label>View<select id="legAngle">
+        <option value="0">Left side</option><option value="1">Right side</option>
+        <option value="2">Front</option><option value="3">Back</option>
+      </select></label>
+      <label>Body fat<select id="legPercent"></select></label>
+      <button type="button" id="legReset">Match design</button>
+      <label><input type="checkbox" id="legFitted">Thigh registration</label>
+      <label><input type="checkbox" id="legLines" checked>Overlay contours</label>
+    </div>
+    <div id="legPending" role="status"></div>
+    <button id="legRetry" hidden type="button">Try again</button>
+    <div id="legReadout" hidden>
+      <div id="legMaps" aria-label="Matched leg projections"></div>
+      <div id="legLegend">
+        <span id="legScale"></span>
+        <span class="leg-swatch">No sample</span>
+        <span id="legCrossing" hidden>Negative gap</span>
+        <span id="legProbe"></span>
+      </div>
+      <p id="legCaption"></p>
+      <p>Move across any map to compare the same point. Click to pin it. Use the arrow keys for fine movement. These rest measurements leave the design unchanged.</p>
+    </div>
+  </dialog>
 </body>
 </html>

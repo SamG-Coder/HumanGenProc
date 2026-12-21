@@ -308,3 +308,54 @@ details[open] > summary::after { transform: rotate(135deg) }
   #exportToggle svg:last-child { display: none }
   #studio #reference { padding-inline: 4px }
 }
+
+/* All five fields use exactly the same orthographic projection. */
+#thighControl { margin:0 var(--pad) 12px }
+#legOverlay { width:calc(100% - 2 * var(--pad)); margin:14px var(--pad); background:#f1f8f5; color:var(--accent); border-color:#bfd8cf; min-height:39px }
+#legOverlay span { margin-left:auto; font-size:17px }
+#legDialog { width:min(1560px,96vw); max-width:none; max-height:96dvh; padding:0; color:var(--ink); border:0; border-radius:15px; box-shadow:0 22px 90px #041f2254 }
+#legDialog::backdrop { background:#071e25aa }
+.leg-head, .leg-tools, #legLegend { display:flex; align-items:center; flex-wrap:wrap; gap:12px 20px }
+.leg-head { justify-content:space-between; padding:15px 22px 13px; border-bottom:1px solid var(--line) }
+.leg-head h2 { font-size:22px }
+#legClose span { font-size:17px; margin-left:5px }
+.leg-tools { padding:12px 22px }
+.leg-tools label { font-weight:550; white-space:nowrap }
+.leg-tools select { width:auto; background:white }
+.leg-tools label:last-child { margin-left:auto; cursor:pointer }
+.leg-pair { display:flex; border-radius:8px; background:var(--well); padding:3px }
+.leg-pair button { border:none; background:transparent; min-width:84px; min-height:30px }
+.leg-pair button[aria-pressed=true] { color:white; background:var(--accent) }
+#legPending:not(:empty), #legRetry { margin:12px 22px 22px }
+#legReadout { padding:0 22px 16px }
+#legMaps { display:grid; grid-template-columns:repeat(5,minmax(162px,1fr)); gap:2px; overflow:auto; border-radius:10px; background:#2a404c }
+#legMaps section { display:flex; align-items:center; flex-direction:column; background:#0c1a23; color:#f4f9f7; padding:12px 0 }
+#legMaps strong { font-size:14px; font-weight:610 }
+#legMaps small { margin:3px 0 6px; color:#a6bbc5; font-size:12px }
+#legMaps output { font-size:15px; font-weight:600; color:#ccf8eb; margin-top:6px }
+.leg-field { position:relative; width:min(100%,max(165px,calc((94dvh - 360px) * .464))); aspect-ratio:464/1000 }
+.leg-field canvas { display:block; width:100%; height:100%; cursor:crosshair; touch-action:manipulation }
+.leg-field canvas:focus-visible { outline-offset:-2px; outline-color:#78d7c0 }
+.leg-field::before, .leg-field::after { content:""; position:absolute; pointer-events:none; background:#efffffc9; box-shadow:0 0 1px #05253e }
+.leg-field::before { height:1px; left:0; right:0; top:var(--pick-y) }
+.leg-field::after { width:1px; left:var(--pick-x); top:calc(var(--pick-y) - 7px); height:15px }
+.pinned .leg-field::before, .pinned .leg-field::after { background:#ffda8d }
+#legLegend { padding:12px 0 8px; font-weight:550; font-size:12px; gap:8px 18px }
+#legLegend span { display:inline-flex; align-items:center; gap:7px }
+#legLegend span:not(#legProbe)::before { content:""; width:15px; height:12px; border-radius:3px }
+#legLegend span#legScale::before { width:112px }
+#legScale.depth::before { background:linear-gradient(90deg,#ebf7d4,#64d0bd,#2098a5,#2e598d,#293561) }
+#legScale.heat::before { background:linear-gradient(90deg,#393c8d,#0d92b4,#4cccaa,#fbd463,#f55233) }
+.leg-swatch::before { background:repeating-linear-gradient(-45deg,#3d4d59 0 2px,#223240 2px 5px) }
+#legCrossing::before { background:#ff4ebc }
+#legProbe { margin-left:auto; color:var(--accent) }
+#legCaption { margin-bottom:4px; color:var(--ink) }
+@media(max-width:850px) {
+  .leg-head, .leg-tools { padding:10px 12px; gap:7px 10px }
+  .leg-tools label:last-child, #legProbe { margin-left:0 }
+  #legReadout { padding:0 12px 14px }
+  .leg-head { position:sticky; top:0; z-index:1; background:white }
+  #legMaps { grid-template-columns:repeat(5,minmax(180px,1fr)); scroll-snap-type:x proximity }
+  #legMaps section { scroll-snap-align:start }
+  .leg-pair button { min-width:60px }
+}

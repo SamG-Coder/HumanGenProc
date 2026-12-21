@@ -43,6 +43,8 @@ EYE_STREAM = "fb54c6ab77c96bc83866cbc4edb1f1230f901056f1b07057a6204dc9a347b90a"
 # the fitted bake and its compressed streams. It is served byte for byte.
 WALK_BYTES = 8_497_604
 WALK_STREAM = "dcd13d31749413c89ad42b9f7a616d766b4aa31d56d7d4ab893400b9143c9604"
+FITTED_LEG_STREAM = "eedbc840e1a896e980a9951e6be0bcb277d527c7c474c2951167268b6f1741c0"
+LEG_STREAM = "c1feb1c879ac18dfeaff30752e39eef1e258c74e43b91d40f64e71dee9c1f107"
 # Decoded sizes for the rest template and each of the 20 composition recipes.
 SPLIT_SIZES = {"exterior": (8_533_749, 1_695_132), "adipose": (3_206_624, 3_194_376)}
 SPLIT_STREAMS = "fc5610666ea8ea78cbe5e98e8474f3dbff31c60990d48b716288d83dac5a2994"
@@ -104,6 +106,27 @@ def copy_bake(source, package):
 def check_walk(path):
     require(path.is_file() and path.resolve() == path and path.stat().st_size == WALK_BYTES
             and digest(path) == WALK_STREAM, f"Missing or invalid source walk.bin at {path}")
+
+
+def install_leg_depth(folder, target, html):
+    """Publish the inspector only after copying the complete private set."""
+    names = ["legs.bin"] + [f"legs-{v}-{p}.bin" for v in range(4) for p in range(12, 33)]
+    # A rebake may read the two sets from a previously installed studio.
+    fitted = folder if (folder / "fit-legs.bin").is_file() else folder.parent / "trialmaps"
+    for src, prefix, pin in [(folder, "", LEG_STREAM), (fitted, "fit-", FITTED_LEG_STREAM)]:
+        signature = hashlib.sha256()
+        for name in sorted(names):
+            path = src / (prefix + name if src == folder else name)
+            require(path.is_file() and path.resolve() == path and 0 < path.stat().st_size <= 2**21,
+                    f"Missing or invalid leg depth projection {path.name}")
+            data = path.read_bytes()
+            signature.update(data)
+            (target / (prefix + name)).write_bytes(data)
+        require(signature.hexdigest() == pin, "Changed leg depth capture")
+    source = html.read_bytes()
+    flag = b'id="legOverlay" hidden'
+    require(source.count(flag) == 1, "Missing leg inspector entry")
+    html.write_bytes(source.replace(flag, b'id="legOverlay"'))
 
 
 def cargo(*args):
@@ -201,7 +224,7 @@ def require_new(output):
     require(not os.path.lexists(output), f"Choose a new output directory. Already exists {output}")
 
 
-def build(output, *, from_bake=None, controls=None, fields=None, walk=None, combined=False):
+def build(output, *, from_bake=None, controls=None, fields=None, walk=None, leg_depth=None, combined=False):
     require_new(output)
     output = output.resolve()
     if from_bake is not None:
@@ -221,9 +244,13 @@ def build(output, *, from_bake=None, controls=None, fields=None, walk=None, comb
             require(stream.read(12) == b"HGPCAP01" + (547_137).to_bytes(4, "little"),
                     "Expected the calibrated surface fields")
     require(not combined or walk is None, "--walk cannot be combined with --combined")
+    require(not combined or leg_depth is None, "--leg-depth needs a split studio")
     if not combined:
         walk = Path(os.path.abspath(walk or LOCAL / "skeleton-original/walk.bin"))
         check_walk(walk)
+        if leg_depth is None:
+            candidates = ([from_bake / "bake"] if from_bake else []) + [LOCAL / "leg-audit/maps"]
+            leg_depth = next((folder for folder in candidates if (folder / "legs.bin").is_file()), None)
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".hybrid-", dir=output.parent) as scratch:
         work = Path(scratch)
@@ -234,6 +261,8 @@ def build(output, *, from_bake=None, controls=None, fields=None, walk=None, comb
         if from_bake is None:
             subprocess.run([baker, controls, package, "--generated", "--calibrate-normals", fields, "--fit-head"],
                            cwd=work, check=True)
+        if leg_depth is not None:
+            install_leg_depth(leg_depth.resolve(strict=True), package / "bake", work / WEB / "index.html")
         install = [baker, "--web-only", package, "--generated"]
         if not combined:
             install.append("--split-adipose")
@@ -255,6 +284,7 @@ def main():
     parser.add_argument("--from-bake", type=Path, help="Reuse a fitted generated studio's private files")
     parser.add_argument("--combined", action="store_true", help="Load exterior and adipose data together")
     parser.add_argument("--walk", type=Path, help="Private Blender walk (default .local/skeleton-original/walk.bin)")
+    parser.add_argument("--leg-depth", type=Path, help="Private leg depth fields (auto-detected in a split bake)")
     parser.add_argument("--controls", type=Path, help="Material archive (default .local/material-controls.hgp)")
     parser.add_argument("--fields", type=Path, help="Calibrated .local/reference.hgf or .local/surf-calibrated.hgf")
     args = parser.parse_args()
