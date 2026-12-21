@@ -73,14 +73,12 @@ def run_browser(args, test, *params):
             browser.close()
 
 
-def verify_gate(page, paths):
-    """Rust handles the form. No model bytes may cross the gate."""
-    assert page.is_visible("#gate") and page.is_hidden("#studio")
-    assert page.is_enabled("#age") and not page.is_checked("#age") and page.is_disabled("#continue")
+def verify_startup(page, paths):
+    """Fresh profiles must start directly with the WASM host."""
+    assert page.locator("#age, #gate, #continue, #lock").count() == 0
     assert {path for path in paths if path.startswith("/pkg/")} == {
         "/pkg/human_host.js", "/pkg/human_host_bg.wasm",
     }
-    assert not any(path.startswith("/local/") for path in paths), paths
 
 
 def wait_for_design(page, key=None):
@@ -175,8 +173,6 @@ def exercise(page, url):
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.set_default_timeout(60000)
     page.goto(url + "#seed=838865")
-    page.check("#age")
-    page.click("#continue")
 
     def ready():
         wait_for_design(page)

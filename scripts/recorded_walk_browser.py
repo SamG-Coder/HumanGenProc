@@ -7,7 +7,7 @@ from studio_browser import (
     change_fat,
     frame_difference,
     run_browser,
-    verify_gate,
+    verify_startup,
     verify_replay,
     wait_for_design,
     wait_for_frame,
@@ -77,12 +77,9 @@ def exercise(page, url):
     def choose(control):
         page.click(f'label[for="{control}"]')
 
+    page.add_init_script(f"({PROBE})();")
     page.goto(url + "#seed=838865", wait_until="networkidle")
-    verify_gate(page, paths())
-    requests.clear()
-    page.evaluate(PROBE)
-    page.check("#age")
-    page.click("#continue")
+    verify_startup(page, paths())
     wait_for_design(page, "fat/14")
     wait_for_preset(page, "skin")
     choose("viewLayers")
@@ -186,12 +183,13 @@ def exercise(page, url):
 
     pending = hold(lambda: page.select_option("#detail", "full"))
     requests.clear()
-    with page.expect_navigation(wait_until="networkidle"):
-        page.click("#lock")
+    page.reload(wait_until="networkidle")
     pending.abort()
-    verify_gate(page, paths())
-    assert not page.locator("#layers input").count() and not errors, errors
-    print("Playback, reuse after composition edit and lock during download passed.", flush=True)
+    verify_startup(page, paths())
+    wait_for_design(page)
+    assert WALK not in paths()
+    assert not errors, errors
+    print("Playback, reuse after composition edit and reload during download passed.", flush=True)
 
 
 if __name__ == "__main__":

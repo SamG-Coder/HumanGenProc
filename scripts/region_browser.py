@@ -19,8 +19,6 @@ def capture_regions(page, url):
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.set_default_timeout(90000)
     page.goto(url + "#preset=17")
-    page.check("#age")
-    page.click("#continue")
     wait_for_design(page, "fat/17")
     wait_for_preset(page, "skin")
     page.click("label[for=viewLayers]")

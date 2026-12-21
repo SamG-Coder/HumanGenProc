@@ -1,4 +1,4 @@
-//! Optional WebMCP support. A single unlocked session owns both registrations.
+//! Optional WebMCP support. A single editor session owns both registrations.
 use super::{
     dom::{document, text, window},
     stream, with_editor,
@@ -91,7 +91,7 @@ fn descriptor(tool: Tool, session: AbortSignal, ready: Rc<Cell<bool>>) -> Result
         })
     });
     // The browser may retain a function after unregistering it. Let JS own
-    // its lifetime so old callers receive CANCELLED even after a new unlock.
+    // its lifetime so old callers receive CANCELLED even after restarting.
     Reflect::set(&descriptor, &"execute".into(), &callback.into_js_value())?;
     Ok(descriptor)
 }

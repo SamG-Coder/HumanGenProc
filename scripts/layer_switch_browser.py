@@ -11,7 +11,7 @@ from studio_browser import (
     browser_parser,
     change_fat,
     run_browser,
-    verify_gate,
+    verify_startup,
     wait_for_design,
     wait_for_frame,
     wait_for_preset,
@@ -70,14 +70,11 @@ def exercise(page, url, split):
         page.wait_for_selector('#layerPanel[aria-busy="true"]', state="attached")
         return intercepted[0]
 
-    page.goto(url + "#reference", wait_until="networkidle")
-    verify_gate(page, paths())
-    requests.clear()
-    assert page.evaluate("async () => (await document.modelContext.getTools()).length") == 0
-    page.evaluate(PROBE)
-    page.check("#age")
+    page.add_init_script(f"({PROBE})()")
     with page.expect_response("**" + MANIFEST) as manifest:
-        page.click("#continue")
+        page.goto(url + "#reference")
+    verify_startup(page, paths())
+    requests[:] = [r for r in requests if urlsplit(r.url).path.startswith("/local/")]
     full = manifest.value.json()
     wait_for_design(page, "")
     wait_for_preset(page, "skin")

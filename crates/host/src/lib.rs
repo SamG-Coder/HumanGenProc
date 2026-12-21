@@ -16,6 +16,8 @@ mod english;
 #[path = "studio/export.rs"]
 mod export;
 #[cfg(any(target_arch = "wasm32", test))]
+mod head_compare;
+#[cfg(any(target_arch = "wasm32", test))]
 mod identity;
 #[cfg(any(target_arch = "wasm32", test))]
 mod rig_export;

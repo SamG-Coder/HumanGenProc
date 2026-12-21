@@ -10,7 +10,7 @@ The first Walk request loads a separate [13,473,725-byte recording](recorded-wal
 
 ## Local measurement
 
-One full-detail Edge 159 trial on the fitted study reported the following decimal byte counts. Geometry includes unique WebGPU vertex and index buffers. It excludes frame targets, shaders, browser overhead and CPU storage. Model traffic is encoded response bodies after confirmation, separate from application code and HTTP headers.
+One full-detail Edge 159 trial on the fitted study reported the following decimal byte counts. Geometry includes unique WebGPU vertex and index buffers. It excludes frame targets, shaders, browser overhead and CPU storage. Model traffic is encoded response bodies during model loading in that trial, separate from application code and HTTP headers.
 
 | Opening state | Initial model bytes | GPU geometry bytes | Drawn triangles |
 | --- | ---: | ---: | ---: |

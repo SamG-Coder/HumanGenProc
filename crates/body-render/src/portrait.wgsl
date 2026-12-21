@@ -157,6 +157,20 @@ fn portrait(position: vec3f, normal: vec3f, material: u32,
         let angle = 0.135*orbit.z;
         dx -= angle*((y-1598.)*eye+vec4f(0.,0.,eye.x,0.));
         dy += angle*((x-32.)*eye+vec4f(0.,eye.x,0.,0.));
+        // Map the socket around its own centre, carrying neighbouring
+        // surfaces together. Smooth falloff avoids a seam at the orbital rim.
+        let form = camera.contours;
+        let socket = portrait_field(portrait_band(x,5.,19.,46.,64.),
+            portrait_band(y,1572.,1590.,1606.,1625.),portrait_ramp(z,69.,94.));
+        dy += 0.22*form.x*((y-1598.)*socket+vec4f(0.,0.,socket.x,0.));
+        dx += 0.13*form.x*((x-32.)*socket+vec4f(0.,socket.x,0.,0.));
+        dx += 2.2*form.y*portrait_field(portrait_band(x,0.,8.,9.,20.),
+            portrait_band(y,1548.,1559.,1568.,1581.),portrait_ramp(z,110.,130.));
+        dy += 0.24*form.z*((y-1538.)*portrait_field(portrait_ramp(x,29.,13.),
+            portrait_band(y,1516.,1531.,1544.,1556.),portrait_ramp(z,85.,113.))
+            + vec4f(0.,0.,portrait_ramp(x,29.,13.).x*portrait_band(y,1516.,1531.,1544.,1556.).x*portrait_ramp(z,85.,113.).x,0.));
+        dx += 7.*form.w*portrait_field(portrait_ramp(x,12.,57.),
+            portrait_band(y,1454.,1500.,1518.,1578.),portrait_ramp(z,6.,74.));
         let bridge = portrait_band(y,1562.,1580.,1593.,1611.);
         dx += 2.8*nose.x*portrait_field(portrait_band(x,0.,10.,10.,23.),bridge,portrait_ramp(z,90.,114.));
         dz += 4.*nose.y*portrait_field(portrait_ramp(x,19.,3.),bridge,portrait_ramp(z,90.,116.));

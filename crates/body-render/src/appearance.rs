@@ -18,6 +18,7 @@ pub struct Appearance {
     /// Nose width, nose depth, brow height, distance between eyes.
     pub features: [f32; 4],
     /// Signed facial proportions followed by nonnegative skin detail weights.
+    pub contours: [f32; 4],
     pub detail: [[f32; 4]; 2],
     pub regions: [[f32; 4]; 8],
     /// Knit pattern and sRGB base dye.
@@ -34,6 +35,7 @@ impl Default for Appearance {
         Self {
             shape: [0.; 4],
             features: [0.; 4],
+            contours: [0.; 4],
             detail: [[0.; 4]; 2],
             regions: [[0.; 4]; 8],
             style: [0., 41. / 255., 53. / 255., 67. / 255.],
@@ -44,7 +46,7 @@ impl Default for Appearance {
     }
 }
 
-pub(super) type Scene = [[f32; 4]; 26 + motion::ROWS];
+pub(super) type Scene = [[f32; 4]; 27 + motion::ROWS];
 
 impl Appearance {
     fn checked(self) -> Self {
@@ -59,6 +61,7 @@ impl Appearance {
         Self {
             shape: self.shape.map(scaled),
             features: self.features.map(scaled),
+            contours: self.contours.map(scaled),
             detail: [self.detail[0].map(scaled), self.detail[1].map(positive)],
             regions: self.regions.map(|row| row.map(scaled)),
             style: [
@@ -86,6 +89,7 @@ impl Appearance {
             Pose::Rest
                 if self.shape != [0.; 4]
                     || self.features != [0.; 4]
+                    || self.contours != [0.; 4]
                     || self.detail[0] != [0.; 4]
                     || self.regions != [[0.; 4]; 8] =>
             {
@@ -96,7 +100,7 @@ impl Appearance {
     }
 
     pub(super) fn scene(&self, pose: Pose, view: [[f32; 4]; 7]) -> Scene {
-        let mut scene = [[0.; 4]; 26 + motion::ROWS];
+        let mut scene = [[0.; 4]; 27 + motion::ROWS];
         scene[..7].copy_from_slice(&view);
         scene[7..13].copy_from_slice(&[
             self.shape,
@@ -107,8 +111,11 @@ impl Appearance {
             self.hair,
         ]);
         scene[14 + motion::ROWS..22 + motion::ROWS].copy_from_slice(&self.regions);
-        scene[24 + motion::ROWS..].copy_from_slice(&self.detail);
-        scene[4][3] = u8::from(self.detail[0] != [0.; 4] || self.regions != [[0.; 4]; 8]) as f32;
+        scene[24 + motion::ROWS..26 + motion::ROWS].copy_from_slice(&self.detail);
+        scene[26 + motion::ROWS] = self.contours;
+        scene[4][3] = u8::from(
+            self.contours != [0.; 4] || self.detail[0] != [0.; 4] || self.regions != [[0.; 4]; 8],
+        ) as f32;
         let phase = |t: f32| if t.is_finite() { t.rem_euclid(1.) } else { 0. };
         let bones = match pose {
             Pose::Rest => return scene,
@@ -140,7 +147,7 @@ mod tests {
     fn neutral_uniform_and_clip_loop() {
         let look = Appearance::default();
         let scene = |p| look.scene(p, [[0.; 4]; 7]);
-        assert_eq!(size_of::<Scene>(), 66 * 16);
+        assert_eq!(size_of::<Scene>(), 67 * 16);
         assert!(scene(Pose::Rest)[13..].iter().flatten().all(|&x| x == 0.));
         for clip in [Pose::Walk, Pose::Idle, Pose::Look] {
             assert_eq!(scene(clip(0.)), scene(clip(1.)));

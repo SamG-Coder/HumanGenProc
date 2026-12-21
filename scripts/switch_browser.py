@@ -92,19 +92,18 @@ def exercise(page, url, split=False):
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.set_default_timeout(60000)
-    page.goto(url + "#preset=17")
     # Install before WASM starts so even a cached requestDevice method is
     # observable. Verify the counter against the initial allocation.
-    page.evaluate("""() => {
+    page.add_init_script("""(() => {
+        if (!navigator.gpu) return;
         window.switchAudit = {devices: 0};
         const original = GPUAdapter.prototype.requestDevice;
         GPUAdapter.prototype.requestDevice = function(...args) {
             window.switchAudit.devices++;
             return original.apply(this, args);
         };
-    }""")
-    page.check("#age")
-    page.click("#continue")
+    })()""")
+    page.goto(url + "#preset=17")
     page.wait_for_selector("#studio")
     wait_for_design(page, "fat/17")
     wait_for_preset(page, "skin")
@@ -125,14 +124,11 @@ def exercise(page, url, split=False):
         }, true);
         const observer = new MutationObserver(records => {
             for (const record of records) {
-                const expectedHidden = record.target.id === 'gate';
-                if ((record.oldValue !== null) !== expectedHidden || record.target.hidden !== expectedHidden)
+                if (record.oldValue !== null || record.target.hidden)
                     audit.hiddenChanges++;
             }
         });
-        for (const element of document.querySelectorAll('#studio, #gate')) {
-            observer.observe(element, {attributeFilter:['hidden'], attributeOldValue:true});
-        }
+        observer.observe(document.querySelector('#studio'), {attributeFilter:['hidden'], attributeOldValue:true});
         document.addEventListener('change', event => {
             if (['fatValue', 'fatPercent'].includes(event.target.id)) audit.changes.push(performance.now());
         }, true);
@@ -148,7 +144,7 @@ def exercise(page, url, split=False):
             })))""")
         print(f"Composition {level}, change to two frames after selection", result, flush=True)
         assert result["count"] == count and result["sameCanvas"]
-        assert result["hiddenChanges"] == 0, "Studio or age gate visibility changed"
+        assert result["hiddenChanges"] == 0, "Studio visibility changed"
         assert page.input_value("#focus") == "head"
         assert page.get_attribute("#side", "aria-pressed") == "true"
         assert page.text_content("#resolution") == "457 / 457"
@@ -265,17 +261,15 @@ def exercise(page, url, split=False):
         assert page.url.endswith("#seed=" + page.input_value("#seed"))
         wait_for_design(page)
         wait_for_preset(page, "skin")
-    # Lock while a read is pending. No response should repopulate the gate.
+    # Navigate away while an edit is in flight.
     change_fat(page, 20)
     pending = hold_edit(page, 25, split)
-    with page.expect_navigation():
-        page.click("#lock")
+    page.goto("about:blank")
     pending.abort()
-    page.wait_for_selector("#gate")
-    assert page.is_hidden("#studio") and not page.is_checked("#age") and page.is_disabled("#continue")
+    assert not page.locator("#studio").count()
     local = {path for path in reads if path.startswith("/local/")}
     assert local and local <= {edit_path(n, split) for n in range(13, 33)}, local
-    print("Only composition streams fetched after opening. Lock cancelled a delayed edit.")
+    print("Only composition streams fetched after opening. Navigation cancelled a delayed edit.")
     assert not errors, errors
 
 

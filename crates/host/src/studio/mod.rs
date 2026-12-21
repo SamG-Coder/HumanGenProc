@@ -1,11 +1,12 @@
 //! Event-driven Rust browser host. The only long-lived owner of the model
-//! is the unlocked editor. A superseded request has no route to publish.
+//! is the active editor. A superseded request has no route to publish.
 mod agent;
 mod camera;
 mod design;
 mod dom;
 mod export;
 mod legs;
+mod overlay;
 mod pack;
 mod playback;
 mod stream;
@@ -21,12 +22,8 @@ use serde_json::{Value, json};
 use std::cell::{Cell, RefCell};
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::spawn_local;
-use web_sys::{
-    AbortController, AbortSignal, HtmlButtonElement, HtmlProgressElement, KeyboardEvent,
-    StorageEvent,
-};
+use web_sys::{AbortController, AbortSignal, HtmlProgressElement, KeyboardEvent};
 
-const AGE: &str = "HumanGenProc.adult-confirmed.v1";
 thread_local! {
     static EDITOR:RefCell<Option<Editor>>=const{RefCell::new(None)};
     static LOAD:RefCell<Option<AbortController>>=const{RefCell::new(None)};
@@ -67,7 +64,9 @@ impl Editor {
             &self.view,
             self.design.height_cm(),
             self.design.composition(),
-        )
+        )?;
+        overlay::update();
+        Ok(())
     }
 
     fn draw(&mut self) -> Result<(), String> {
@@ -153,7 +152,7 @@ fn edited() {
 }
 
 // During a pointer or slider drag, render only the final camera for each
-// presentation interval. A resting, hidden or locked page has no draw loop.
+// presentation interval. A resting, hidden or closed page has no draw loop.
 fn request_draw() {
     VIEW_CHANGED.set(true);
     schedule_frame();
@@ -176,7 +175,7 @@ fn schedule_frame() {
         });
         match result {
             Some(Ok(true)) => schedule_frame(),
-            Some(Err(error)) => lock(&error),
+            Some(Err(error)) => close_editor(&error),
             _ => {}
         }
     });
@@ -188,23 +187,16 @@ fn schedule_frame() {
     }
 }
 
-fn disable(id: &str, disabled: bool) {
-    el(id)
-        .unchecked_into::<HtmlButtonElement>()
-        .set_disabled(disabled)
-}
 fn busy(active: bool) {
-    let gated = el("studio").hidden();
-    let node = el(if gated { "gate" } else { "studio" });
+    let starting = el("studio").hidden();
+    let node = el(if starting { "loading" } else { "studio" });
     if active {
         node.set_attribute("aria-busy", "true").unwrap_throw();
     } else {
-        for name in ["gate", "studio"] {
+        for name in ["loading", "studio"] {
             el(name).remove_attribute("aria-busy").unwrap_throw();
         }
     }
-    input("age").set_disabled(active);
-    disable("continue", active || !input("age").checked());
     select("detail").set_disabled(active);
     el("exportMenu").set_inert(active);
     if !active {
@@ -240,33 +232,13 @@ fn progress(label: &str, percent: f64) {
         text("notice", label);
     }
 }
-fn remember(accepted: bool) {
-    if let Ok(Some(storage)) = window().local_storage() {
-        let _ = if accepted {
-            storage.set_item(AGE, "yes")
-        } else {
-            storage.remove_item(AGE)
-        };
-    }
-}
-fn confirmed() -> bool {
-    window()
-        .local_storage()
-        .ok()
-        .flatten()
-        .and_then(|s| s.get_item(AGE).ok().flatten())
-        .as_deref()
-        == Some("yes")
-}
-
-fn lock(message: &str) {
+fn close_editor(message: &str) {
     legs::dismiss();
     cancel();
     agent::dispose();
     EDITOR.take();
     el("studio").set_hidden(true);
-    el("gate").set_hidden(false);
-    input("age").set_checked(false);
+    el("loading").set_hidden(false);
     busy(false);
     el("layers").set_text_content(None);
     el("progress").set_hidden(true);
@@ -450,7 +422,7 @@ fn open(start: Option<Start>) {
                     thigh_fit: s.seed.is_some(),
                 }
             } else {
-                let mut previous = EDITOR.take().ok_or("The studio was locked")?;
+                let mut previous = EDITOR.take().ok_or("The studio was closed")?;
                 previous.body = body;
                 previous.playback.suspend();
                 previous.view.mask = stream.mask();
@@ -466,7 +438,7 @@ fn open(start: Option<Start>) {
         match result {
             Ok(()) => {
                 complete();
-                el("gate").set_hidden(true);
+                el("loading").set_hidden(true);
                 el("studio").set_hidden(false);
                 if let Some(s) = start {
                     s.link();
@@ -475,7 +447,7 @@ fn open(start: Option<Start>) {
                     request_draw();
                 }
             }
-            Err(error) => lock(&error),
+            Err(error) => close_editor(&error),
         }
     });
 }
@@ -617,30 +589,11 @@ pub fn start_studio() {
             Ok("localhost" | "127.0.0.1" | "[::1]")
         )
     {
-        lock("Use the local studio address.");
+        close_editor("Use the local studio address.");
         return;
     }
-    let contours = el("contours");
-    for i in 0..32 {
-        let path = document()
-            .create_element_ns(Some("http://www.w3.org/2000/svg"), "path")
-            .unwrap_throw();
-        path.set_attribute(
-            "d",
-            &format!(
-                "M-4 {} C150 {} 230 {} 444 {}",
-                10 + 2 * i,
-                240 - 6 * i,
-                -192 + 9 * i,
-                44 + 2 * i
-            ),
-        )
-        .unwrap_throw();
-        path.set_attribute("opacity", &(0.38 + 0.017 * f64::from(i)).to_string())
-            .unwrap_throw();
-        contours.append_child(&path).unwrap_throw();
-    }
     camera::bind();
+    overlay::bind();
     legs::bind();
     on(&el("thighFit"), "change", |_| {
         with_editor(|e| e.thigh_fit = input("thighFit").checked());
@@ -651,34 +604,7 @@ pub fn start_studio() {
     bind_presets();
     playback::bind();
     export::bind();
-    on(&el("age"), "change", |_| {
-        disable("continue", !input("age").checked())
-    });
-    on(&el("leave"), "click", |_| {
-        remember(false);
-        let _ = window().location().replace("about:blank");
-    });
-    on(&el("entry"), "submit", |event| {
-        event.prevent_default();
-        if event.is_trusted() && input("age").checked() && !input("age").disabled() {
-            remember(true);
-            open(Some(Start::initial()));
-        }
-    });
-    on(&el("lock"), "click", |_| {
-        remember(false);
-        lock("");
-        let _ = window().location().reload();
-    });
-    on(&window(), "storage", |event| {
-        if let Some(e) = event.dyn_ref::<StorageEvent>()
-            && e.key().is_none_or(|k| k == AGE)
-            && !confirmed()
-        {
-            lock("");
-        }
-    });
-    on(&window(), "pagehide", |_| lock(""));
+    on(&window(), "pagehide", |_| close_editor(""));
     on(&window(), "pageshow", |event| {
         if js_sys::Reflect::get(&event, &"persisted".into())
             .ok()
@@ -711,8 +637,5 @@ pub fn start_studio() {
         }
         regenerate(Some(n));
     });
-    input("age").set_disabled(false);
-    if confirmed() {
-        open(Some(Start::initial()));
-    }
+    open(Some(Start::initial()));
 }

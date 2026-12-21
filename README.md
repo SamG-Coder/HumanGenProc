@@ -45,7 +45,7 @@ Open the printed loopback address in a WebGPU browser. You can copy the entire i
 
 To refresh the web app after a code change, rebuild the WebAssembly and bindings above, then run `cargo run --release --locked -p human-studio-bake -- --web-only .local/studio`. Stop the old server first if you also rebuilt its executable. For smaller model files, bake a fresh directory with the current baker and server. A web-only refresh derives a separate eye stream from the original verified pages and preserves the source files.
 
-Age confirmation persists on this browser origin when storage is available. Lock revokes it. Use [seed replay](docs/seed.md) to restore a design, Shift-drag or middle-drag to pan and scroll to zoom. Design offers 21 evaluated body compositions from 12% to 32%, [estimated leaner builds and muscle area changes](docs/composition-preview.md), [segment-based height](docs/height-step.md), regional grooming and a dietary energy estimate. Animation is separate from these controls.
+The browser studio opens directly into the editor. No age confirmation or local storage is required. Use [seed replay](docs/seed.md) to restore a design, Shift-drag or middle-drag to pan and scroll to zoom. Design offers 21 evaluated body compositions from 12% to 32%, [estimated leaner builds and muscle area changes](docs/composition-preview.md), [segment-based height](docs/height-step.md), regional grooming and a dietary energy estimate. Animation is separate from these controls.
 
 Full detail preserves 2,164 meshes, all 457 render upgrades and 22 groom regions. Rust generates over 13.77 million render triangles from their control meshes and rebuilds body-fat changes and hair attachments from the rest geometry. It also derives neighbouring bone surfaces, skin and adipose geometry, ocular linings and material fields in Rust. Exact corrections preserve seams and the original float bits. The [rest groom recipe](crates/capture-codec/README.md#rest-groom) reconstructs strand shapes and radii from skin attachments, curve predictors and stored corrections. The [layer audit](docs/layer-crosswalk.md) maps each visibility control to its source geometry and records which behaviours still depend on Blender. The [performance report](docs/studio-performance.md) covers the [lossless codec](crates/capture-codec/README.md), memory use, browser timings and image checks.
 
@@ -55,7 +55,7 @@ Start with the [local build and audit](docs/whole-model.md), [feature map](docs/
 |---|---|
 | [Anatomy](docs/anatomy.md) | Which surfaces are measured, fitted or estimated? |
 | [Rendering](docs/rendering.md) | How will a 12.47 million vertex render assembly fit on the target hardware? |
-| [Editor](docs/editor.md) | How do sliders, age confirmation, opaque boxer briefs and export work together? |
+| [Editor](docs/editor.md) | How do sliders, opaque boxer briefs and export work together? |
 | [WebMCP](docs/webmcp.md) | How can an agent propose a haircut, pose or bake and recover from an invalid request? |
 | [Grooming](docs/grooming.md) | How do regional growth, cuts, dye, brows and lashes stay attached? |
 | [Life history](docs/life-course.md) | How do height, diet, fat, ageing and sun exposure affect a character? |

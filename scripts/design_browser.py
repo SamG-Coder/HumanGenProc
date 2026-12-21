@@ -25,8 +25,6 @@ def capture(page, url, reference, *, output=None, inspect_layers=None):
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.on("request", lambda request: requests.append(urlsplit(request.url).path))
     page.goto(url + "#seed=838865")
-    page.check("#age")
-    page.click("#continue")
     page.wait_for_function("""() => !document.querySelector('#studio').hidden ||
         document.querySelector('#entryStatus').classList.contains('error')""")
     assert page.is_visible("#studio"), page.text_content("#entryStatus")

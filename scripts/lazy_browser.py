@@ -14,7 +14,7 @@ from PIL import Image, ImageChops
 from playwright.sync_api import sync_playwright
 
 from layer_crosswalk import PRESETS
-from studio_browser import (browser_parser, change_fat, studio_url, verify_gate, verify_replay,
+from studio_browser import (browser_parser, change_fat, studio_url, verify_startup, verify_replay,
                             wait_for_design, wait_for_frame)
 from zero_download import EDIT, EYES, FULL, GENERATED_BITS, MANIFEST, body_size
 
@@ -34,6 +34,7 @@ ALL = PRESETS["all"]
 # supply both vertices and indices for many pages. Hair shares index buffers.
 # Keep only weak references so this probe cannot make geometry stay resident.
 PROBE = """() => {
+    if (!navigator.gpu) return;
     const stats = window.lazyAudit = {devices: 0, errors: [], aborted: []};
     const request = GPUAdapter.prototype.requestDevice;
     GPUAdapter.prototype.requestDevice = async function(...args) {
@@ -123,13 +124,11 @@ class Audit:
         page.on("pageerror", lambda e: self.errors.append(str(e)))
         page.on("request", lambda request: self.requests.append(request))
         page.route("**/*", lambda r: r.continue_() if r.request.url.startswith(url) else r.abort())
-        page.goto(url + "#" + entry, wait_until="networkidle")
-        verify_gate(page, self.paths())
-        self.requests.clear()
-        page.evaluate(PROBE)
-        page.check("#age")
+        page.add_init_script(f"({PROBE})()")
         with page.expect_response("**" + MANIFEST) as manifest:
-            page.click("#continue")
+            page.goto(url + "#" + entry)
+        verify_startup(page, self.paths())
+        self.requests = [r for r in self.requests if urlsplit(r.url).path.startswith("/local/")]
         doc = manifest.value.json()
         self.inventory = doc["inventory"]
         self.chunks = {}
@@ -311,12 +310,10 @@ def recovery(audit):
     retried = audit.frame("retry", SKIN | fascia, [path])
     assert retried.gpu == original.gpu + audit.static_bytes(fascia)
     page.click("#skin")
-    audit.frame("before lock", SKIN)
+    audit.frame("before navigation", SKIN)
     _, pending = hold_layer(audit, 1 << 11)
-    with page.expect_navigation(wait_until="networkidle"):
-        page.click("#lock")
+    page.goto("about:blank")
     pending.abort()
-    verify_gate(page, audit.paths())
     assert not page.locator("#layers input").count() and not audit.errors, audit.errors
 
 

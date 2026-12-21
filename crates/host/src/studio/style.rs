@@ -50,6 +50,7 @@ impl Identity {
         let [a, b1, c, d, e, f, g1, h] = self.face.map(|n| f32::from(n) / 100.);
         Appearance {
             shape: [a, b1, c, d],
+            contours: self.contours.map(|v| f32::from(v) / 100.),
             detail: std::array::from_fn(|i| {
                 std::array::from_fn(|j| f32::from(self.detail[i * 4 + j]) / 100.)
             }),
@@ -93,7 +94,11 @@ pub(super) fn apply(editor: &mut Editor, look: Identity) -> Result<(), String> {
 fn summary(a: &Identity) {
     text(
         "faceSummary",
-        if a.face == [0; 8] && a.regions == [0; 32] && a.detail[..4] == [0; 4] {
+        if a.face == [0; 8]
+            && a.regions == [0; 32]
+            && a.detail[..4] == [0; 4]
+            && a.contours == [0; 4]
+        {
             "Original"
         } else {
             "Custom"
@@ -107,7 +112,13 @@ fn summary(a: &Identity) {
 pub(super) fn sync(a: &Identity) {
     summary(a);
     super::dom::select("scalpProfile").set_selected_index(i32::from(a.scalp_profile));
-    for (i, n) in a.regions.iter().chain(&a.detail).enumerate() {
+    for (i, n) in a
+        .regions
+        .iter()
+        .chain(&a.detail)
+        .chain(&a.contours)
+        .enumerate()
+    {
         let id = format!("region{i}");
         input(&id).set_value_as_number(f64::from(*n));
         text(&format!("{id}Out"), &n.to_string());
@@ -183,7 +194,7 @@ fn choices(group: &'static str, labels: &[&str], assign: fn(&mut Identity, u8), 
 }
 
 pub(super) fn bind() {
-    for i in 0..40 {
+    for i in 0..44 {
         let id = format!("region{i}");
         let label = el(&format!("{id}Label"));
         label.set_attribute("for", &id).unwrap_throw();
@@ -192,7 +203,7 @@ pub(super) fn bind() {
         slider.set_id(&id);
         for (key, value) in [
             ("type", "range"),
-            ("min", if i >= 36 { "0" } else { "-100" }),
+            ("min", if (36..40).contains(&i) { "0" } else { "-100" }),
             ("max", "100"),
             ("value", "0"),
         ] {
@@ -204,7 +215,7 @@ pub(super) fn bind() {
         label.append_child(&slider).unwrap_throw();
         label.append_child(&output).unwrap_throw();
     }
-    for i in 0..FIELDS.len() + 40 {
+    for i in 0..FIELDS.len() + 44 {
         let id = FIELDS.get(i).map_or_else(
             || format!("region{}", i - FIELDS.len()),
             |id| id.to_string(),
@@ -219,7 +230,8 @@ pub(super) fn bind() {
                     9 => look.warmth = value,
                     10 => look.freckles = value as u8,
                     _ if i < FIELDS.len() + 32 => look.regions[i - FIELDS.len()] = value,
-                    _ => look.detail[i - FIELDS.len() - 32] = value,
+                    _ if i < FIELDS.len() + 40 => look.detail[i - FIELDS.len() - 32] = value,
+                    _ => look.contours[i - FIELDS.len() - 40] = value,
                 }
                 editor
                     .body
@@ -258,13 +270,15 @@ pub(super) fn bind() {
         let n = random();
         commit(|a| {
             a.face = Identity::portrait(n);
-            a.detail[..4].fill(0);
+            a.contours = Identity::contours(n);
+            a.detail[..4].copy_from_slice(&Identity::details(n)[..4]);
             a.regions = Identity::regions(n)
         })
     });
     on(&el("resetFace"), "click", |_| {
         commit(|a| {
             a.face = [0; 8];
+            a.contours = [0; 4];
             a.detail[..4].fill(0);
             a.regions = [0; 32];
         })
@@ -273,6 +287,7 @@ pub(super) fn bind() {
         let seed = with_editor(|e| e.seed).flatten();
         commit(|a| {
             a.face = seed.map(Identity::portrait).unwrap_or_default();
+            a.contours = [0; 4];
             a.detail[..4].fill(0);
             a.regions = [0; 32];
         })
@@ -286,6 +301,7 @@ pub(super) fn bind() {
         .unwrap_or_default();
         commit(|a| {
             a.face = look.face;
+            a.contours = look.contours;
             a.detail[..4].copy_from_slice(&look.detail[..4]);
             a.regions = look.regions
         })

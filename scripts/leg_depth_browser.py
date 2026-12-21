@@ -7,8 +7,6 @@ def exercise(page, url):
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.on("request", lambda r: requests.append(r.url.split("/")[-1]) if "legs" in r.url else None)
     page.goto(url + "#seed=842847")
-    page.check("#age")
-    page.click("#continue")
     wait_for_design(page, "fat/24")
     page.click("label[for=viewLayers]")
     assert page.is_checked("#thighFit") and not requests

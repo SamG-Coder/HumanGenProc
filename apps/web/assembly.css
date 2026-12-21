@@ -40,14 +40,7 @@ input[type=number] { cursor: text }
 .brand { font-size: 21px; font-weight: 715; letter-spacing: -1px }
 .brand em { font-style: normal; font-weight: 400; color: var(--muted); margin-left: -3px }
 .brand svg { color: var(--accent); width: 29px; height: 29px }
-#gate { min-height: 100dvh; display: grid; place-items: center; padding: 22px; background: radial-gradient(circle at 50% 30%,#fafcfb,#dce5e2 75%) }
-#entry { min-width: 0; width: min(100%,440px); padding: 26px; background: white; border: 1px solid var(--line); border-radius: 15px; box-shadow: 0 26px 65px #183b301a }
-.print { height: 130px; margin: 18px -26px 22px; background: var(--selected); overflow: hidden }
-#contours { width: 100%; height: 100%; color: var(--accent); stroke-width: .9 }
-.consent { margin: 21px 0; cursor: pointer }
-#continue { flex: 1 }
-#continue, #lock { background: var(--accent); color: white; font-weight: 600; padding-inline: 18px; min-height: 37px }
-#continue:hover:enabled, #lock:hover { background: #064c3b }
+#loading { width: min(90%, 360px); margin: 42vh auto 0; text-align: center }
 progress { margin-top: 18px; width: 100%; height: 6px; display: block }
 #entryStatus:not(:empty), #notice:not(:empty) { margin: 12px; overflow-wrap: anywhere }
 .error, #notice { color: #992600 }
@@ -180,11 +173,11 @@ details[open] > summary::after { transform: rotate(135deg) }
 }
 @media(max-width:520px) {
   .brand { font-size: 17px }
-  header .brand em, header .brand svg, #lock svg { display: none }
+  header .brand em, header .brand svg { display: none }
   header { gap: 5px; padding: 7px }
   header .brand { font-size: 15px }
-  #reference, #lock { font-size: 11px; padding-inline: 6px; min-height: 32px }
-  #reference svg, #lock svg { display: none }
+  #reference { font-size: 11px; padding-inline: 6px; min-height: 32px }
+  #reference svg { display: none }
   .bar { padding: 2px }
   .bar:first-child { gap: 2px; max-width: calc(100% - 12px); flex-wrap: wrap; justify-self:center }
   .bar:first-child button { padding-inline: 5px; font-size: 11px }
@@ -195,7 +188,6 @@ details[open] > summary::after { transform: rotate(135deg) }
 
   #studio :is(input,button,select,summary) { scroll-margin-block: 56px 14px }
 }
-#gate[aria-busy=true] #entry > :is(.consent,.row,p,.label) { display: none }
 .metrics { background: var(--field); border-radius: 6px; border: 1px solid var(--line) }
 .metrics summary { min-height: 30px; padding: 6px 9px; color: var(--accent); font-weight: 500 }
 .metrics summary::after { margin-left: auto }
@@ -366,3 +358,14 @@ details[open] > summary::after { transform: rotate(135deg) }
 #faceSection .faceRegion summary::after { margin-left:auto }
 #faceSection .faceRegion[open] { padding-bottom:8px }
 #faceSection .morph { grid-template-columns:98px minmax(0,1fr) 30px; min-height:32px }
+
+#viewport, #headMap { grid-area:1 / 1; min-width:0; min-height:0 }
+#stage { isolation:isolate }
+#headMap { width:100%; height:100%; object-fit:contain; pointer-events:none; z-index:1 }
+#stage > .bar { z-index:2 }
+#compareFile { display:block; max-width:100%; margin-top:6px }
+#alignment { display:grid; gap:8px }
+#compareResult { margin:0; font-variant-numeric:tabular-nums }
+
+@media(max-width:1120px) { #viewport, #headMap { grid-row:2 } }
+#compareSection label:not(.morph) { display:grid; min-width:0 }

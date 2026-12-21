@@ -7,6 +7,7 @@ use serde::Serialize;
 pub struct Identity {
     /// Eight signed percentages in the same order as the portrait uniforms.
     pub face: [i8; 8],
+    pub contours: [i8; 4],
     pub detail: [i8; 8],
     pub regions: [i8; 32],
     pub tone: i8,
@@ -48,7 +49,8 @@ impl Identity {
         let pick = |k: u32, choices: usize| (sample(n, k) % choices as u32) as u8;
         Self {
             face: Self::portrait(n),
-            detail: [0; 8],
+            contours: Self::contours(n),
+            detail: Self::details(n),
             regions: Self::regions(n),
             tone: pick(9, 111) as i8 - 55,
             warmth: pick(10, 121) as i8 - 60,
@@ -67,6 +69,21 @@ impl Identity {
         std::array::from_fn(|i| {
             let v = ((sample(seed, 32 + i as u32) % 181) as i32 - 90) as i8;
             if (24..=26).contains(&i) { v / 2 } else { v }
+        })
+    }
+
+    pub fn contours(seed: u32) -> [i8; 4] {
+        std::array::from_fn(|i| ((sample(seed, 72 + i as u32) % 151) as i32 - 75) as i8)
+    }
+
+    pub fn details(seed: u32) -> [i8; 8] {
+        std::array::from_fn(|i| {
+            let n = sample(seed, 64 + i as u32);
+            if i < 4 {
+                ((n % 131) as i32 - 65) as i8
+            } else {
+                (n % 81) as i8
+            }
         })
     }
 

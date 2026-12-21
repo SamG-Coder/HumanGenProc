@@ -66,8 +66,6 @@ def record(page, url, directory, check_all):
 
     page.on("response", observe)
     page.goto(url + "#seed=838865")
-    page.check("#age")
-    page.click("#continue")
     wait_for_design(page, "fat/14")
     assert page.text_content("#vertices") == "12,471,853"
     assert page.text_content("#triangles") == "24,886,457"

@@ -19,6 +19,7 @@ struct Scene {
     composition: vec4f,
     proportion: vec4f,
     complexion_detail: vec4f,
+    contours: vec4f,
 }
 @group(0) @binding(0) var<uniform> camera: Scene;
 @group(0) @binding(1) var resolved: texture_2d<f32>;

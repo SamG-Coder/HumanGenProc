@@ -4,7 +4,7 @@ Design proposal for the adult male editor. The first useful workflow is to open 
 
 ## Entry and privacy
 
-Serve a small entry screen before loading the studio. Require an unchecked “I confirm I am older than 18” box and an explicit Continue action. Offer Leave. Remember the acknowledgement in local storage on this browser origin until Lock. Require confirmation on each visit when storage is unavailable. This is self-attestation. Collect no date of birth. Apply the same entry check on project links, recovery and embedded routes. The form itself runs in Rust/WASM. Load the model, allocate its GPU resources and register automation tools only after acceptance.
+Open the browser studio directly on the selected character. Use the URL to restore a seed or preset on the first visit, including when browser storage is unavailable. Show progress during startup and a clear message if loading fails.
 
 Use fitted opaque boxer briefs by default on every adult model. Bind them to body deformation, exclude underlying sensitive surfaces from public render and export geometry and block presentation if coverage is missing. Keep coverage independent of user layers, isolation, wireframe, reflections, comparison views, camera clipping, debug passes and undo. Reject unsafe exports, including separable coverage over intact underlying geometry. Never put uncovered frames into preview caches. Neither a project file nor an agent can change these rules.
 
@@ -46,3 +46,11 @@ Follow the focus handling of `editor/export-menu.js`. Assess `editor/model-expor
 2. **Character and grooming.** Replay equivalent manual and agent edits and compare snapshot hashes. Exercise ages 18 and 65, hidden hair restoration, independent eyes, stale revisions, unsupported values and single-step undo. Measure input-to-preview and full refinement latency separately on native and web.
 3. **Motion and output.** Test limit failures at an intermediate frame, cancelled bakes and reopened GLBs. Compare sampled joint transforms and material assignments against the source snapshot. Check coverage at body extremes, every detail level, fast transitions, transparent layers and device recovery. Inspect exported geometry with removable objects hidden. Block release on any uncovered frame or recoverable sensitive surface.
 4. **Life history and effects.** Verify timeline edits invalidate only dependent caches. Repeat seeded bakes after save and recovery. Confirm that removing an effects track restores the same motion and that missing evidence appears consistently in the UI and tool response.
+
+## Head comparison
+
+Open Design, Face and skin, Head comparison. Select a local PNG, JPEG or WebP portrait. The editor switches to the face. Choose Front or Side to match the photograph, then align the eyes and chin using scale, position and rotation. The image stays in browser memory until cleared, replaced or the page closes. It does not appear in exports.
+
+Overlay blends the reference over the model. Colour difference reports mean absolute RGB channel error relative to 255. Dark areas match more closely and yellow to white highlights larger differences. Shape difference compares image edges at 440 by 480 pixels with one pixel of tolerance. Cyan marks reference edges, orange marks model edges and grey marks common edges. The percentage counts unmatched edge samples across both images. Both scores ignore fully transparent reference pixels. Opacity affects the display only.
+
+Use the maps as visual guides. Camera angle, expression, grooming, lighting and background affect both comparisons. Model only hides the reference without discarding alignment. Only the two difference modes read pixels from the rendered viewport.

@@ -208,8 +208,8 @@ def check_install(work, package, baker, *, combined):
         inspect_file(route, body)
         shell[route] = body
     check_generated_tables({route: {"embeddedTables": embedded_tables(body)} for route, body in shell.items()})
-    require(all(key in shell["/"] for key in (b'id="gate"', b'id="age"', b'id="continue"', b"./assembly.js"))
-            and b"start_studio()" in shell["/assembly.js"], "Missing age gate or studio entry point")
+    require(all(key in shell["/"] for key in (b'id="loading"', b'id="studio"', b'id="viewport"', b"./assembly.js"))
+            and b"start_studio()" in shell["/assembly.js"], "Missing editor shell or studio entry point")
     js, wasm = shell["/pkg/human_host.js"], shell[WASM]
     for name in (b"start_studio", b"generated_studio", b"exterior_studio"):
         expected = name != b"exterior_studio" or not combined

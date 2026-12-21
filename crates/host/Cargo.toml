@@ -38,7 +38,7 @@ web-sys = { version = "0.3", features = [
     "HtmlInputElement", "HtmlOptionElement", "HtmlProgressElement", "HtmlSelectElement",
     "KeyboardEvent", "Location", "MouseEvent", "Navigator", "Node", "NodeList", "Performance",
     "PointerEvent", "Request", "RequestCache", "RequestInit", "RequestMode", "RequestRedirect",
-    "Response", "Storage", "StorageEvent", "Url", "ValidityState", "WheelEvent", "Window",
+    "Response", "File", "FileList", "ImageBitmap", "Url", "ValidityState", "WheelEvent", "Window",
 ] }
 wasm-bindgen = "=0.2.130"
 wasm-bindgen-futures = "0.4"

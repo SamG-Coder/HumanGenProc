@@ -12,8 +12,6 @@ def exercise(page, url, split):
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.on("request", lambda req: reads.append(urlsplit(req.url).path))
     page.goto(url + "#seed=838865")
-    page.check("#age")
-    page.click("#continue")
     wait_for_design(page, "fat/14")
     wait_for_preset(page, "skin")
     page.evaluate("() => window.originalCanvas = document.querySelector('#viewport')")
@@ -50,10 +48,27 @@ def exercise(page, url, split):
     page.click("#faceSection > summary")
     page.click("#inspectFace")
     original = frame()
+    # A viewport export is a known aligned target. Map pixels must stay out of exports.
+    page.click("#compareSection summary")
+    page.set_input_files("#compareFile", {"name": "aligned.png", "mimeType": "image/png", "buffer": original})
+    page.wait_for_selector("#headMap")
+    page.select_option("#compareMode", index=1)
+    page.wait_for_function("() => document.querySelector('#compareResult').textContent.includes('mean RGB')")
+    assert float(page.inner_text("#compareResult").split("%")[0]) < 1
+    verify_replay(original, frame())
+    edit("compareX", 15)
+    page.wait_for_function("() => parseFloat(document.querySelector('#compareResult').textContent) > 1")
+    page.select_option("#compareMode", index=2)
+    page.wait_for_function("() => document.querySelector('#compareResult').textContent.includes('edges unmatched')")
+    assert float(page.inner_text("#compareResult").split("%")[0]) > 0
+    page.click("#compareClear")
+    assert page.is_hidden("#headMap")
+    page.click("#compareSection summary")
     for field in ("faceWidth", "jawWidth", "chinLength", "cheekbones",
-                  "noseWidth", "noseDepth", "browHeight", "eyeSpacing", *(f"region{i}" for i in range(40))):
+                  "noseWidth", "noseDepth", "browHeight", "eyeSpacing", *(f"region{i}" for i in range(44))):
         old = page.input_value("#" + field)
-        edit(field, 100 if int(old) <= 0 else -100)
+        minimum = int(page.locator("#" + field).get_attribute("min"))
+        edit(field, 100 if int(old) <= (minimum + 100) / 2 else minimum)
         changed(original, frame(), field)
         edit(field, old)
     verify_replay(original, frame())

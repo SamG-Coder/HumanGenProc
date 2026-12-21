@@ -8,7 +8,7 @@ from studio_browser import (
     browser_parser,
     change_fat,
     run_browser,
-    verify_gate,
+    verify_startup,
     wait_for_design,
     wait_for_frame,
     wait_for_preset,
@@ -62,12 +62,8 @@ def exercise(page, url, tools, states):
     page.on("request", lambda r: requests.append(urlsplit(r.url).path))
     page.set_default_timeout(90000)
     page.goto(url+"#assembly", wait_until="networkidle")
-    verify_gate(page, requests)
+    verify_startup(page, requests)
     assert page.request.get(url+"local/bake/full.json").status == 403
-    if tools:
-        assert page.evaluate("async () => (await document.modelContext.getTools()).length") == 0
-    page.check("#age")
-    page.click("#continue")
 
     def ready():
         wait_for_design(page)
@@ -139,9 +135,6 @@ def exercise(page, url, tools, states):
         screenshot(key.replace("/", "-"))
     check_toolbars(page)
     screenshot("mobile")
-    page.click("#lock")
-    page.wait_for_selector("#gate")
-    assert not page.is_checked("#age")
     assert not failures, failures
     print("Assembly browser checks passed",flush=True)
 

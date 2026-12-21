@@ -31,26 +31,11 @@
     <symbol id="briefIcon" viewBox="0 0 24 24"><path d="M3 5h18l1 14h-8l-2-5-2 5H2ZM3 8h18M8 8l2 7m6-7-2 7"/></symbol>
     <symbol id="portraitBase" viewBox="0 0 48 48"><path d="M10 44q3-5 9-6v-4l-5-6-1-10Q14 7 24 7t11 11l-1 10-5 6v4q6 1 9 6M19 34l5 2 5-2M16 21h5m6 0h5M22 30h4"/></symbol>
     <symbol id="briefBase" viewBox="0 0 48 48"><path fill="currentColor" d="M6 11h36l2 26H26l-2-8-2 8H4Z"/><path stroke="white" d="M6 16h36M5 34h16m6 0h16"/><path opacity=".55" stroke="white" d="M16 16q0 8 8 13 8-5 8-13"/></symbol>
-    <symbol id="padlock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="12" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3M12 15v2"/></symbol>
     <symbol id="restore" viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 1 6M4 4v6h6"/></symbol>
   </svg>
-  <main id="gate">
-    <form id="entry" autocomplete="off">
-      <div class="brand"><svg><use href="#mark"/></svg>HumanGenProc <em>Studio</em></div>
-      <div class="print" aria-hidden="true">
-        <svg viewBox="0 0 440 130" id="contours" preserveAspectRatio="xMidYMid slice"></svg>
-      </div>
-      <div class="label">Local workspace</div>
-      <h1>Character editor</h1>
-      <p>Create an adult male character in your browser. Your age confirmation is remembered on this device until you lock the studio.</p>
-      <label class="consent"><input id="age" type="checkbox" required disabled>I confirm I am older than 18</label>
-      <div class="row">
-        <button id="leave" type="button">Leave</button>
-        <button class="primary" id="continue" disabled>Continue</button>
-      </div>
-      <progress id="progress" aria-label="Loading the character" hidden></progress>
-      <div role="status" id="entryStatus"></div>
-    </form>
+  <main id="loading">
+    <progress id="progress" aria-label="Loading the character" hidden></progress>
+    <div role="status" id="entryStatus">Loading character...</div>
   </main>
   <main id="studio" hidden>
     <header>
@@ -72,7 +57,6 @@
           <p role="status"></p>
         </div>
       </div>
-      <button id="lock"><svg><use href="#padlock"/></svg>Lock</button>
     </header>
     <div id="stage">
       <div class="bar">
@@ -86,6 +70,7 @@
         <button type="button" id="pan" aria-pressed="false" title="Pan view (Shift + drag or middle mouse)">Pan</button>
         <button id="reset" aria-label="Reset camera" title="Reset camera (Home)"><svg><use href="#restore"/></svg></button>
       </div>
+      <canvas id="headMap" width="440" height="480" hidden aria-hidden="true"></canvas>
       <canvas tabindex="0" id="viewport" width="1100" height="1200" aria-label="Character view. Shift + drag to pan. Use arrow keys to orbit, plus and minus to zoom, Home to reset."></canvas>
       <div class="bar">
         <select id="focus" aria-label="Camera focus">
@@ -172,6 +157,16 @@
           </div>
         </details>
         <h3>Face and skin</h3>
+        <details id="compareSection">
+          <summary>Head comparison</summary>
+          <div class="fields">
+            <label>Local portrait<input type="file" id="compareFile" accept="image/png,image/jpeg,image/webp"></label>
+            <label>View<select id="compareMode"><option>Overlay</option><option>Colour difference</option><option>Shape difference</option><option>Model only</option></select></label>
+            <div id="alignment"></div>
+            <div class="actions"><button id="compareReset">Reset alignment</button><button id="compareClear">Clear</button></div>
+            <p id="compareResult">Choose a front or side portrait. The image stays on this device.</p>
+          </div>
+        </details>
         <details id="faceSection">
           <summary><svg aria-hidden="true"><use href="#faceIcon"/></svg>Skull and face <span id="faceSummary"></span></summary>
           <div class="fields">
@@ -204,12 +199,14 @@
               <label class="morph" for="eyeSpacing">Eye spacing<input id="eyeSpacing" type="range" min="-100" max="100" value="0"><output id="eyeSpacingOut" for="eyeSpacing">0</output></label>
     <label id="region8Label">Eye height</label>
     <label id="region9Label">Eye depth</label>
+    <label id="region40Label">Orbital scale</label>
     <label id="region10Label">Eye tilt</label>
             </details>
             <details class="faceRegion" name="faceRegion"><summary>Nose</summary>
               <label class="morph" for="noseWidth">Nose width<input id="noseWidth" type="range" min="-100" max="100" value="0"><output id="noseWidthOut" for="noseWidth">0</output></label>
               <label class="morph" for="noseDepth">Nose depth<input id="noseDepth" type="range" min="-100" max="100" value="0"><output id="noseDepthOut" for="noseDepth">0</output></label>
     <label id="region12Label">Bridge width</label>
+    <label id="region41Label">Nose tip width</label>
     <label id="region13Label">Bridge depth</label>
     <label id="region14Label">Nose length</label>
     <label id="region15Label">Tip lift</label>
@@ -225,10 +222,12 @@
     <label id="region19Label">Jaw depth</label>
               <label class="morph" for="chinLength">Chin length<input id="chinLength" type="range" min="-100" max="100" value="0"><output id="chinLengthOut" for="chinLength">0</output></label>
     <label id="region20Label">Chin width</label>
+    <label id="region43Label">Jaw taper</label>
     <label id="region21Label">Chin depth</label>
             </details>
             <details class="faceRegion" name="faceRegion"><summary>Mouth and lips</summary>
     <label id="region22Label">Mouth width</label>
+    <label id="region42Label">Lip height</label>
     <label id="region23Label">Mouth height</label>
     <label id="region24Label">Upper lip</label>
     <label id="region25Label">Lower lip</label>

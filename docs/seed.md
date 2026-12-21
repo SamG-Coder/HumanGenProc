@@ -34,3 +34,5 @@ Choose a study in the Character panel or open #english-1300s=01 through #english
 The visual brief for each generated sheet starts with "White English adult male living in England in the 1300s (1300-1399)." These are fictional portraits. Their slider values describe the requested designs and carry no population or archaeological estimates.
 
 The first four entries of controls.appearance.detail adjust eye line, lower face length, jaw angle width and chin height from -100 to 100. The remaining four adjust lip colour, cheek flush, crease contrast and forehead lines from 0 to 100. Geometry follows the common rest-space deformation. Pigment stays registered to the original surface. The independent scalpProfile selects original, fuller sides, receding crown, ear-length waves, loose curls, hand-cut crop or long part in order from 0 to 6. A bare scalp remains bare.
+
+The contours array controls orbital scale, nose tip width, lip height and jaw taper. Each value ranges from -100 to 100. The additional contours and detail channels use their own deterministic seed streams. Existing numeric seeds now include those variations. Opening the original model leaves them neutral.

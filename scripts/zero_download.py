@@ -321,23 +321,28 @@ def exercise(page, traffic, report):
     from studio_browser import (
         change_fat,
         frame_difference,
-        verify_gate,
+        verify_startup,
         wait_for_design,
         wait_for_frame,
         wait_for_preset,
     )
 
     page.set_default_timeout(90_000)
-    page.goto(traffic.base + "#seed=838865", wait_until="networkidle")
-    verify_gate(page, [urlsplit(r.url).path for _, r in traffic.requests])
-    traffic.shell(report)
-    traffic.phase = "gate"
-    if not traffic.measure:
-        page.context.set_offline(True)
-        require(not page.evaluate("navigator.onLine"), "Browser remained online")
-    # Count submitted triangles separately from the text inventory. Keep model
-    # buffers on the GPU. The screenshots used for comparisons stay in memory.
-    page.evaluate("""() => {
+    # Pause just after WASM loads to establish the offline boundary before
+    # the editor requests its first model byte.
+    page.add_init_script("""(() => {
+        let resume;
+        const ready = new Promise(resolve => { resume = resolve; });
+        for (const name of ['instantiate', 'instantiateStreaming']) {
+            const load = WebAssembly[name];
+            if (!load) continue;
+            WebAssembly[name] = async function(...args) {
+                const wasm = await load.apply(this, args);
+                window.resumeStudio = resume;
+                await ready;
+                return wasm;
+            };
+        }
         window.probe = {draws: 0, indices: 0};
         const acquire = GPUCanvasContext.prototype.getCurrentTexture;
         GPUCanvasContext.prototype.getCurrentTexture = function(...args) {
@@ -350,19 +355,22 @@ def exercise(page, traffic, report):
             probe.indices += args[0] * (args[1] ?? 1);
             return original.apply(this, args);
         };
-        document.querySelector('#continue').addEventListener('click',
-            () => probe.start = performance.now(), true);
-    }""")
-    page.check("#age")
-    require(page.is_visible("#gate") and page.is_enabled("#continue"), "Studio opened before confirmation")
+    })()""")
+    page.goto(traffic.base + "#seed=838865", wait_until="commit")
+    page.wait_for_function("() => !!window.resumeStudio")
+    verify_startup(page, [urlsplit(r.url).path for _, r in traffic.requests])
+    traffic.shell(report)
+    if not traffic.measure:
+        page.context.set_offline(True)
+        require(not page.evaluate("navigator.onLine"), "Browser remained online")
     traffic.phase = "startup"
-    page.click("#continue")
+    page.evaluate("() => {probe.start = performance.now(); window.resumeStudio() }")
     wait_for_design(page, "fat/14")
     wait_for_preset(page, "skin")
 
     def drawing():
         return page.evaluate("""() => ({draws: probe.draws, triangles: probe.indices / 3,
-            continueToReadyMs: Math.round(performance.now() - probe.start)})""")
+            startupToReadyMs: Math.round(performance.now() - probe.start)})""")
 
     exterior = drawing()
     require(exterior["triangles"] >= 268_845 + 12_096 + 49_152, f"Incomplete exterior drawing {exterior}")

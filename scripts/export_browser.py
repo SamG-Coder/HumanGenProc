@@ -12,7 +12,7 @@ from studio_browser import (
     browser_parser,
     change_fat,
     run_browser,
-    verify_gate,
+    verify_startup,
     wait_for_design,
     wait_for_preset,
 )
@@ -68,43 +68,39 @@ def exercise(page, url, generated=False, split=False):
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.on("request", lambda r: gets.update([urlsplit(r.url).path]) if r.method == "GET" else None)
     page.set_default_timeout(90000)
-    page.goto(url + "#seed=334", wait_until="networkidle")
-    verify_gate(page, gets)
-    assert page.is_hidden("#exportMenu")
     assert page.request.get(url + "local/bake/full.json").status == 403
     # Reject an incompatible manifest before requesting any geometry.
     page.route("**/local/bake/full.json", lambda route: route.fulfill(body=b"{}"), times=1)
-    page.check("#age")
-    page.click("#continue")
+    page.goto(url + "#seed=334", wait_until="networkidle")
+    verify_startup(page, gets)
     page.wait_for_selector("#entryStatus.error")
-    assert page.is_visible("#gate") and page.is_hidden("#studio") and page.is_hidden("#exportMenu")
-    assert not page.is_checked("#age") and page.is_disabled("#continue")
+    assert page.is_visible("#loading") and page.is_hidden("#studio") and page.is_hidden("#exportMenu")
     assert [path for path in gets if path.startswith("/local/")] == ["/local/bake/full.json"]
     # Force a mismatch on the reconstructed body, after its wire checksum
     # passes. No composition or fixed geometry should be requested yet.
     gets.clear()
-    page.evaluate("""expected => {
+    expected = 14_828_094 if split else 59_703_130
+    page.add_init_script("""(() => {
+      if (sessionStorage.getItem("failedDigestTest")) return;
+      sessionStorage.setItem("failedDigestTest", "1");
       const digest = SubtleCrypto.prototype.digest;
       SubtleCrypto.prototype.digest = function(algorithm, input) {
-        if (input.byteLength === expected) {
+        if (input.byteLength === EXPECTED) {
           window.rejectedBody = true;
           SubtleCrypto.prototype.digest = digest;
           return Promise.resolve(new ArrayBuffer(32));
         }
         return digest.call(this, algorithm, input);
       };
-    }""", 14_828_094 if split else 59_703_130)
-    page.check("#age")
-    page.click("#continue")
+    })()""".replace("EXPECTED", str(expected)))
+    page.reload()
     page.wait_for_selector("#entryStatus.error")
     assert page.evaluate("window.rejectedBody"), page.text_content("#entryStatus")
-    assert page.is_visible("#gate") and page.is_hidden("#studio") and page.is_hidden("#exportMenu")
-    assert not page.is_checked("#age") and page.is_disabled("#continue")
+    assert page.is_visible("#loading") and page.is_hidden("#studio") and page.is_hidden("#exportMenu")
     assert {path for path in gets if path.startswith("/local/")} == {MANIFEST, EXTERIOR if split else EDIT}
     gets.clear()
-    page.check("#age")
     with page.expect_response("**/local/bake/full.json") as first:
-        page.click("#continue")
+        page.reload()
 
     common = {EDIT, EYES, FAT_14}
     deferred = {ADIPOSE, ADIPOSE_14} if split else set()
@@ -202,8 +198,12 @@ def exercise(page, url, generated=False, split=False):
     with download("csv").open(encoding="utf-8", newline="") as stream:
         rows = list(csv.DictReader(stream))
     assert len(rows) == 26 and rows[-1]["layer"] == "Hair"
+    # Seeded grooming changes the active guide inventory.
+    strands, points = (int(page.text_content("#" + name).replace(",", ""))
+                       for name in ("strands", "points"))
+    assert 0 < strands <= 204380 and points >= strands * 2
     for key, total in (("meshes", 2164), ("vertices", 12471853), ("triangles", 24886457),
-                       ("regions", 22), ("strands", 204380), ("points", int(page.text_content("#points").replace(",", "")))):
+                       ("regions", 22), ("strands", strands), ("points", points)):
         assert sum(int(row[key]) for row in rows) == total, key
     check_rig(download("glb").read_bytes())
     before = model_requests()
@@ -218,16 +218,9 @@ def exercise(page, url, generated=False, split=False):
             change_fat(page, level)
             wait_for_preset(page, "skin")
             assert model_requests() - before == Counter([f"/local/bake/exterior-{level}.bin"])
-    with page.expect_navigation():
-        page.click("#lock")
-    locked = model_requests()
-    page.reload(wait_until="networkidle")
-    assert locked == model_requests()
-    assert page.is_visible("#gate") and page.is_hidden("#studio")
-    assert not page.is_checked("#age") and page.is_disabled("#continue")
     assert page.request.get(url + "local/bake/full.json").status == 403
     assert not errors, errors
-    print("Gate, baked levels of detail and five studio download formats passed.")
+    print("Startup, baked levels of detail and five studio download formats passed.")
 
 
 if __name__ == "__main__":

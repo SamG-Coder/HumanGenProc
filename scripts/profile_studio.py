@@ -16,16 +16,30 @@ def sample(browser, url, mbps=0, assembly=False):
     page.set_default_timeout(90000)
     page.on("pageerror", lambda e: print(str(e), flush=True))
     entry = "#assembly" if assembly else "#seed=838865"
-    page.goto(url.rstrip("/") + "/" + entry)
+    page.add_init_script("""
+      window.draws = [];
+      const draw = GPURenderPassEncoder.prototype.drawIndexed;
+      GPURenderPassEncoder.prototype.drawIndexed = function (...args) {
+        window.draws.push(args[0] * (args[1] ?? 1));
+        return draw.apply(this, args);
+      };
+      document.addEventListener('change', event => {
+        if (event.target.id === 'fatValue') window.editStart = performance.now();
+      }, true);
+    """)
     session = context.new_cdp_session(page)
     cdp = browser.new_browser_cdp_session()
     if mbps:
-        # Apply the rate only to the model requests after loading the UI.
-        session.send("Network.enable")
-        session.send("Network.emulateNetworkConditions", {
-            "offline": False, "latency": 0, "downloadThroughput": mbps * 125_000,
-            "uploadThroughput": -1,
-        })
+        # Throttle the first data request and all subsequent transfers.
+        def throttle(route):
+            session.send("Network.enable")
+            session.send("Network.emulateNetworkConditions", {
+                "offline": False, "latency": 0, "downloadThroughput": mbps * 125_000,
+                "uploadThroughput": -1,
+            })
+            route.continue_()
+        page.route("**/local/**", throttle, times=1)
+    page.goto(url.rstrip("/") + "/" + entry, wait_until="commit")
     renderers = [psutil.Process(p["id"]) for p in cdp.send("SystemInfo.getProcessInfo")["processInfo"]
                  if p["type"] == "renderer"]
 
@@ -47,29 +61,14 @@ def sample(browser, url, mbps=0, assembly=False):
             stop.wait(.02)
 
     thread = threading.Thread(target=poll)
-    page.check("#age")
-    page.evaluate("""() => {
-      const click = document.querySelector('#continue');
-      click.addEventListener('click', () => {window.start = performance.now()}, true);
-      window.draws = [];
-      const draw = GPURenderPassEncoder.prototype.drawIndexed;
-      GPURenderPassEncoder.prototype.drawIndexed = function (...args) {
-        window.draws.push(args[0] * (args[1] ?? 1));
-        return draw.apply(this, args);
-      };
-      document.addEventListener('change', event => {
-        if (event.target.id === 'fatValue') window.editStart = performance.now();
-      }, true);
-    }""")
     thread.start()
     try:
-        page.click("#continue")
         page.wait_for_function("""() => !document.querySelector('#studio').hidden ||
              document.querySelector('#entryStatus').classList.contains('error')""")
         assert page.is_visible("#studio"), page.text_content("#entryStatus")
         stats = page.evaluate("""() => new Promise(resolve => requestAnimationFrame(() =>
           requestAnimationFrame(() => resolve({
-            firstMs:Math.round(performance.now()-window.start),
+            firstMs:Math.round(performance.now()),
             modelBytes:performance.getEntriesByType('resource')
               .filter(r => new URL(r.name).pathname.startsWith('/local/'))
               .reduce((n,r) => n + r.encodedBodySize,0),
@@ -132,7 +131,7 @@ if __name__ == "__main__":
     parser.add_argument("--assembly", action="store_true",
                         help="Profile the original 26-layer assembly instead of the seeded exterior")
     parser.add_argument("--mbps", type=int, default=0,
-                        help="Edge download limit in decimal Mbit/s after the editor page loads")
+                        help="Edge download limit in decimal Mbit/s from the first model request")
     args = parser.parse_args()
     if args.mbps < 0 or args.runs < 1:
         parser.error("Use a nonnegative download limit and at least one run")

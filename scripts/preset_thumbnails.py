@@ -1,4 +1,4 @@
-"""Generate local protected thumbnails through the gated whole-assembly viewer."""
+"""Generate local protected thumbnails through the whole-assembly viewer."""
 from io import BytesIO
 
 from PIL import Image
@@ -28,10 +28,7 @@ def generate(page, url):
     out.mkdir(exist_ok=True)
     page.set_default_timeout(90000)
     page.goto(url + "#assembly", wait_until="networkidle")
-    assert page.is_disabled("#continue")
     assert page.request.get(url + "local/bake/full.json").status == 403
-    page.check("#age")
-    page.click("#continue")
     viewport = page.locator("#viewport")
     wait_for_design(page, "")
     seen = set()
