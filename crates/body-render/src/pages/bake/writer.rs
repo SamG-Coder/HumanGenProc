@@ -129,6 +129,7 @@ pub fn bake_with_fields(
         &names,
         false,
         Shading::for_bake(source),
+        &human_skin::PaletteCache::default(),
         |bit, transparent, batch| {
             let layer = bit.trailing_zeros() as usize;
             if preset_layer(&names[layer]) {

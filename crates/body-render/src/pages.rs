@@ -150,6 +150,7 @@ impl Batch {
 pub(crate) struct Display {
     pub edits: Vec<Corrections>,
     contacts: Vec<contact::Contact>,
+    skin: human_skin::PaletteCache,
 }
 
 impl Display {
@@ -159,7 +160,11 @@ impl Display {
         } else {
             contact::bind(body)?
         };
-        Ok(Self { edits, contacts })
+        Ok(Self {
+            edits,
+            contacts,
+            skin: Default::default(),
+        })
     }
 }
 
@@ -236,6 +241,7 @@ fn build_groomed_pages(
         &names,
         resident.is_some(),
         Shading::for_state(body, &display.edits)?.with_contacts(&display.contacts),
+        &display.skin,
         |bit, transparent, part| {
             pages.push(part.upload(device, bit, transparent));
             Ok(())
@@ -266,6 +272,7 @@ fn surfaces(
     names: &[String],
     editable_only: bool,
     shading: Shading,
+    cache: &human_skin::PaletteCache,
     mut emit: impl FnMut(u32, bool, &Batch) -> Result<(), String>,
 ) -> Result<(), String> {
     let mut batch = Batch::default();
@@ -279,8 +286,8 @@ fn surfaces(
     };
     let skin = body
         .skin_attributes
-        .as_deref()
-        .map(skin_palette)
+        .as_ref()
+        .map(|samples| cache.get(samples))
         .transpose()?;
     let compact = human_assembly::editable::is_sparse(body);
     let mut total = 0;
@@ -344,7 +351,7 @@ fn surfaces(
             }
             let eyes = ocular::colours(mesh, fields.opacity);
             let palette = if name.starts_with("T09") {
-                skin.as_deref()
+                skin
             } else {
                 eyes.as_deref()
             };
@@ -431,20 +438,7 @@ pub(super) fn inside_guard([x, y, z]: [f32; 3]) -> bool {
     x.abs() < 0.238 && (0.52..1.10).contains(&y) && z.abs() < 0.24
 }
 
-type Sample = ([u8; 4], u8);
-
-fn skin_palette(bytes: &[u8]) -> Result<Vec<Sample>, String> {
-    let controls = human_skin::Controls::default();
-    let encode = |x: f32| (x.clamp(0., 1.) * 255.).round() as u8;
-    human_skin::load(bytes)?
-        .iter()
-        .map(|sample| {
-            let surface = controls.shade(sample, 240.)?;
-            let [r, g, b] = surface.linear_rgb.map(encode);
-            Ok(([r, g, b, 1], encode(surface.roughness)))
-        })
-        .collect()
-}
+type Sample = human_skin::PackedSample;
 
 // Weight by corner angle rather than face area. A large triangle at the edge
 // of an anatomical crease should not dominate its smaller neighbours.
@@ -618,7 +612,7 @@ mod tests {
             fs::File::open(dir.join("assembly/data.bin")).unwrap(),
         )
         .unwrap();
-        body.skin_attributes = Some(fs::read(dir.join("skin/attributes.bin")).unwrap());
+        body.skin_attributes = Some(fs::read(dir.join("skin/attributes.bin")).unwrap().into());
         body.tissue_attributes = Some(fs::read(dir.join("tissue/attributes.bin")).unwrap());
         let render = |r: &mut Renderer| {
             r.draw(0.75, 0.15, 1., ALL).unwrap();

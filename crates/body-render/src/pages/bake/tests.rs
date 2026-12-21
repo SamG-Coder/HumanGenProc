@@ -72,7 +72,7 @@ fn load(root: &Path, lod: Lod, key: Option<&str>) -> Assembly {
         .unwrap();
         body.render_tissue_attributes = Some(fs::read(root.join("tissue/render.bin")).unwrap());
     }
-    body.skin_attributes = Some(fs::read(root.join("skin/attributes.bin")).unwrap());
+    body.skin_attributes = Some(fs::read(root.join("skin/attributes.bin")).unwrap().into());
     body.tissue_attributes = Some(fs::read(root.join("tissue/attributes.bin")).unwrap());
     body
 }

@@ -205,12 +205,15 @@ fn bake(source: &mut Source, output: &Path, audit: bool, mode: BakeMode) -> Resu
     fs::create_dir(&dest)?;
     let manifest = String::from_utf8(read(source, "manifest.json", 4 << 20)?)?;
     let mut body = load_reader(&manifest, source.by_name("data.bin")?)?;
-    body.skin_attributes = Some(verified(
-        source,
-        "skin/attributes.bin",
-        5_927_196,
-        "fdfc88cf6f722bccc81784ecf907da4944b19103e8320f3b5813656ffea3d7ef",
-    )?);
+    body.skin_attributes = Some(
+        verified(
+            source,
+            "skin/attributes.bin",
+            5_927_196,
+            "fdfc88cf6f722bccc81784ecf907da4944b19103e8320f3b5813656ffea3d7ef",
+        )?
+        .into(),
+    );
     body.tissue_attributes = Some(verified(
         source,
         "tissue/attributes.bin",

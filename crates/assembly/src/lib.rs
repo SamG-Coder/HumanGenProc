@@ -39,7 +39,8 @@ pub async fn browser_digest(bytes: &[u8]) -> Result<String, String> {
 #[derive(Debug)]
 pub struct Assembly {
     /// Optional, digest-checked Blender shader point samples for T09.
-    pub skin_attributes: Option<Vec<u8>>,
+    /// Immutable rest-space samples shared by the editor and renderer palette.
+    pub skin_attributes: Option<std::sync::Arc<Vec<u8>>>,
     pub tissue_attributes: Option<Vec<u8>>,
     pub render_tissue_attributes: Option<Vec<u8>>,
     pub meshes: Vec<Mesh>,

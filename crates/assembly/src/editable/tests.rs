@@ -86,7 +86,7 @@ fn editable_matches_full_assembly() {
     let fresh =
         || crate::load_reader(&m, File::open(dir.join("assembly/data.bin")).unwrap()).unwrap();
     let mut source = fresh();
-    source.skin_attributes = Some(read(dir.join("skin/attributes.bin")).unwrap());
+    source.skin_attributes = Some(read(dir.join("skin/attributes.bin")).unwrap().into());
     source.tissue_attributes = Some(read(dir.join("tissue/attributes.bin")).unwrap());
     println!("source + samples {:?}", start.elapsed());
     let start = Instant::now();

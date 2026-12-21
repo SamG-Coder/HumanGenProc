@@ -236,7 +236,7 @@ fn prepare(
         let bytes = read_bounded(&skin, 6 << 20)
             .map_err(|_| "Cannot read skin attributes within 6 MiB.")?;
         human_skin::load(&bytes)?;
-        body.skin_attributes = Some(bytes);
+        body.skin_attributes = Some(bytes.into());
     }
     let local = folder.parent().ok_or("Missing local data directory")?;
     body.tissue_attributes = tissue_file(

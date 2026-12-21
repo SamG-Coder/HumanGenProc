@@ -690,7 +690,11 @@ mod tests {
         )
         .unwrap();
         assert!(Lod::Viewport.validate(&body).is_err());
-        body.skin_attributes = Some(std::fs::read(dir.join("skin/attributes.bin")).unwrap());
+        body.skin_attributes = Some(
+            std::fs::read(dir.join("skin/attributes.bin"))
+                .unwrap()
+                .into(),
+        );
         body.tissue_attributes = Some(std::fs::read(dir.join("tissue/attributes.bin")).unwrap());
         let mut sizes = Vec::new();
         for lod in [Lod::Viewport, Lod::Full] {
@@ -900,7 +904,11 @@ mod tests {
             std::fs::File::open(dir.join("assembly/data.bin")).unwrap(),
         )
         .unwrap();
-        body.skin_attributes = Some(std::fs::read(dir.join("skin/attributes.bin")).unwrap());
+        body.skin_attributes = Some(
+            std::fs::read(dir.join("skin/attributes.bin"))
+                .unwrap()
+                .into(),
+        );
         body.tissue_attributes = Some(std::fs::read(dir.join("tissue/attributes.bin")).unwrap());
         body.render_tissue_attributes = Some(std::fs::read(dir.join("tissue/render.bin")).unwrap());
         let quality = std::fs::read_to_string(dir.join("quality_mesh/render.json")).unwrap();

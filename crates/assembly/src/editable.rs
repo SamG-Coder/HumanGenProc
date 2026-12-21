@@ -385,7 +385,7 @@ fn parse(source: impl Read) -> Result<Assembly, String> {
             weights: s.words(g.strands)?,
         });
     }
-    let skin_attributes = Some(s.bytes(SKIN_BYTES)?);
+    let skin_attributes = Some(s.bytes(SKIN_BYTES)?.into());
     let tissue_attributes = Some(s.bytes(TISSUE_BYTES)?);
     if s.source.read(&mut [0]).map_err(|e| e.to_string())? != 0 {
         return Err("Trailing editable data".into());
