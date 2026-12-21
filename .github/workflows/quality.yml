@@ -10,6 +10,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Check the public source file list
+        run: python3 scripts/check_public_files.py
       - run: python3 scripts/check.py
       - run: python3 -m unittest discover -s scripts
       - run: python3 scripts/evidence_guard.py
@@ -33,9 +35,17 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup target add wasm32-unknown-unknown
+      - name: Verify detail packing with synthetic geometry
+        run: |
+          python3 -m venv "$RUNNER_TEMP/detail"
+          "$RUNNER_TEMP/detail/bin/python" -m pip install --only-binary=:all: numpy==2.3.5
+          "$RUNNER_TEMP/detail/bin/python" -m unittest discover -s tools/assembly -p 'test_pack_detail.py'
       - run: cargo test --locked -p human-capture-codec -p human-studio-server -p human-studio-bake -p human-procedural
       - run: cargo test --locked -p human-host --lib
+      - run: cargo test --locked -p human-body-render --lib --all-features
       - run: cargo check --locked --target wasm32-unknown-unknown -p human-host --lib
+      - name: Check the default split Studio host
+        run: cargo check --locked --target wasm32-unknown-unknown -p human-host --lib --no-default-features --features exterior
       - run: cargo check --locked --target wasm32-unknown-unknown -p human-host --lib --features generated
       - run: cargo check --locked --target wasm32-unknown-unknown -p human-host --lib --features generated-bones
       - run: cargo check --locked --target wasm32-unknown-unknown -p human-host --lib --features generated-spine
