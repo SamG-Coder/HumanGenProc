@@ -7,9 +7,9 @@ use std::f32::consts::PI;
 
 type Point = [f32; 3];
 type Row = [u8; 12];
-const SHELL: usize = 133_099;
-const OUTER_FACES: usize = 265_461;
-const OFFSET: f32 = 0.0014;
+pub(crate) const SHELL: usize = 133_099;
+pub(crate) const OUTER_FACES: usize = 265_461;
+pub(crate) const OFFSET: f32 = 0.0014;
 
 fn sub(a: Point, b: Point) -> Point {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
@@ -140,6 +140,28 @@ fn offset<const CLAMP: bool>(
     Ok(())
 }
 
+/// Reproduce the original 12% shell and the twenty higher composition
+/// settings with the same vertex order, normal weighting and depth clamp.
+pub(crate) fn shells(
+    faces: &[[u32; 3]],
+    points: &mut [Point],
+    outer: &mut [Row],
+    inner: &mut [Row],
+    percent: u8,
+    encode: bool,
+) -> Result<(), String> {
+    if !(12..=32).contains(&percent)
+        || faces.len() != OUTER_FACES
+        || [points.len(), outer.len(), inner.len()] != [SHELL; 3]
+    {
+        return Err("Incorrect dimensions for adipose shells".into());
+    }
+    let mut corners = vec![Corner::default(); SHELL];
+    offset::<false>(faces, points, &mut corners, OFFSET, outer, encode)?;
+    let thickness = (3.0 + 0.36 * f32::from(percent - 12)) / 1000.0;
+    offset::<true>(faces, points, &mut corners, thickness, inner, encode)
+}
+
 pub(super) fn transform(
     body: &Assembly,
     surfaces: &mut [u8],
@@ -187,11 +209,8 @@ pub(super) fn transform(
             .ok_or("Missing skin to adipose correspondence")?;
         points.push(triplet(*row).map(f32::from_bits));
     }
-    let mut corners = vec![Corner::default(); SHELL];
     let faces = fat.triangles.get(..OUTER_FACES).ok_or(fail)?;
-    offset::<false>(faces, &mut points, &mut corners, OFFSET, outer, encode)?;
-    let thickness = (3.0 + 0.36 * f32::from(percent - 12)) / 1000.0;
-    offset::<true>(faces, &mut points, &mut corners, thickness, inner, encode)?;
+    shells(faces, &mut points, outer, inner, percent, encode)?;
     if encode {
         surface(skin, skin_rows, true)?;
     }

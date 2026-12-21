@@ -11,6 +11,10 @@ use bytemuck::cast_slice;
 use sha2::{Digest, Sha256};
 use std::io::{Read, Write};
 
+mod generate;
+mod texture;
+
+const RECIPE: &[u8; 8] = b"HGPEDR01";
 const MAGIC: &[u8; 8] = b"HGPEDIT1";
 const INVENTORY: usize = 379_453;
 const INVENTORY_SHA: &str = "f2b0836de1a88512f4f503c22e6cfc5703f4a30fd2c922089f0ef680cddd983f";
@@ -129,6 +133,66 @@ pub fn layout(body: &Assembly) -> Vec<(usize, usize, bool)> {
         offset += bytes.len();
     }
     ranges
+}
+
+/// Scalar words, unmodified triples, or exact corrections to generated XYZ.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum RecipeField {
+    Word,
+    Triple,
+    Correction,
+}
+
+/// Position corrections precede the guide banks. The two remaining skin
+/// shader inputs occupy separate spans of contiguous triples.
+pub fn recipe_layout(body: &Assembly) -> Vec<(usize, usize, RecipeField)> {
+    let mut fields: Vec<_> = layout(body)
+        .into_iter()
+        .enumerate()
+        .map(|(i, (start, len, triple))| {
+            let field = if !triple {
+                RecipeField::Word
+            } else if i < 4 * PRESET_IDS.len() {
+                RecipeField::Correction
+            } else {
+                RecipeField::Triple
+            };
+            (start, len, field)
+        })
+        .collect();
+    for i in 0..2 {
+        fields.push((
+            texture::START + i * texture::TRIPLES,
+            texture::TRIPLES,
+            RecipeField::Triple,
+        ));
+    }
+    fields
+}
+
+/// Encode a verified original rest capture in place. Discard on error.
+pub fn encode_recipe(bytes: &mut [u8]) -> Result<(), String> {
+    generate::transform(bytes, true)?;
+    texture::transform(bytes, true)?;
+    bytes[..8].copy_from_slice(RECIPE);
+    Ok(())
+}
+
+/// Restore the original stream in place, accepting previous bakes as well.
+/// Always use load to verify the complete reconstructed digest before use.
+pub fn restore(bytes: &mut [u8]) -> Result<(), String> {
+    if bytes.len() != SIZE {
+        return Err("Incorrect editable pack length".into());
+    }
+    if bytes.starts_with(MAGIC) {
+        return Ok(());
+    }
+    if !bytes.starts_with(RECIPE) {
+        return Err("Unknown editable pack version".into());
+    }
+    bytes[..8].copy_from_slice(MAGIC);
+    texture::transform(bytes, false)?;
+    generate::transform(bytes, false)
 }
 
 /// Bake from the original verified rest assembly, before any activation,

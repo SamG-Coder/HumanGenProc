@@ -139,7 +139,8 @@ pub(super) async fn open(
     let inventory = manifest.inventory();
     let sizes: Vec<_> = (0..manifest.count()).map(|i| manifest.size(i)).collect();
     progress("Loading skin, body composition and hair", 0.1);
-    let edit = binary(signal, "bake/edit.bin", editable::SIZE).await?;
+    let mut edit = binary(signal, "bake/edit.bin", editable::SIZE).await?;
+    editable::restore(&mut edit)?;
     let mut presets = states::Presets::from_editable(editable::load(&edit[..])?)?;
     drop(edit);
     let beard = binary(signal, "beard/guides.bin", beard::SIZE).await?;

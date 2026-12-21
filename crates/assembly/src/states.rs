@@ -5,7 +5,7 @@ use super::{Assembly, SKIN, triplet};
 
 mod guide_replay;
 mod preview;
-mod surface_replay;
+pub(crate) mod surface_replay;
 pub use preview::{Preview, preview, preview_reader};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};

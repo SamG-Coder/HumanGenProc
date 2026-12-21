@@ -123,21 +123,28 @@ fn bake(source: &mut Source, output: &Path, audit: bool) -> Result<()> {
     )?);
     let mut raw = Vec::with_capacity(editable::SIZE);
     editable::bake(&body, &mut raw)?;
-    let layout: Vec<_> = editable::layout(&body)
-        .into_iter()
-        .map(|(offset, len, position)| Segment {
-            offset,
-            len,
-            kind: if position {
-                Kind::Position
-            } else {
-                Kind::Index32
-            },
-        })
-        .collect();
-    let encoded = compressed(&raw, &layout)?;
-    println!("Editable anatomy: {} -> {} bytes", raw.len(), encoded.len());
-    fs::write(dest.join("edit.bin"), if audit { &raw } else { &encoded })?;
+    if audit {
+        fs::write(dest.join("edit.bin"), &raw)?;
+    } else {
+        use editable::RecipeField;
+        editable::encode_recipe(&mut raw)?;
+        let layout: Vec<_> = editable::recipe_layout(&body)
+            .into_iter()
+            .map(|(offset, len, field)| Segment {
+                offset,
+                len,
+                kind: match field {
+                    RecipeField::Correction => Kind::Correction,
+                    RecipeField::Triple => Kind::Position,
+                    RecipeField::Word => Kind::Index32,
+                },
+            })
+            .collect();
+        let encoded = compressed(&raw, &layout)?;
+        editable::restore(&mut raw)?;
+        println!("Editable anatomy: {} -> {} bytes", raw.len(), encoded.len());
+        fs::write(dest.join("edit.bin"), &encoded)?;
+    }
     let edit = editable::load(raw.as_slice())?;
     drop(raw);
     let mut presets = states::Presets::from_editable(edit)?;

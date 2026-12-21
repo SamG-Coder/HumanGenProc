@@ -5,6 +5,8 @@ use std::time::{Duration, Instant};
 
 #[test]
 fn rejects_unknown_and_truncated_packs() {
+    assert!(encode_recipe(&mut [0; 20]).is_err());
+    assert!(restore(&mut [0; 20]).is_err());
     assert!(load(&b"xxxxxxxx"[..]).is_err());
     assert!(load(MAGIC.as_slice()).is_err());
     let mut fake = MAGIC.to_vec();
@@ -98,6 +100,36 @@ fn editable_matches_full_assembly() {
         next += bytes;
     }
     assert_eq!(next + SKIN_BYTES + TISSUE_BYTES, SIZE);
+    let start = Instant::now();
+    let spans = recipe_layout(&source);
+    assert_eq!(spans.len(), fields.len() + 2);
+    assert_eq!(
+        spans
+            .iter()
+            .filter(|(_, _, k)| *k == RecipeField::Correction)
+            .count(),
+        4
+    );
+    let original = packed.clone();
+    restore(&mut packed).unwrap();
+    assert!(packed == original);
+    encode_recipe(&mut packed).unwrap();
+    println!("recipe bake {:?}", start.elapsed());
+    assert!(packed.starts_with(RECIPE));
+    assert!(
+        packed[texture::START + 2 * texture::TRIPLES..]
+            .iter()
+            .all(|&x| x == 0)
+    );
+    packed[SIZE - 1] = 1;
+    assert!(restore(&mut packed).is_err());
+    packed[..8].copy_from_slice(RECIPE);
+    packed[SIZE - 1] = 0;
+    let start = Instant::now();
+    restore(&mut packed).unwrap();
+    println!("recipe restore {:?}", start.elapsed());
+    assert!(packed == original);
+    drop(original);
     let start = Instant::now();
     let sparse = load(packed.as_slice()).unwrap();
     println!("editable load {:?}", start.elapsed());
