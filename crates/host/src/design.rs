@@ -1,4 +1,5 @@
 //! Editable values shared by seed replay, the inspector and JSON export.
+pub(crate) mod groom;
 use human_life::{diet, fat, hair::REGIONS, height, recipe::Recipe};
 use serde_json::{Value, json};
 
@@ -31,6 +32,11 @@ pub(crate) struct Groom {
     // The renderer consumes these in source order, independent of the
     // anatomical groups and selected region in the inspector.
     pub limits: [f64; REGIONS.len()],
+    pub density: [u8; REGIONS.len()],
+    pub thickness: [u8; REGIONS.len()],
+    pub brow_style: u8,
+    pub beard_style: u8,
+    pub beard_density: [u8; 3],
     pub enabled: bool,
     pub trim: f64,
     pub days: u32,
@@ -40,6 +46,11 @@ impl Groom {
     pub fn original(beard_max: f64) -> Self {
         Self {
             limits: std::array::from_fn(original),
+            density: [100; REGIONS.len()],
+            thickness: [100; REGIONS.len()],
+            brow_style: 0,
+            beard_style: 0,
+            beard_density: [100; 3],
             enabled: false,
             trim: beard_max,
             days: 0,
@@ -48,18 +59,32 @@ impl Groom {
 
     pub fn trimmed(&self) -> usize {
         (0..REGIONS.len())
-            .filter(|&i| self.limits[i] != original(i))
+            .filter(|&i| {
+                self.limits[i] != original(i)
+                    || self.density[i] != 100
+                    || self.thickness[i] != 100
+                    || (self.brow_style != 0 && REGIONS[i].name.starts_with("Brow "))
+            })
             .count()
     }
 
     pub fn restrict_beard(&mut self, max: f64) {
         self.enabled &= max > 0.;
-        self.trim = self.trim.min(max);
+        self.trim = self.trim.min(self.ceiling(max));
+    }
+    pub fn ceiling(&self, source: f64) -> f64 {
+        match self.beard_style {
+            0 => source,
+            _ if source <= 0. => 0.,
+            4 => 24.,
+            _ => 65.,
+        }
     }
 }
 
 pub(crate) struct Settings {
     pub fat: u32,
+    pub muscle_gain: u32,
     pub height_cm: f64,
     pub diet: [f64; 4],
     pub groom: Groom,
@@ -69,6 +94,7 @@ impl Settings {
     pub fn new(recipe: Option<&Recipe>, key: &str, beard_max: f64) -> Result<Self, &'static str> {
         let mut settings = Self {
             fat: fat_percent(key)?,
+            muscle_gain: 0,
             height_cm: REFERENCE_CM,
             diet: DEFAULT_DIET,
             groom: Groom::original(beard_max),
@@ -76,6 +102,10 @@ impl Settings {
         let Some(recipe) = recipe else {
             return Ok(settings);
         };
+        if recipe.muscle_gain > 40 {
+            return Err("Muscle area gain exceeds 40%");
+        }
+        settings.muscle_gain = recipe.muscle_gain;
         settings.height_cm = recipe.height_mm / 10.;
         settings.diet = [
             recipe.protein_g,
@@ -98,7 +128,12 @@ impl Settings {
         if recipe.beard_days > 365 {
             return Err("Beard day count out of range.");
         }
+        if recipe.beard_style > 5 || recipe.brow_style > 4 {
+            return Err("Unknown grooming style.");
+        }
         groom.enabled = recipe.beard;
+        groom.brow_style = recipe.brow_style;
+        groom.beard_style = recipe.beard_style;
         groom.trim = f64::from(recipe.beard_step) / 2.;
         groom.days = recipe.beard_days;
         groom.restrict_beard(beard_max);
@@ -116,6 +151,7 @@ impl Settings {
         (
             json!({
                 "fat": self.fat,
+                "muscleAreaGainPercent":self.muscle_gain,
                 "protein": protein,
                 "carbs": carbs,
                 "dietFat": fat,
@@ -127,6 +163,11 @@ impl Settings {
                 "beard": groom.enabled,
                 "step": (groom.trim * 2.) as u32,
                 "beardDays": groom.days,
+                "densityPercent": groom.density,
+                "thicknessPercent": groom.thickness,
+                "browStyle": groom.brow_style,
+                "beardStyle": groom.beard_style,
+                "beardDensityPercent": groom.beard_density,
             }),
         )
     }
@@ -148,6 +189,20 @@ mod tests {
     }
 
     #[test]
+    fn build_controls_preserve_reference_and_serialize_estimates() {
+        let mut settings = Settings::new(None, "", 0.).unwrap();
+        assert_eq!((settings.fat, settings.muscle_gain), (12, 0));
+        settings.fat = 5;
+        settings.muscle_gain = 40;
+        let (controls, _) = settings.snapshot();
+        assert_eq!(controls["fat"], 5);
+        assert_eq!(controls["muscleAreaGainPercent"], 40);
+        let mut recipe = human_life::recipe::generate(12).unwrap();
+        recipe.muscle_gain = 41;
+        assert!(Settings::new(Some(&recipe), "", 0.).is_err());
+    }
+
+    #[test]
     fn seeded_settings_retain_source_order_and_disabled_beard_on_replay() {
         let r = human_life::recipe::generate(334).unwrap();
         let mut settings = Settings::new(Some(&r), "fat/14", 8.5).unwrap();
@@ -155,7 +210,7 @@ mod tests {
         let (controls, groom) = settings.snapshot();
         assert_eq!(
             controls,
-            json!({"fat":14,"heightCm":175.8,"protein":110.0,
+            json!({"fat":14,"muscleAreaGainPercent":r.muscle_gain,"heightCm":168.7,"protein":110.0,
             "carbs":250.0,"dietFat":60.0,"days":1})
         );
         assert_eq!(groom["beard"], false);

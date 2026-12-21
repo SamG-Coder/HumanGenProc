@@ -973,6 +973,7 @@ dependencies = [
  "bytemuck",
  "glam",
  "human-assembly",
+ "human-life",
  "human-procedural",
  "human-skin",
  "miniz_oxide 0.8.9",

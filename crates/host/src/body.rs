@@ -1,5 +1,8 @@
 //! Mutable surfaces and groom. Fixed anatomy exists only in device buffers.
-use crate::design::Groom;
+use crate::design::{
+    Groom,
+    groom::{BANKS, Style},
+};
 use human_assembly::{
     Assembly, Hair,
     states::{Composition, Presets},
@@ -72,6 +75,8 @@ impl BeardSource {
 #[derive(Clone, Copy, Default)]
 struct Region {
     limit: Option<f64>,
+    style: Style,
+    arc_mm: f64,
     strands: u64,
     points: u64,
 }
@@ -208,6 +213,7 @@ impl Body {
             enabled,
             trim,
             days,
+            ..
         } = *groom;
         if limits.iter().any(|n| !n.is_finite() || *n < 0.) {
             return Err("Invalid regional lengths".into());
@@ -215,56 +221,70 @@ impl Body {
         let ceiling = beard::limit_mm(trim, days)?;
         let mut next = applied.clone();
         let mut staged = Vec::new();
-        let mut beard_count = 0u64;
-        let mut beard_length = 0.;
         for (i, source) in guides.iter().enumerate() {
-            let cap = if is_beard(&source.name) {
+            let beard_index = BANKS.iter().position(|&name| name == source.name);
+            let (cap, style) = if let Some(index) = beard_index {
                 if enabled {
-                    let lengths: Vec<_> = source
-                        .positions
-                        .chunks_exact(source.points)
-                        .map(length_mm)
-                        .collect();
-                    let stats = beard::simulate(&source.name, &lengths, trim, days)?;
-                    beard_count += stats.guides as u64;
-                    beard_length += stats.mean_mm * stats.guides as f64;
-                    Some(ceiling)
+                    (Some(ceiling), Style::beard(groom, index))
                 } else {
-                    None
+                    (None, Style::default())
                 }
             } else {
                 let index = hair::REGIONS
                     .iter()
                     .position(|r| r.name == source.name)
                     .ok_or("Unknown guide region")?;
-                Some(limits[index])
+                (Some(limits[index]), Style::body(groom, index))
             };
             // For a complete preset upload, explicitly hide disabled beard
             // banks. A selective update can instead retain the dormant pages.
-            if preset.is_none() && cap == next[i].limit {
+            // The renderer enumerates chunks from the supplied guide count.
+            // A styled beard can span extra chunks, so supply its complete
+            // expanded banks even when only a body-hair region changed.
+            let expanded = beard_index.is_some() && enabled && groom.beard_style != 0;
+            if !expanded && preset.is_none() && cap == next[i].limit && style == next[i].style {
                 continue;
             }
             let mut bank = Region {
                 limit: cap,
+                style,
                 ..Region::default()
             };
             let (mut positions, mut radii) = (Vec::new(), Vec::new());
             if let Some(limit) = cap {
-                positions.clone_from(&source.positions);
-                radii.clone_from(&source.radii);
+                // Longer styles fan additional shafts out of the same attached
+                // follicles. Keep the captured stubble and body banks untouched.
+                let copies = match (beard_index, groom.beard_style) {
+                    (_, 0) | (None, _) => 1,
+                    (Some(2), _) => 4,
+                    _ => 3,
+                };
+                positions = source.positions.repeat(copies);
+                radii = source.radii.repeat(copies);
+                style.apply(source.points, &mut positions, &mut radii, limit);
                 hair::trim_guides(source.points, &mut positions, &mut radii, limit)?;
                 for curve in positions.chunks_exact(source.points) {
                     if let Some(last) = curve.windows(2).rposition(|pair| pair[0] != pair[1]) {
+                        if beard_index.is_some() {
+                            bank.arc_mm += length_mm(curve);
+                        }
                         bank.strands += 1;
                         bank.points += last as u64 + 2;
                     }
                 }
             }
             next[i] = bank;
-            staged.push((i, positions, radii));
+            staged.push((i, positions, radii, source.anchors.len()));
         }
         if !staged.is_empty() {
-            for (i, p, r) in &mut staged {
+            for (i, p, r, n) in &mut staged {
+                let guide = &mut guides[*i];
+                if let Some(copies) = (p.len() / guide.points).checked_div(*n) {
+                    for _ in 1..copies {
+                        guide.anchors.extend_from_within(..*n);
+                        guide.weights.extend_from_within(..*n);
+                    }
+                }
                 std::mem::swap(&mut guides[*i].positions, p);
                 std::mem::swap(&mut guides[*i].radii, r);
             }
@@ -277,13 +297,22 @@ impl Body {
                     .collect();
                 renderer.replace_groom_regions(guides, &dirty)
             };
-            for (i, p, r) in staged {
+            for (i, p, r, n) in staged {
+                guides[i].anchors.truncate(n);
+                guides[i].weights.truncate(n);
                 guides[i].positions = p;
                 guides[i].radii = r;
             }
             result?;
             *applied = next;
         }
+        let beard_count: u64 = applied
+            .iter()
+            .zip(guides.iter())
+            .filter(|(_, g)| is_beard(&g.name))
+            .map(|(r, _)| r.strands)
+            .sum();
+        let beard_length: f64 = applied.iter().map(|r| r.arc_mm).sum();
         Ok(GroomReport {
             strands: applied.iter().map(|r| r.strands).sum(),
             points: applied.iter().map(|r| r.points).sum(),
@@ -292,23 +321,28 @@ impl Body {
         })
     }
 
-    pub(super) fn draw(&mut self, view: &crate::camera::View, cm: f64) -> Result<(), String> {
+    pub(super) fn draw(
+        &mut self,
+        view: &crate::camera::View,
+        cm: f64,
+        composition: [f32; 4],
+    ) -> Result<(), String> {
         let renderer = &mut self.renderer;
         let focus_y = view.focus_y();
-        let scale = studio_height(cm)?.scale as f32;
+        let delta = studio_height(cm)?.delta_m;
         let sole = (height::SOLE_MM / 1000.) as f32;
         // Regional cameras follow their original anatomical anchor. In the full
         // view the feet stay grounded, with a little extra room for tall builds.
         let (focus, fit) = match focus_y {
-            Some(anchor) => (anchor * scale, 1.),
+            Some(anchor) => (height::map_height(anchor, delta), 1.),
             None => {
                 // The fixed camera has 188.7 cm of headroom above the sole.
-                // Compress the last 16 cm to 3.2 cm of screen height, so the
+                // Compress the last 20 cm to 4 cm of screen height, so the
                 // silhouette still grows monotonically instead of clipping.
                 let cm = cm as f32;
-                let fit = (cm - 0.8 * (cm - 184.).max(0.)) / cm;
-                // Offset the scaled model around the measured sole instead of zero.
-                ((0.865 - sole) / fit + sole * scale, fit)
+                let fit = (cm - 0.8 * (cm - 180.).max(0.)) / cm;
+                // Retain space for the hair above the scalp.
+                ((0.865 - sole) / fit + sole, fit)
             }
         };
         renderer.draw_scaled(
@@ -318,7 +352,8 @@ impl Body {
             view.mask,
             focus,
             [view.pan_x as f32, view.pan_y as f32],
-            scale,
+            delta,
+            composition,
         )
     }
 }
@@ -331,7 +366,7 @@ pub(super) fn studio_height(cm: f64) -> Result<height::Preview, &'static str> {
 }
 
 fn is_beard(name: &str) -> bool {
-    matches!(name, "Upper lip" | "Jaw and chin" | "Cheeks")
+    BANKS.contains(&name)
 }
 fn maximum_beard(guides: &[Hair]) -> f64 {
     guides

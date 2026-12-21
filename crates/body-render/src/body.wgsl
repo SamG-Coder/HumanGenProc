@@ -14,11 +14,57 @@ struct Scene {
     hair: vec4f,
     motion: vec4f,
     bones: array<vec4f, 40>,
+    regions: array<vec4f, 8>,
+    stature: vec4f,
+    composition: vec4f,
 }
 @group(0) @binding(0) var<uniform> camera: Scene;
 @group(0) @binding(1) var resolved: texture_2d<f32>;
 
 @group(0) @binding(2) var depths: texture_depth_multisampled_2d;
+
+// Rest-space soft-tissue estimate. See docs/composition-preview.md for the
+// captured section bounds and radial fat slopes. The reference exits exactly.
+// Displacement is shared by skin, fibre roots, T02 and garment rest anchors.
+// T04 receives only area gain, leaving the skeleton and joint centres alone.
+fn composition_point(position: vec3f, muscle: bool) -> vec3f {
+    let c = camera.composition.xy;
+    if !any(c > vec2f(0.)) || position.y <= 0.12 || position.y >= 1.49 { return position; }
+    let p = position*1000.;
+    let y = p.y;
+    let x = abs(p.x);
+    let lean = select(c.x,0.,muscle);
+    let hip = smoothstep(710.,935.,y);
+    let thigh = portrait_band(y,470.,640.,745.,930.).x;
+    let calf = portrait_band(y,120.,290.,350.,470.).x;
+    let chest = portrait_band(y,1090.,1250.,1360.,1490.).x;
+    let trunk = portrait_band(y,710.,925.,1075.,1490.).x;
+    let axis = mix(vec2f(mix(94.,84.,smoothstep(350.,520.,y)),
+                          mix(-15.,10.,smoothstep(350.,500.,y))),vec2f(0.),hip);
+    let radial = vec2f(x,p.z) - axis;
+    // Scale a section relative to its measured radius. Dampen the field at
+    // the medial seam so neighbouring legs cannot move through one another.
+    let gain = c.y*(calf+thigh+0.55*chest+0.15*trunk);
+    let loss = lean*(0.32*calf+0.56*thigh+1.70*trunk+0.32*chest);
+    let radius = mix(mix(58.,72.,smoothstep(450.,600.,y)),145.,hip);
+    var shift = radial * (gain-loss/radius);
+    shift.x *= smoothstep(0.,55.,x);
+    // Blend over a wider interval at the shoulder where deltoid and chest
+    // meet. A hard switch here folds the lateral chest at maximum gain.
+    let shoulder = smoothstep(1120.,1250.,y);
+    // At 1118 mm the medial elbow reaches x=172 mm, separated
+    // from the trunk at x=151 mm. Keep it out of the abdominal field.
+    let arm = mix(smoothstep(153.,171.,x),smoothstep(130.,201.,x),shoulder)
+        *smoothstep(560.,630.,y);
+    let upper = portrait_band(y,1110.,1240.,1375.,1490.).x;
+    let fore = portrait_band(y,870.,995.,1025.,1110.).x;
+    let arm_axis = vec2f(225.-0.086*(y-1000.),mix(-9.,-20.,smoothstep(1000.,1350.,y)));
+    let arm_radial = vec2f(x,p.z)-arm_axis;
+    let arm_scale = c.y*(upper+fore)-lean*(0.70*upper/51.+0.27*fore/38.);
+    let limb = arm_radial*arm_scale;
+    shift = mix(shift,limb,arm);
+    return position + 0.001*vec3f(sign(p.x)*shift.x,0.,shift.y);
+}
 
 struct Vertex {
     @builtin(position) clip: vec4f,
@@ -38,6 +84,35 @@ fn unit(n:vec3f) -> vec3f {
     return n * inverseSqrt(max(dot(n,n),1e-12));
 }
 
+// Integrated trapezoid. Translation and vertical derivative are continuous
+// through each joint. The centre of the shaft takes a constant strain.
+fn stature_ramp(y:f32, a:f32, b:f32) -> vec2f {
+    let t=clamp((y-a)/(b-a),0.,1.);
+    let u=min(t,1.-t);
+    let f=select(u-0.05,5.*u*u,u<0.1)/0.9;
+    return vec2f(select(f,1.-f,t>0.5),min(10.*u,1.)/(0.9*(b-a)));
+}
+fn stature_vertex(v:PosedVertex, rest:vec3f)->PosedVertex {
+    let d=camera.stature;
+    let y=v.position.y;
+    var shift=d.x*stature_ramp(y,0.060,0.478)
+        +(d.y-d.x)*stature_ramp(y,0.480,0.905)
+        +(d.z-d.y)*stature_ramp(y,0.907,1.409)
+        +(d.w-d.z)*stature_ramp(y,1.409,1.490);
+    // Classify by bind position so a passing hand never becomes thigh.
+    // Shoulder to elbow 65 mm and shoulder to grip 110 mm per 230 mm
+    // of stature spread. Translate the whole hand below the wrist.
+    let edge=mix(0.190,0.149,smoothstep(0.85,1.10,rest.y));
+    let arm=smoothstep(edge,edge+0.025,abs(rest.x))*smoothstep(0.56,0.64,rest.y);
+    if arm>0. && y<1.409 {
+        let reach=vec2f(d.z,0.)-d.w/230.*(
+            65.*stature_ramp(-y,-1.409,-1.111)+45.*stature_ramp(-y,-1.111,-0.854))*vec2f(1.,-1.);
+        shift=mix(shift,reach,arm);
+    }
+    return PosedVertex(v.position+vec3f(0.,shift.x,0.),
+        unit(v.normal/vec3f(1.,1.+shift.y,1.)));
+}
+
 @vertex fn vs(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index) binding_id: u32,
               @location(0) position: vec3f, @location(1) normal: vec4f,
               @location(2) colour: vec4f, @location(3) params: vec4f) -> Vertex {
@@ -49,6 +124,10 @@ fn unit(n:vec3f) -> vec3f {
     if camera.viewport.z > 0. && !(camera.motion.x == 2. && binding_id == 2u) {
         shaped = thigh_fit(shaped.position,shaped.normal,out.material);
     }
+    let muscle = (binding_id & 0x30000000u) != 0u;
+    if muscle || out.material == 1u || out.material == 7u || out.material == 8u || out.material == 10u {
+        shaped.position = composition_point(shaped.position,muscle);
+    }
     var posed: PosedVertex;
     if camera.motion.x == 2. && binding_id == 2u {
         let panel = fitted_cloth[vertex_id];
@@ -58,10 +137,11 @@ fn unit(n:vec3f) -> vec3f {
             | (u32(round(normal.w*127.)) << 16u);
         posed = apply_recorded(shaped.position, shaped.normal, deformations[id]);
     } else if camera.motion.x == 2. {
-        posed = recorded_vertex(shaped.position, shaped.normal, binding_id, vertex_id);
+        posed = recorded_vertex(shaped.position, shaped.normal, binding_id & 0xefffffffu, vertex_id);
     } else {
         posed = pose_vertex(shaped.position, shaped.normal, out.material, select(0.,normal.w,out.material == 10u));
     }
+    if camera.stature.w != 0. { posed = stature_vertex(posed, position); }
     let p = (posed.position - camera.origin.xyz) * view;
     out.normal = posed.normal * view;
     out.colour = colour.rgb;

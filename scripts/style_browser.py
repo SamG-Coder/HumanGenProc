@@ -51,7 +51,7 @@ def exercise(page, url, split):
     page.click("#inspectFace")
     original = frame()
     for field in ("faceWidth", "jawWidth", "chinLength", "cheekbones",
-                  "noseWidth", "noseDepth", "browHeight", "eyeSpacing"):
+                  "noseWidth", "noseDepth", "browHeight", "eyeSpacing", *(f"region{i}" for i in range(32))):
         old = page.input_value("#" + field)
         edit(field, 100 if int(old) <= 0 else -100)
         changed(original, frame(), field)
@@ -71,7 +71,7 @@ def exercise(page, url, split):
     page.click("#cut0")
     assert page.text_content("#scalpStrands") == "0"
     previous = frame()
-    for control in ("cut1", "cut2", "cut3", "pigment1", "pigment5"):
+    for control in (*(f"cut{i}" for i in range(1, 12)), "pigment1", "pigment5"):
         page.click("#" + control)
         assert int(page.text_content("#scalpStrands").replace(",", "")) > 50000
         current = frame()
@@ -89,7 +89,7 @@ def exercise(page, url, split):
         changed(previous, current, control)
         previous = current
     look = settings()
-    assert (look["haircut"], look["pigment"], look["knit"], look["dye"]) == (3, 5, 2, 4)
+    assert (look["haircut"], look["pigment"], look["knit"], look["dye"]) == (11, 5, 2, 4)
     assert (look["iris"], look["freckles"]) == (5, 100)
 
     page.click("#side")

@@ -18,6 +18,14 @@ enum Cut {
     Buzz,
     Crop,
     Sweep,
+    Crew,
+    Fade,
+    Curtains,
+    Slick,
+    Quiff,
+    Fringe,
+    Curls,
+    Hawk,
 }
 
 const LAYERS: usize = 40;
@@ -159,6 +167,14 @@ pub(super) fn build(batch: &mut Batch, scalp: &Scalp, cut: u8, seed: u32) -> Res
         1 => (Cut::Buzz, 3),
         2 => (Cut::Crop, 6),
         3 => (Cut::Sweep, 8),
+        4 => (Cut::Crew, 5),
+        5 => (Cut::Fade, 5),
+        6 => (Cut::Curtains, 9),
+        7 => (Cut::Slick, 8),
+        8 => (Cut::Quiff, 7),
+        9 => (Cut::Fringe, 7),
+        10 => (Cut::Curls, 9),
+        11 => (Cut::Hawk, 6),
         _ => return Err("Unknown scalp haircut".into()),
     };
     let count = scalp.roots.len();
@@ -232,6 +248,55 @@ fn grow(batch: &mut Batch, root: &Root, cut: Cut, rng: &mut Random, layers: &mut
                 Vec3::new(2. * part - 1., 0.69 * fringe, -0.26 + 0.20 * wave),
             )
         }
+        Cut::Crew => (
+            1.5 + 4. * fade + top * (7. + 12. * fringe),
+            0.79 + 0.06 * wave,
+            Vec3::new(0.1 * lock, 0.4, 1.),
+        ),
+        Cut::Fade => {
+            let blend = smooth(1630., 1695., p.y - 0.34 * p.z.min(0.));
+            (
+                1. + 4. * blend + top * (14. + 7. * grain),
+                0.48 + 0.13 * lock,
+                Vec3::new(-0.58 + 0.44 * wave, 0., 1.),
+            )
+        }
+        Cut::Curtains => {
+            let split = 2. * smooth(-2., 2., p.x + 0.95 * curl) - 1.;
+            (
+                6. + 20. * fade + top * (22. + 18. * fringe),
+                0.22 + 0.13 * fringe + 0.04 * grain,
+                Vec3::new(split, -0.35, 0.38 + 0.14 * wave),
+            )
+        }
+        Cut::Slick => (
+            4. + 12. * fade + top * (30. + 15. * fringe),
+            0.18 + 0.04 * wave,
+            Vec3::new(-0.008 * p.x, 0.7 * fringe, -1.),
+        ),
+        Cut::Quiff => (
+            2. + 7. * fade + top * (21. + 32. * fringe),
+            0.33 + 0.29 * fringe + 0.05 * grain,
+            Vec3::new(-0.48, 0.9 * fringe, -1.),
+        ),
+        Cut::Fringe => (
+            2. + 7. * fade + top * (29. + 23. * fringe),
+            0.19 + 0.04 * wave,
+            Vec3::new(0.08 * curl + 0.11 * lock, -0.82, 1.),
+        ),
+        Cut::Curls => (
+            3. + 12. * fade + top * (13. + 6. * grain),
+            0.45 + 0.06 * wave,
+            Vec3::new(0.6 * lock, -0.26, 1.),
+        ),
+        Cut::Hawk => {
+            let crest = 1. - smooth(6., 37., p.x.abs() + 2. * grain);
+            (
+                1.5 + 3. * fade + top * (6. + 30. * crest),
+                0.54 + 0.32 * crest,
+                Vec3::new(-p.x * 0.062, 0.45, -0.6),
+            )
+        }
     };
     let span = span * (0.47 + 0.53 * edge) * (1. + 0.10 * grain + 0.105 * rng.signed());
     let lift = lift * (0.87 + 0.13 * rng.signed());
@@ -247,6 +312,8 @@ fn grow(batch: &mut Batch, root: &Root, cut: Cut, rng: &mut Random, layers: &mut
         * (1. + 0.21 * rng.signed());
     let count = if cut == Cut::Buzz || span < 8.5 {
         3
+    } else if cut == Cut::Curls {
+        if span < 20. { 7 } else { 10 }
     } else if span < 18. {
         5
     } else if span < 40. {
@@ -266,7 +333,17 @@ fn grow(batch: &mut Batch, root: &Root, cut: Cut, rng: &mut Random, layers: &mut
     for i in 0..count {
         let t = i as f32 / (count - 1) as f32;
         let arch = t * (1. - t);
-        let height = span * lift * (3.2 * arch + trail * t);
+        // Lock-coherent coils in the lateral/normal plane. A smooth
+        // envelope at the root preserves the initial emergence direction.
+        let (twist, rise) = if cut == Cut::Curls {
+            let phase = (5.2 + 2.6 * smooth(12., 24., span) + 1.3 * wave) * t + 2. * curl;
+            let amplitude = 0.21 * span * smooth(0., 0.42, t);
+            let (sin, cos) = phase.sin_cos();
+            (sin * amplitude, (1. - cos) * amplitude)
+        } else {
+            (0., 0.)
+        };
+        let height = span * lift * (3.2 * arch + trail * t) + rise;
         if i > 0 {
             let layer = ((height + previous_height) * 1.5) as usize;
             layers[layer.min(LAYERS - 1)].push((batch.vertices.len() + 2 * (i - 1)) as u32);
@@ -276,7 +353,7 @@ fn grow(batch: &mut Batch, root: &Root, cut: Cut, rng: &mut Random, layers: &mut
         // Second-order curvature around a nominal 94 mm cranial radius.
         // Both the bend and fall vanish at the skin.
         let fall = reach * reach * 0.0053;
-        let turn = span * bend * (4. * arch * (2. * t - 1.) + 0.3 * t);
+        let turn = twist + span * bend * (4. * arch * (2. * t - 1.) + 0.3 * t);
         points[i] = ((p + d * reach + n * (height - fall) + lateral * turn) * 0.001).to_array();
         radii[i] = radius * (1. - 0.16 * t - taper * t.powi(4));
     }

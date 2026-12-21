@@ -62,7 +62,11 @@ impl Editor {
             (3, t) => Pose::Look(t),
             _ => Pose::Rest,
         });
-        self.body.draw(&self.view, self.design.height_cm())
+        self.body.draw(
+            &self.view,
+            self.design.height_cm(),
+            self.design.composition(),
+        )
     }
 
     fn draw(&mut self) -> Result<(), String> {
@@ -442,26 +446,32 @@ fn open(start: Option<Start>) {
     });
 }
 
-fn change_fat(key: String) {
+fn change_fat(key: String, percent: u32) {
     if with_editor(|e| e.key == key) == Some(true) {
         cancel();
         complete();
-        with_editor(|e| {
+        let changed = with_editor(|e| {
+            let changed = e.design.set_percent(percent);
             e.design.reset_fat();
             e.status();
+            changed
         });
+        if changed == Some(true) {
+            edited();
+            request_draw();
+        }
         return;
     }
-    change(key, None);
+    change(key, None, Some(percent));
 }
 fn regenerate(seed: Option<u32>) {
     let start = Start::from_seed(seed);
-    change(start.key.clone(), Some(start));
+    change(start.key.clone(), Some(start), None);
 }
 
 // No reimport, editor rebind or camera replacement on a seed/fat change.
 // A new request cancels stale reads before they can touch the active model.
-fn change(key: String, start: Option<Start>) {
+fn change(key: String, start: Option<Start>, percent: Option<u32>) {
     let signal = begin();
     if start.is_some() {
         text("seedStatus", "Applying seed…");
@@ -498,6 +508,10 @@ fn change(key: String, start: Option<Start>) {
                 e.look = Identity::seeded(s.seed);
                 e.modified = false;
             } else {
+                if let Some(percent) = percent {
+                    e.design.set_percent(percent);
+                    e.design.reset_fat();
+                }
                 e.modified = true;
             }
             e.key = key;

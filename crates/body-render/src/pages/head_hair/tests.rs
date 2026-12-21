@@ -56,6 +56,20 @@ fn deterministic_styles_share_the_skin_surface() {
 }
 
 #[test]
+fn every_cut_has_distinct_replayable_geometry_on_the_same_roots() {
+    let scalp = extract(&patch(), None).unwrap();
+    let starts = roots(&style(&scalp, 1, 511));
+    let mut shapes = std::collections::HashSet::new();
+    for cut in 1..=11 {
+        let batch = style(&scalp, cut, 511);
+        assert_eq!(roots(&batch), starts);
+        assert_eq!(batch.vertices, style(&scalp, cut, 511).vertices);
+        let positions: Vec<_> = batch.vertices.iter().map(|v| [v[0], v[1], v[2]]).collect();
+        assert!(shapes.insert(positions));
+    }
+}
+
+#[test]
 fn changing_one_triangle_keeps_other_follicles_in_place() {
     let mut skin = patch();
     skin.vertices.extend(
@@ -116,7 +130,7 @@ fn reference_and_rejected_cuts_leave_existing_ribbons_untouched() {
     let mut batch = style(&scalp, 2, 0);
     let before = (batch.vertices.clone(), batch.indices.clone());
     build(&mut batch, &scalp, 0, 511).unwrap();
-    assert!(build(&mut batch, &scalp, 4, 511).is_err());
+    assert!(build(&mut batch, &scalp, 12, 511).is_err());
     assert_eq!(before, (batch.vertices, batch.indices));
     skin.triangles[0][0] = 3;
     assert!(extract(&skin, None).is_err());
@@ -145,7 +159,7 @@ fn registered_and_raw_scalps_keep_all_cuts_clear_of_face_and_ears() {
     let check = |skin: &Mesh, registration| {
         let scalp = extract(skin, registration).unwrap();
         let mut last = 0;
-        for cut in 1..=3 {
+        for cut in 1..=11 {
             let batch = style(&scalp, cut, 511);
             let starts = roots(&batch);
             assert!((25_000..=60_000).contains(&starts.len()));
@@ -153,7 +167,10 @@ fn registered_and_raw_scalps_keep_all_cuts_clear_of_face_and_ears() {
                 starts.len(),
                 batch.vertices.len() / 2 - batch.indices.len() / 6
             );
-            assert!(batch.size() < super::super::LIMIT && batch.size() > last);
+            assert!(batch.size() < super::super::LIMIT, "oversize cut {cut}");
+            if cut <= 3 {
+                assert!(batch.size() > last);
+            }
             last = batch.size();
             assert!(
                 batch

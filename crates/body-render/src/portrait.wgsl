@@ -56,11 +56,11 @@ fn portrait_field(x: vec2f, y: vec2f, z: vec2f) -> vec4f {
 fn portrait(position: vec3f, normal: vec3f, material: u32,
             shape: vec4f, features: vec4f) -> PortraitVertex {
     let rest = PortraitVertex(position, normal);
-    if all(shape == vec4f(0.)) && all(features == vec4f(0.)) {
+    let extended = camera.viewport.w > 0.;
+    if !extended && all(shape == vec4f(0.)) && all(features == vec4f(0.)) {
         return rest;
     }
-    if position.y <= 1.472 || position.y >= 1.690 ||
-        position.z <= -0.027 || abs(position.x) >= 0.135 {
+    if position.y <= 1.440 || abs(position.x) >= 0.145 {
         return rest;
     }
 
@@ -115,6 +115,72 @@ fn portrait(position: vec3f, normal: vec3f, material: u32,
             portrait_band(y,1558.,1586.,1610.,1650.), portrait_band(z,45.,81.,120.,144.));
         dy += (3.8*detail.z) * portrait_field(portrait_band(x,0.,27.,51.,75.),
             portrait_band(y,1610.,1621.5,1622.,1654.), portrait_ramp(z,72.,100.));
+    }
+
+    // Regional basis in the rest frame of the T09 surface. Components are
+    // displacements in mm and their derivatives in lateral, up, front order.
+    if extended {
+        let one = vec2f(1.,0.);
+        let head = camera.regions[0];
+        let forehead = camera.regions[1];
+        let orbit = camera.regions[2];
+        let nose = camera.regions[3];
+        let mid = camera.regions[4];
+        let lower = camera.regions[5];
+        let mouth = camera.regions[6];
+        let ear = camera.regions[7];
+        let front = portrait_ramp(z,5.,89.);
+        let skull = portrait_ramp(y,1490.,1590.);
+        let vault = portrait_ramp(y,1590.,1720.);
+        dx += 10.*head.z*portrait_field(portrait_ramp(x,0.,115.),skull,portrait_ramp(z,115.,62.));
+        dz -= 11.*head.w*portrait_field(one,skull,portrait_ramp(z,-5.,-100.));
+        dy -= 11.*head.x*portrait_field(one,portrait_band(y,1440.,1490.,1503.,1586.),front);
+        dz += 8.*head.y*portrait_field(one,portrait_band(y,1450.,1510.,1604.,1685.),front);
+        dy += 10.*forehead.x*portrait_field(one,vault,one);
+        dz += 9.*forehead.y*portrait_field(one,portrait_band(y,1610.,1665.,1690.,1740.),portrait_ramp(z,0.,98.));
+        dx += 3.5*forehead.z*portrait_field(portrait_ramp(x,45.,80.),portrait_band(y,1570.,1620.,1639.,1690.),portrait_ramp(z,0.,55.));
+        let brow = portrait_band(y,1609.,1619.,1626.,1654.);
+        dz += 4.5*forehead.w*portrait_field(portrait_band(x,0.,18.,50.,75.),brow,portrait_ramp(z,64.,102.));
+        dy += 2.6*orbit.w*portrait_field(portrait_band(x,26.,49.,52.,69.),brow,portrait_ramp(z,64.,102.));
+        // Keep a plateau around the globes. Tilt turns both eyes about
+        // their own centre, with opposite directions on the two sides.
+        let eye = portrait_field(portrait_band(x,0.,17.,49.,71.),
+            portrait_band(y,1562.,1585.,1610.,1634.),portrait_ramp(z,54.,81.));
+        dy += (4.5*orbit.x)*eye;
+        dz += (5.*orbit.y)*eye;
+        let angle = 0.135*orbit.z;
+        dx -= angle*((y-1598.)*eye+vec4f(0.,0.,eye.x,0.));
+        dy += angle*((x-32.)*eye+vec4f(0.,eye.x,0.,0.));
+        let bridge = portrait_band(y,1562.,1580.,1593.,1611.);
+        dx += 2.8*nose.x*portrait_field(portrait_band(x,0.,10.,10.,23.),bridge,portrait_ramp(z,90.,114.));
+        dz += 4.*nose.y*portrait_field(portrait_ramp(x,19.,3.),bridge,portrait_ramp(z,90.,116.));
+        dy -= 4.*nose.z*portrait_field(portrait_ramp(x,30.,13.),portrait_band(y,1533.,1556.,1568.,1601.),portrait_ramp(z,88.,122.));
+        dy += 2.5*nose.w*portrait_field(portrait_ramp(x,20.,5.),portrait_band(y,1545.,1559.,1568.,1588.),portrait_ramp(z,121.,140.));
+        let cheekfield = portrait_field(portrait_band(x,17.,40.,51.,79.),
+            portrait_band(y,1512.,1538.,1555.,1587.),portrait_ramp(z,48.,100.));
+        dx += 4.5*mid.x*cheekfield;
+        dz += 5.*mid.x*cheekfield;
+        dy += 5.*mid.y*cheekfield;
+        let jawfield = portrait_field(portrait_band(x,18.,49.,64.,90.),
+            portrait_band(y,1470.,1512.,1528.,1572.),portrait_band(z,2.,36.,67.,108.));
+        dy += 8.*mid.z*jawfield;
+        dz += 6.*mid.w*jawfield;
+        let chinfield = portrait_band(y,1468.,1499.,1510.,1530.);
+        dx += 4.5*lower.x*portrait_field(portrait_band(x,0.,23.,28.,49.),chinfield,portrait_ramp(z,64.,101.));
+        dz += 7.*lower.y*portrait_field(portrait_ramp(x,45.,16.),chinfield,portrait_ramp(z,60.,105.));
+        let lips = portrait_band(y,1510.,1528.,1542.,1557.);
+        let oral = portrait_ramp(z,89.,115.);
+        dx += 4.*lower.z*portrait_field(portrait_band(x,0.,23.,26.,51.),lips,oral);
+        dy += 3.*lower.w*portrait_field(portrait_ramp(x,48.,23.),lips,oral);
+        let lipx = portrait_ramp(x,29.,8.);
+        dz += 1.4*mouth.x*portrait_field(lipx,portrait_band(y,1533.,1539.,1542.,1551.),oral);
+        dz += 1.4*mouth.y*portrait_field(lipx,portrait_band(y,1518.,1528.,1530.,1536.),oral);
+        dy += 1.6*mouth.z*portrait_field(portrait_band(x,6.,22.,26.,41.),lips,oral);
+        dz += 4.*mouth.w*portrait_field(portrait_ramp(x,45.,22.),lips,portrait_ramp(z,76.,115.));
+        let pinna = portrait_field(portrait_ramp(x,65.,88.),portrait_band(y,1540.,1570.,1620.,1650.),portrait_band(z,-41.,-8.,21.,56.));
+        dx += 5.*ear.x*pinna;
+        dy += (5.*ear.z+0.15*ear.y*(y-1597.))*pinna+vec4f(0.,0.,0.15*ear.y*pinna.x,0.);
+        dz += 6.*ear.w*pinna;
     }
 
     if all(abs(dx) + abs(dy) + abs(dz) == vec4f(0.)) {

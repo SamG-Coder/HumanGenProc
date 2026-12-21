@@ -7,6 +7,7 @@ use serde::Serialize;
 pub struct Identity {
     /// Eight signed percentages in the same order as the portrait uniforms.
     pub face: [i8; 8],
+    pub regions: [i8; 32],
     pub tone: i8,
     pub warmth: i8,
     pub freckles: u8,
@@ -22,7 +23,10 @@ pub const HAIR: [&str; 7] = [
     "Original", "Black", "Chestnut", "Auburn", "Sandy", "Blond", "Silver",
 ];
 pub const DYE: [&str; 6] = ["Ink", "Graphite", "Forest", "Marine", "Wine", "Slate"];
-pub const CUTS: [&str; 4] = ["Bare", "Buzz", "Crop", "Swept"];
+pub const CUTS: [&str; 12] = [
+    "Bare", "Buzz", "Crop", "Swept", "Crew", "Fade", "Curtains", "Slick", "Quiff", "Fringe",
+    "Curls", "Hawk",
+];
 pub const PATTERNS: [&str; 3] = ["Classic", "Sport", "Stripe"];
 
 // Independent integer streams so extending a palette or inserting an option
@@ -42,6 +46,7 @@ impl Identity {
         let pick = |k: u32, choices: usize| (sample(n, k) % choices as u32) as u8;
         Self {
             face: Self::portrait(n),
+            regions: Self::regions(n),
             tone: pick(9, 111) as i8 - 55,
             warmth: pick(10, 121) as i8 - 60,
             freckles: pick(11, 75),
@@ -51,6 +56,14 @@ impl Identity {
             knit: pick(15, PATTERNS.len()),
             dye: pick(16, DYE.len()),
         }
+    }
+
+    // Independent of the existing face, groom and colour channels.
+    pub fn regions(seed: u32) -> [i8; 32] {
+        std::array::from_fn(|i| {
+            let v = ((sample(seed, 32 + i as u32) % 181) as i32 - 90) as i8;
+            if (24..=26).contains(&i) { v / 2 } else { v }
+        })
     }
 
     pub fn portrait(seed: u32) -> [i8; 8] {
@@ -72,6 +85,7 @@ mod tests {
         let mut choices = [0u32; 5];
         for seed in 0..1000 {
             let a = Identity::seeded(Some(seed));
+            assert!(a.regions.iter().all(|x| (-90..=90).contains(x)));
             assert!(a.face.iter().all(|x| (-90..=90).contains(x)));
             for (i, v) in [a.iris, a.haircut, a.pigment, a.knit, a.dye]
                 .iter()
@@ -80,6 +94,6 @@ mod tests {
                 choices[i] |= 1 << v;
             }
         }
-        assert_eq!(choices, [63, 15, 127, 7, 63]);
+        assert_eq!(choices, [63, (1 << CUTS.len()) - 1, 127, 7, 63]);
     }
 }

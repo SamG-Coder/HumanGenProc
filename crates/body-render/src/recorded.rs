@@ -99,7 +99,8 @@ pub(super) struct Walk {
     output: gpu::Buffer,
     shader: gpu::ShaderModule,
     compute: Option<(gpu::ComputePipeline, gpu::BindGroup)>,
-    applied: Option<(f32, u32, bool)>,
+    applied: Option<(f32, u32, bool, [f32; 4])>,
+    pub(super) build_shape: [f32; 4],
     pub(super) muscles: muscles::Muscles,
     clip: Option<Clip>,
     anchors: Vec<Arc<[u32]>>,
@@ -160,6 +161,7 @@ impl Walk {
             shader: shader.clone(),
             compute: None,
             applied: None,
+            build_shape: [0.; 4],
             muscles: Default::default(),
             clip: None,
             anchors: vec![],
@@ -300,7 +302,12 @@ impl Renderer {
         } else {
             0.
         };
-        let state = (phase, self.recorded.composition, self.thigh_registration);
+        let state = (
+            phase,
+            self.recorded.composition,
+            self.thigh_registration,
+            self.recorded.build_shape,
+        );
         if self.recorded.applied != Some(state) {
             let pose = clip.sample(phase, self.recorded.composition);
             self.queue

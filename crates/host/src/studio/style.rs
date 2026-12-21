@@ -50,6 +50,9 @@ impl Identity {
         let [a, b1, c, d, e, f, g1, h] = self.face.map(|n| f32::from(n) / 100.);
         Appearance {
             shape: [a, b1, c, d],
+            regions: std::array::from_fn(|i| {
+                std::array::from_fn(|j| f32::from(self.regions[i * 4 + j]) / 100.)
+            }),
             features: [e, f, g1, h],
             style: [f32::from(self.knit), r, g, b],
             skin: [
@@ -87,7 +90,7 @@ pub(super) fn apply(editor: &mut Editor, look: Identity) -> Result<(), String> {
 fn summary(a: &Identity) {
     text(
         "faceSummary",
-        if a.face == [0; 8] {
+        if a.face == [0; 8] && a.regions == [0; 32] {
             "Original"
         } else {
             "Custom"
@@ -100,6 +103,11 @@ fn summary(a: &Identity) {
 
 pub(super) fn sync(a: &Identity) {
     summary(a);
+    for (i, n) in a.regions.iter().enumerate() {
+        let id = format!("region{i}");
+        input(&id).set_value_as_number(f64::from(*n));
+        text(&format!("{id}Out"), &n.to_string());
+    }
     for (id, n) in
         FIELDS.into_iter().zip(
             a.face
@@ -171,16 +179,40 @@ fn choices(group: &'static str, labels: &[&str], assign: fn(&mut Identity, u8), 
 }
 
 pub(super) fn bind() {
-    for (i, id) in FIELDS.into_iter().enumerate() {
-        on(&el(id), "input", move |_| {
-            let value = input(id).value_as_number() as i8;
+    for i in 0..32 {
+        let id = format!("region{i}");
+        let label = el(&format!("{id}Label"));
+        let slider = create("input");
+        slider.set_id(&id);
+        for (key, value) in [
+            ("type", "range"),
+            ("min", "-100"),
+            ("max", "100"),
+            ("value", "0"),
+        ] {
+            slider.set_attribute(key, value).unwrap_throw();
+        }
+        let output = create("output");
+        output.set_id(&format!("{id}Out"));
+        output.set_attribute("for", &id).unwrap_throw();
+        label.append_child(&slider).unwrap_throw();
+        label.append_child(&output).unwrap_throw();
+    }
+    for i in 0..FIELDS.len() + 32 {
+        let id = FIELDS.get(i).map_or_else(
+            || format!("region{}", i - FIELDS.len()),
+            |id| id.to_string(),
+        );
+        on(&el(&id), "input", move |_| {
+            let value = input(&id).value_as_number() as i8;
             with_editor(|editor| {
                 let look = &mut editor.look;
                 match i {
                     0..=7 => look.face[i] = value,
                     8 => look.tone = value,
                     9 => look.warmth = value,
-                    _ => look.freckles = value as u8,
+                    10 => look.freckles = value as u8,
+                    _ => look.regions[i - FIELDS.len()] = value,
                 }
                 editor
                     .body
@@ -199,9 +231,32 @@ pub(super) fn bind() {
     choices("knit", &PATTERNS, |a, v| a.knit = v, false);
     choices("dye", &DYE, |a, v| a.dye = v, true);
     on(&el("randomFace"), "click", |_| {
-        commit(|a| a.face = Identity::portrait(random()))
+        let n = random();
+        commit(|a| {
+            a.face = Identity::portrait(n);
+            a.regions = Identity::regions(n)
+        })
     });
-    on(&el("resetFace"), "click", |_| commit(|a| a.face = [0; 8]));
+    on(&el("resetFace"), "click", |_| {
+        commit(|a| {
+            a.face = [0; 8];
+            a.regions = [0; 32]
+        })
+    });
+    on(&el("classicFace"), "click", |_| {
+        let seed = with_editor(|e| e.seed).flatten();
+        commit(|a| {
+            a.face = seed.map(Identity::portrait).unwrap_or_default();
+            a.regions = [0; 32]
+        })
+    });
+    on(&el("seedFace"), "click", |_| {
+        let look = Identity::seeded(with_editor(|e| e.seed).flatten());
+        commit(|a| {
+            a.face = look.face;
+            a.regions = look.regions
+        })
+    });
     on(&el("resetSkin"), "click", |_| {
         commit(|a| {
             a.tone = 0;
@@ -212,10 +267,16 @@ pub(super) fn bind() {
     });
     for (id, focus) in [
         ("inspectFace", "head"),
+        ("inspectSkull", "head"),
         ("inspectHair", "head"),
         ("showBody", "full"),
     ] {
         on(&el(id), "click", move |_| {
+            match id {
+                "inspectSkull" => super::stream::select((1 << 1) | (1 << 2) | (1 << 3) | (1 << 7)),
+                "inspectFace" => el("skin").click(),
+                _ => {}
+            }
             with_editor(|e| e.view.reframe(focus.into()));
             request_draw();
         });

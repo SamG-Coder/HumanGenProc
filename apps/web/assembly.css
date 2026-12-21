@@ -289,6 +289,7 @@ details[open] > summary::after { transform: rotate(135deg) }
   flex: 1; min-width: 0; border-radius: 8px; padding: 8px 0;
   cursor: pointer; font-weight: 550; border: 1px solid var(--line);
 }
+.variants.cuts { display: grid; grid-template-columns: repeat(auto-fit, minmax(66px, 1fr)); font-size: 12px }
 .variants svg { width: 38px; height: 38px; stroke-width: 1.65 }
 .variants button[aria-pressed=true], .clips input:checked + label { color: var(--accent); background: var(--selected); border-color: var(--accent) }
 .clips label { min-height: 84px; gap: 8px }
@@ -359,3 +360,8 @@ details[open] > summary::after { transform: rotate(135deg) }
   #legMaps section { scroll-snap-align:start }
   .leg-pair button { min-width:60px }
 }
+
+#faceSection .faceRegion summary { padding:8px 0; color:var(--accent); min-height:34px }
+#faceSection .faceRegion summary::after { margin-left:auto }
+#faceSection .faceRegion[open] { padding-bottom:8px }
+#faceSection .morph { grid-template-columns:98px minmax(0,1fr) 30px; min-height:32px }

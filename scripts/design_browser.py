@@ -47,7 +47,7 @@ def capture(page, url, reference, *, output=None, inspect_layers=None):
     assert page.text_content("#visible") == "26 / 26 visible"
     assert page.input_value("#seed") == "838865"
     assert page.input_value("#fatValue") == "14"
-    assert page.input_value("#heightCm") == "175.8"
+    assert page.input_value("#heightCm") == "180.8"
     assert page.text_content("#resolution") == "457 / 457"
     assert page.text_content("#triangles") == "24,886,457"
     assert page.text_content("#vertices") == "12,471,853"

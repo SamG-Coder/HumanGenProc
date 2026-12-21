@@ -513,13 +513,10 @@ impl Renderer {
         focus_y: f32,
         pan: [f32; 2],
     ) -> Result<(), String> {
-        self.draw_scaled(yaw, pitch, zoom, mask, focus_y, pan, 1.)
+        self.draw_scaled(yaw, pitch, zoom, mask, focus_y, pan, 0., [0.; 4])
     }
 
-    /// Uniform display transform about the model origin. The caller supplies
-    /// the transformed focus height, including any support-plane adjustment.
-    /// Pull the camera back into model space to retain source-space lighting,
-    /// depth reconstruction and guard bounds without re-uploading geometry.
+    /// Apply longitudinal changes in metres after posing, with a world-space focus.
     #[allow(clippy::too_many_arguments)]
     pub fn draw_scaled(
         &mut self,
@@ -529,7 +526,8 @@ impl Renderer {
         mask: u32,
         focus_y: f32,
         pan: [f32; 2],
-        scale: f32,
+        delta: f32,
+        composition: [f32; 4],
     ) -> Result<(), String> {
         self.require_ready()?;
         if !pan.iter().all(|v| (-100.0..=100.0).contains(v))
@@ -537,7 +535,8 @@ impl Renderer {
             || !pitch.is_finite()
             || !(0.01..=100.).contains(&zoom)
             || !(-0.1..=2.5).contains(&focus_y)
-            || !(0.5..=1.5).contains(&scale)
+            || !(-0.334..=0.267).contains(&delta)
+            || composition.iter().any(|v| !v.is_finite())
         {
             return Err("Invalid camera".into());
         }
@@ -567,10 +566,10 @@ impl Renderer {
         let mut camera = camera(
             yaw,
             pitch,
-            zoom * scale,
+            zoom,
             self.width as f32 / self.height as f32,
             !srgb,
-            focus_y / scale,
+            focus_y,
         );
         let right = Vec3::from_slice(&camera[0]);
         let up = Vec3::from_slice(&camera[1]);
@@ -594,7 +593,11 @@ impl Renderer {
         let margin = self
             .appearance
             .margin(self.pose)
-            .max(if fitted { 0.022 } else { 0. });
+            .max(if fitted { 0.022 } else { 0. })
+            + delta.abs()
+            + if composition == [0.; 4] { 0. } else { 0.03 };
+        scene[62] = human_life::height::offsets(delta);
+        scene[63] = composition;
         scene[4][2] = u8::from(fitted) as f32;
         let isolated = locomotor_only(mask);
         if isolated {
@@ -612,6 +615,7 @@ impl Renderer {
             if isolated {
                 self.prepare_bones(time);
             } else {
+                self.recorded.build_shape = composition;
                 self.prepare_walk(time, &mut encoder);
             }
         }
@@ -681,6 +685,13 @@ impl Renderer {
                             .unwrap_or_else(|| recorded::draw_id(page, &mut next_root))
                     } else {
                         0
+                    };
+                    // Identify T04 independently of the baked colour program.
+                    // Recorded muscle pages already carry their own binding tag.
+                    let id = if page.bit == 1 << 14 && id == 0 {
+                        0x1000_0000
+                    } else {
+                        id
                     };
                     pass.draw_indexed(0..page.count, 0, id..id + 1);
                 }

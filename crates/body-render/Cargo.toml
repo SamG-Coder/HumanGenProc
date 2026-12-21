@@ -10,6 +10,7 @@ generated-bones = ["generated"]
 generated-spine = ["generated-bones"]
 
 [dependencies]
+human-life = { path = "../life" }
 human-procedural = { path = "../procedural" }
 human-skin = { path = "../skin" }
 human-assembly = { path = "../assembly" }

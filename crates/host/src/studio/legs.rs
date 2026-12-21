@@ -71,7 +71,10 @@ impl Study {
         container.set_class_name(if self.pinned { "pinned" } else { "" });
         let level = (TOP - y as f32 - 0.5 - height::SOLE_MM as f32) * self.mode.scale;
         let state = if self.pinned { "Pinned" } else { "Probe" };
-        text("legProbe", &format!("{state} · {level:.1} mm above sole"));
+        text(
+            "legProbe",
+            &format!("{state} · {level:.1} mm above sole at reference stature"),
+        );
         for (k, sample) in samples.iter().enumerate() {
             let value = if k == 4 && !self.mode.heat {
                 "Aligned".into()
@@ -215,7 +218,7 @@ fn open() {
     let label = seed.map_or("Reference".into(), |seed| format!("Seed {seed}"));
     text(
         "legSource",
-        &format!("{label} · {cm:.1} cm · Design {design}% · Rest pose"),
+        &format!("{label} · {cm:.1} cm · Design {design}% · Reference rest maps"),
     );
     let angle = 0;
     select("legAngle").set_value("0");
@@ -226,7 +229,7 @@ fn open() {
         heat: false,
         contours: true,
         lateral: true,
-        scale: (cm * 10. / height::REFERENCE_MM) as f32,
+        scale: 1.,
     };
     let mut study = Study {
         design,

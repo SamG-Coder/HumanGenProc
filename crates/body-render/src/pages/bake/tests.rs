@@ -238,8 +238,17 @@ fn compare(cold: &mut Renderer, baked: &mut Renderer, layers: bool) {
     }
     for (yaw, pitch, zoom, mask, focus, pan, scale) in views {
         let draw = |r: &mut Renderer| {
-            r.draw_scaled(yaw, pitch, zoom, mask, focus, pan, scale)
-                .unwrap();
+            r.draw_scaled(
+                yaw,
+                pitch,
+                zoom,
+                mask,
+                focus,
+                pan,
+                (scale - 1.) * 1.733392,
+                [0.; 4],
+            )
+            .unwrap();
             r.read_rgba().unwrap()
         };
         let a = draw(cold);

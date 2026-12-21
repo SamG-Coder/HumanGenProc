@@ -22,6 +22,8 @@ pub(super) struct Design {
     beard_mean: f64,
 }
 
+const DENSITIES: [&str; 3] = ["cheekDensity", "chinDensity", "lipDensity"];
+
 fn beard_max(mm: f64) -> f64 {
     (mm * 2.).ceil() / 2.
 }
@@ -90,7 +92,11 @@ impl Design {
         let mut groom = self.settings.groom;
         let previous_max = self.beard_max;
         if !self.fresh {
-            self.settings.fat = fat_percent(key)?;
+            let capture = fat_percent(key)?;
+            // Reloading the same 12% base must retain a lean estimate.
+            if self.settings.fat.max(12) != capture {
+                self.settings.fat = capture;
+            }
             self.beard_max = beard_max(body.beard_max());
             groom.restrict_beard(self.beard_max);
         }
@@ -112,6 +118,7 @@ impl Design {
     fn sync(&mut self, previous_max: f64, lengths: height::Preview, energy: diet::Energy) {
         self.reset_fat();
         if self.fresh {
+            show_muscle(self.settings.muscle_gain);
             let cm = self.height_cm();
             input("heightCm").set_value_as_number(cm);
             show_height(cm, lengths);
@@ -136,6 +143,22 @@ impl Design {
         read_diet()?;
         studio_height(number("heightCm")?)?;
         Ok(self.settings.snapshot())
+    }
+
+    pub(super) fn set_percent(&mut self, percent: u32) -> bool {
+        let changed = self.settings.fat != percent;
+        self.settings.fat = percent;
+        changed
+    }
+
+    pub(super) fn composition(&self) -> [f32; 4] {
+        // Fractional radius gain from a circular cross-section, length fixed.
+        [
+            12u32.saturating_sub(self.settings.fat) as f32,
+            (1.0 + self.settings.muscle_gain as f32 * 0.01).sqrt() - 1.0,
+            0.,
+            0.,
+        ]
     }
 
     pub(super) fn reset_fat(&self) {
@@ -234,7 +257,10 @@ fn show_height(cm: f64, lengths: height::Preview) {
     text("heightSummary", &format!("{} cm", formatted(cm)));
     text(
         "heightResult",
-        &format!("Scale {:.4}× from {REFERENCE_CM:.2} cm", lengths.scale),
+        &format!(
+            "Hip height change {:+.1} mm",
+            height::offsets(lengths.delta_m)[1] * 1000.
+        ),
     );
     el("legLengths").set_hidden(false);
     let sides = |left: f64, right: f64| format!("{left:.1} / {right:.1} mm");
@@ -276,8 +302,42 @@ fn set_height(cm: f64) {
     update_height();
 }
 
+fn show_muscle(value: u32) {
+    for id in ["musclePercent", "muscleValue"] {
+        input(id).set_value_as_number(f64::from(value));
+    }
+    text("muscleSummary", &format!("+{value}%"));
+}
+fn update_muscle() {
+    let value = input("musclePercent").value_as_number() as u32;
+    show_muscle(value);
+    if with_editor(|e| {
+        let gain = &mut e.design.settings.muscle_gain;
+        let changed = *gain != value;
+        *gain = value;
+        changed
+    }) == Some(true)
+    {
+        edited();
+        request_draw();
+    }
+}
+
 fn show_fat(current: u32) {
     let percent = input("fatPercent").value_as_number();
+    el("fatMeasurements").set_hidden(percent < 12.);
+    if percent < 12. {
+        text("fatSummary", &format!("{percent}% est."));
+        text(
+            "fatResult",
+            if percent == f64::from(current) {
+                "Estimated from regional surface movement."
+            } else {
+                "Release to update the model."
+            },
+        );
+        return;
+    }
     let Ok(sample) = fat::sample(percent) else {
         return;
     };
@@ -307,7 +367,11 @@ fn preview_fat() {
 }
 
 fn commit_fat() {
-    let Ok(sample) = fat::sample(input("fatPercent").value_as_number()) else {
+    let percent = input("fatPercent").value_as_number();
+    if !(5.0..=32.0).contains(&percent) {
+        return;
+    }
+    let Ok(sample) = fat::sample(percent.max(12.)) else {
         return;
     };
     let Some(changed) = with_editor(|editor| sample.key != editor.key) else {
@@ -318,7 +382,7 @@ fn commit_fat() {
     }
     // Also notify the loader if the user moves back to the original key
     // before an earlier request finishes.
-    change_fat(sample.key.into());
+    change_fat(sample.key.into(), percent as u32);
 }
 
 fn populate_regions() {
@@ -386,10 +450,13 @@ impl Design {
             "hairSummary",
             &match groom.trimmed() {
                 0 => "Original".into(),
-                1 => "1 region trimmed".into(),
-                n => format!("{n} regions trimmed"),
+                1 => "1 region edited".into(),
+                n => format!("{n} regions edited"),
             },
         );
+        input("hairDensity").set_value_as_number(groom.density[self.region].into());
+        input("hairThickness").set_value_as_number(groom.thickness[self.region].into());
+        select("browStyle").set_value(&groom.brow_style.to_string());
         self.hair_label();
     }
 
@@ -398,7 +465,18 @@ impl Design {
         let enable = input("beardEnable");
         enable.set_disabled(self.beard_max == 0.);
         enable.set_checked(groom.enabled);
-        set_length("beardMm", "beardValue", groom.trim, self.beard_max);
+        set_length(
+            "beardMm",
+            "beardValue",
+            groom.trim,
+            groom.ceiling(self.beard_max),
+        );
+        select("beardStyle").set_disabled(self.beard_max == 0.);
+        select("beardStyle").set_value(&groom.beard_style.to_string());
+        for (id, n) in DENSITIES.into_iter().zip(groom.beard_density) {
+            input(id).set_disabled(!groom.enabled);
+            input(id).set_value_as_number(n.into());
+        }
         input("beardDays").set_value_as_number(f64::from(groom.days));
         for id in ["beardMm", "beardValue", "beardDays"] {
             input(id).set_disabled(!groom.enabled);
@@ -420,8 +498,13 @@ impl Design {
             text(
                 "beardResult",
                 &format!(
-                    "{trim} · {} guides · Mean {mean:.2} mm · Growth capped at original",
-                    count(self.beard_guides)
+                    "{trim} · {} guides · Mean {mean:.2} mm · {}",
+                    count(self.beard_guides),
+                    match groom.beard_style {
+                        0 => "Source lengths",
+                        4 => "Procedural up to 24 mm",
+                        _ => "Procedural up to 65 mm",
+                    }
                 ),
             );
         }
@@ -431,13 +514,49 @@ impl Design {
         let mut next = self.settings.groom;
         match edit {
             Edit::Hair => next.limits[self.region] = number("hairMm")?,
-            Edit::RestoreHair => next.limits[self.region] = original(self.region),
+            Edit::HairProfile => {
+                next.density[self.region] = number("hairDensity")? as u8;
+                next.thickness[self.region] = number("hairThickness")? as u8;
+            }
+            Edit::Brows => next.brow_style = select("browStyle").selected_index() as u8,
+            Edit::ShaveBody => {
+                for (i, region) in REGIONS.iter().enumerate() {
+                    if !region.name.starts_with("Brow ")
+                        && !region.name.contains("lashes")
+                        && region.name != "Fine facial hair"
+                    {
+                        next.limits[i] = 0.;
+                    }
+                }
+            }
+            Edit::RestoreHair => {
+                next.limits[self.region] = original(self.region);
+                next.density[self.region] = 100;
+                next.thickness[self.region] = 100;
+            }
+            Edit::BeardProfile => {
+                for (i, id) in DENSITIES.iter().enumerate() {
+                    next.beard_density[i] = number(id)? as u8;
+                }
+            }
+            Edit::Style => {
+                let style = select("beardStyle").selected_index() as u8;
+                if style != 0 && next.beard_style == 0 {
+                    next.trim = 24.;
+                }
+                next.beard_style = style;
+                next.enabled = true;
+                next.restrict_beard(self.beard_max);
+            }
             Edit::Beard => next.enabled = input("beardEnable").checked() && self.beard_max > 0.,
             Edit::Trim => next.trim = number("beardMm")?,
             Edit::Days => next.days = number("beardDays")? as u32,
             Edit::RestoreBeard => {
                 next = Groom {
                     limits: next.limits,
+                    density: next.density,
+                    thickness: next.thickness,
+                    brow_style: next.brow_style,
                     ..Groom::original(self.beard_max)
                 }
             }
@@ -449,6 +568,11 @@ impl Design {
 
 #[derive(Clone, Copy)]
 enum Edit {
+    HairProfile,
+    Brows,
+    ShaveBody,
+    BeardProfile,
+    Style,
     Hair,
     RestoreHair,
     Beard,
@@ -470,7 +594,10 @@ fn commit_groom(edit: Edit) {
         });
         // Restore the committed controls even if validation or uploading the
         // proposed curves failed. Never recompute the other panel on a drag.
-        let hair = matches!(edit, Edit::Hair | Edit::RestoreHair);
+        let hair = matches!(
+            edit,
+            Edit::Hair | Edit::RestoreHair | Edit::HairProfile | Edit::Brows | Edit::ShaveBody
+        );
         if hair || matches!(edit, Edit::RestoreBoth) {
             design.show_hair();
         }
@@ -523,6 +650,15 @@ fn pair(range: &'static str, field: &'static str, preview: fn(), commit: fn()) {
 
 fn bind_groom() {
     populate_regions();
+    on(&el("browStyle"), "change", |_| commit_groom(Edit::Brows));
+    on(&el("shaveBody"), "click", |_| commit_groom(Edit::ShaveBody));
+    on(&el("beardStyle"), "change", |_| commit_groom(Edit::Style));
+    for id in DENSITIES {
+        on(&el(id), "change", |_| commit_groom(Edit::BeardProfile));
+    }
+    for id in ["hairDensity", "hairThickness"] {
+        on(&el(id), "change", |_| commit_groom(Edit::HairProfile));
+    }
     on(&el("hairRegion"), "change", |_| {
         let name = select("hairRegion").value();
         if let Some(index) = REGIONS.iter().position(|r| r.name == name) {
@@ -630,6 +766,11 @@ pub(super) fn bind() {
             ("Head and neck", "headGain"),
         ],
     );
+    pair("musclePercent", "muscleValue", update_muscle, update_muscle);
+    reset("muscle", || {
+        input("musclePercent").set_value("0");
+        update_muscle();
+    });
     pair("fatPercent", "fatValue", preview_fat, commit_fat);
     reset("fat", || {
         input("fatPercent").set_value("12");

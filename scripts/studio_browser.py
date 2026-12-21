@@ -250,13 +250,13 @@ def exercise(page, url):
     page.click("details.metrics:has(#compareHeight) > summary")
     page.click("#compareHeight")
     assert page.input_value("#heightCm") == "175.8"
-    assert "1.0142" in page.inner_text("#heightResult")
+    assert "+17.1 mm" in page.inner_text("#heightResult")
     edit("heightCm", 230)
     assert page.input_value("#heightCm") == "175.8"
     page.press("#heightRange", "ArrowUp")
     assert page.input_value("#heightCm") == "175.81"
     page.click('[data-reset="height"]')
-    assert "1.0000" in page.inner_text("#heightResult")
+    assert "+0.0 mm" in page.inner_text("#heightResult")
     page.click("#reset")
     change_fat(page, 32)
     ready()

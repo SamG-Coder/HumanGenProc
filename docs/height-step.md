@@ -1,15 +1,21 @@
-# Height step 1
+# Adult stature and segment lengths
 
-The [height module](../crates/life/src/height.rs) previews segment measurements under one uniform geometric scale, preserving the measured left and right differences. The source is the [frozen assembly](../tools/reference/README.md) in REST at frame 240 and 12% body fat. The outer skin spans 1733.392 mm from sole to scalp. This is an estimate of stature in the saved pose. Foot placement, head orientation, posture and elastic compression under load can change a standing measurement. Hair, helpers, internal tissue and the privacy overlay do not define either endpoint.
+The [height module](../crates/life/src/height.rs) previews segment measurements by changing vertical spans, preserving the measured left and right differences. The source is the [frozen assembly](../tools/reference/README.md) in REST at frame 240 and 12% body fat. The outer skin spans 1733.392 mm from sole to scalp. This is an estimate of stature in the saved pose. Foot placement, head orientation, posture and elastic compression under load can change a standing measurement. Hair, helpers, internal tissue and the privacy overlay do not define either endpoint.
 
-The [Health Survey for England 2024](https://digital.nhs.uk/data-and-information/publications/statistical/health-survey-for-england/2024/adults-overweight-and-obesity) reports mean male height of 175.8 cm in its height and weight section. This modern England survey supplies one optional comparison. It cannot establish medieval stature, ancestry, individual limb lengths or a valid slider range. The comparison uses a scale of 1758 / 1733.391848564148, approximately 1.014197.
+The [Health Survey for England 2024](https://digital.nhs.uk/data-and-information/publications/statistical/health-survey-for-england/2024/adults-overweight-and-obesity) reports mean male height of 175.8 cm in its height and weight section. This modern England survey supplies one optional comparison. It cannot establish medieval stature, ancestry, individual limb lengths or a valid slider range.
+
+## Segment model
+
+[Bodyspace, second edition, table 2.3](https://rpitst.com/img/ebook/1711088403_5e58c44651d90d341619.pdf#page=58) gives British male 5th to 95th percentile spans of 230 mm for stature, 95 for popliteal height, 160 for hip height and 220 for shoulder height. The preview allocates a requested difference from reference in these cumulative ratios. The knee proxy and hip landmark are applied as offsets to the study joints. Shoulder to elbow and shoulder to grip spans of 65 and 110 mm guide the arms. Percentile spans are marginal statistics. This use of them is an interpolation heuristic, with extrapolation outside 1625–1855 mm. It does not simulate growth plates or establish individual bone lengths.
+
+The vertex shader distributes each change along the vertical axis with easing at the joints. Feet and the head retain their dimensions under stature edits. Editing crown height separately can change the highest point by up to 10 mm. The same field runs after posing across visible layers and the garment. Bent limbs therefore approximate the target lengths during motion. The leg depth maps and rig exports remain at source stature. The camera only adds framing room above 180 cm.
 
 | Armature span | Source mm | Projected at 1758 mm |
 |---|---:|---:|
-| Femur left | 425.975 | 432.023 |
-| Femur right | 428.549 | 434.633 |
-| Tibia left | 421.692 | 427.679 |
-| Tibia right | 420.382 | 426.350 |
+| Femur left | 425.975 | 432.928 |
+| Femur right | 428.549 | 435.502 |
+| Tibia left | 421.692 | 431.855 |
+| Tibia right | 420.382 | 430.546 |
 
 Each length is the Euclidean distance from head to tail of the corresponding [rig census](../tools/rig/README.md) bone. These are fitted motion axes. The [public nodes](../research/reference/PSN511-motion/checks/nodes.csv) reproduce all four lengths within 0.00005 mm, a numerical tolerance for comparing the two files. The lengths cannot substitute for maximum osteometric measurements. The module returns dimensions only and leaves mass, skin bindings, collisions, gait and growth unresolved.
 
@@ -38,4 +44,4 @@ for label in ("Femur - left", "Femur - right", "Tibia - left", "Tibia - right"):
     print(label, math.dist(bone["head"], bone["tail"]))
 ~~~
 
-The lowest vertex is at Z = -12.34765911102295 mm. The scalp reaches Z = 1721.044189453125 mm. Scaling around a zero-height plane would move the supporting sole. For a geometric preview preserve the source support plane by scaling offsets relative to that plane. Keep all camera, rig and privacy transformations consistent with the same reference.
+The lowest vertex is at Z = -12.34765911102295 mm. The scalp reaches Z = 1721.044189453125 mm. The shader holds the support plane fixed.

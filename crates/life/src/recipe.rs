@@ -1,11 +1,14 @@
 //! Seeded editor choices, not population frequencies or anatomical predictions.
 //! Each control has its own stable key so adding a field cannot shift the others.
-use crate::{hair::REGIONS, height};
+use crate::hair::REGIONS;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Recipe {
     pub fat_percent: u32,
+    pub muscle_gain: u32,
     pub beard: bool,
+    pub beard_style: u8,
+    pub brow_style: u8,
     pub beard_step: u32,
     pub beard_days: u32,
     pub height_mm: f64,
@@ -67,13 +70,26 @@ pub fn generate(seed: u32) -> Result<Recipe, &'static str> {
             (tenths < steps).then_some((r.name, f64::from(tenths) / 10.))
         })
         .collect();
+    let beard = pick(seed, "beard", 2) == 1;
+    let beard_style = if beard {
+        pick(seed, "beard.style", 6) as u8
+    } else {
+        0
+    };
+    let beard_step = match beard_style {
+        0 => pick(seed, "cut", 11),
+        4 => 12 + pick(seed, "beard.length", 37),
+        _ => 18 + pick(seed, "beard.length", 97),
+    };
     Ok(Recipe {
         fat_percent: 12 + pick(seed, "fat", 21),
-        beard: pick(seed, "beard", 2) == 1,
-        beard_step: pick(seed, "cut", 11),
+        muscle_gain: pick(seed, "muscle.area", 31),
+        beard,
+        beard_step,
+        beard_style,
+        brow_style: pick(seed, "brow.style", 5) as u8,
         beard_days: pick(seed, "beard.days", 8),
-        height_mm: [height::REFERENCE_MM, height::ENGLAND_2024_MM]
-            [pick(seed, "height", 2) as usize],
+        height_mm: f64::from(1625 + pick(seed, "height", 116) + pick(seed, "stature", 116)),
         // Editable arithmetic examples independent of body composition.
         protein_g: 90 + 10 * pick(seed, "diet.protein", 3),
         carbs_g: 200 + 25 * pick(seed, "diet.carbs", 3),
@@ -97,28 +113,28 @@ mod tests {
                 0,
                 (22, true, 3, 5),
                 (100, 225, 60, 2),
-                (height::REFERENCE_MM, 1, "eyes/right"),
+                (1730., 1, "eyes/right"),
                 [7.4, 5.8, 2.4, 0.7, 15.0],
             ),
             (
                 334,
                 (14, false, 8, 6),
                 (110, 250, 60, 1),
-                (height::ENGLAND_2024_MM, 35, "eyes/up"),
+                (1687., 35, "eyes/up"),
                 [1.2, 3.4, 1.9, 0.4, 9.7],
             ),
             (
                 511,
-                (17, true, 1, 0),
+                (17, true, 74, 0),
                 (90, 200, 60, 1),
-                (height::ENGLAND_2024_MM, 18, "eyes/left"),
+                (1797., 18, "eyes/left"),
                 [2.9, 9.9, 0.2, 0.3, 30.9],
             ),
             (
                 999_999,
-                (25, true, 9, 3),
+                (25, true, 53, 3),
                 (90, 250, 70, 6),
-                (height::REFERENCE_MM, 35, "eyes/right"),
+                (1767., 35, "eyes/right"),
                 [2.4, 5.6, 3.0, 0.7, 17.8],
             ),
         ] {
@@ -154,8 +170,8 @@ mod tests {
             crate::fat::sample(r.fat_percent.into()).unwrap();
             crate::muscle::sample(r.walk_frame).unwrap();
             gazes.insert(r.gaze);
-            height::preview(r.height_mm).unwrap();
-            assert!(r.beard_days <= 7 && r.beard_step <= 10);
+            crate::height::preview(r.height_mm).unwrap();
+            assert!(r.beard_days <= 7 && r.beard_step <= if r.beard_style == 0 { 10 } else { 114 });
             crate::beard::limit_mm(f64::from(r.beard_step) / 2., r.beard_days).unwrap();
             assert!((1..=7).contains(&r.diet_days));
             crate::diet::simulate(
