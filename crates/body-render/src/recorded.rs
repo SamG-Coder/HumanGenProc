@@ -207,10 +207,13 @@ impl Walk {
 
 impl Renderer {
     fn rebind_walk(&mut self) {
+        // The fibre pass reads the cranium transform for generated cuts
+        // and skin deformations plus follicle offsets for attached guides.
+        // Refresh it on both walk installation and groom page replacement.
         for Pipeline {
             pipeline,
             group: binding,
-        } in [&mut self.surfaces, &mut self.transparent]
+        } in [&mut self.surfaces, &mut self.transparent, &mut self.fibres]
         {
             *binding = group(&self.device, pipeline, &self.camera, &self.recorded);
         }
@@ -394,3 +397,6 @@ mod tests {
 
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod probe;
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod groom_test;

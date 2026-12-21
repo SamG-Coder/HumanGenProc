@@ -578,7 +578,7 @@ fn bind_presets() {
         let label = dom::create("b");
         label.set_text_content(Some(&name));
         let meta = dom::create("small");
-        meta.set_text_content(Some(&format!("{cut} Â· {beard}\n{height}")));
+        meta.set_text_content(Some(&format!("{cut} · {beard}\n{height}")));
         for child in [portrait, label, meta] {
             card.append_child(&child).unwrap_throw();
         }
@@ -630,7 +630,7 @@ fn regenerate(seed: Option<u32>) {
 fn change(key: String, start: Option<Start>, percent: Option<u32>) {
     let signal = begin();
     if start.is_some() {
-        text("seedStatus", "Applying seedÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦");
+        text("seedStatus", "Applying seed…");
     }
     spawn_local(async move {
         let Some(mask) = with_editor(|e| e.view.mask) else {
