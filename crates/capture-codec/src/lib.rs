@@ -11,7 +11,9 @@
 #![forbid(unsafe_code)]
 
 use twox_hash::XxHash64;
+mod bones;
 mod entropy;
+mod materials;
 mod normals;
 mod patches;
 mod subdivision;
@@ -184,20 +186,27 @@ fn unpack_words<const N: usize, const ORDER: u8>(input: &[u8], output: &mut [u8]
     }
 }
 
-fn unpack_vertex<const ORDER: u8, const NORMALS: bool>(input: &[u8], output: &mut [u8]) {
+fn unpack_vertex<const ORDER: u8, const NORMALS: bool>(
+    input: &[u8],
+    output: &mut [u8],
+    direct_material: bool,
+) {
     let (positions, attributes) = input.split_at(input.len() / 2);
     unpack_words::<24, ORDER>(positions, output);
     let count = output.len() / 24;
     for (lane, src) in attributes.chunks_exact(count).enumerate() {
         let mut prev = 0u8;
         for (&b, out) in src.iter().zip(output.as_chunks_mut::<24>().0) {
-            prev = if NORMALS && lane < 3 {
+            prev = if (NORMALS && lane < 3) || (direct_material && lane >= 4) {
                 b
             } else {
                 prev.wrapping_add(b)
             };
             out[12 + lane] = prev;
         }
+    }
+    if direct_material {
+        return;
     }
     for row in output.as_chunks_mut::<24>().0 {
         row[16] = row[16].wrapping_add(row[17]);
@@ -214,16 +223,15 @@ pub fn decode(input: &[u8], expected_size: usize) -> Result<Vec<u8>, String> {
     let (body, checksum) = input.split_at(input.len() - 8);
     let mut source = body;
     let magic = take(&mut source, 8)?;
-    if (magic != MAGIC && magic != surfaces::MAGIC)
-        || read_u32(&mut source)? as usize != expected_size
-    {
+    let surface = magic == surfaces::MAGIC || magic == surfaces::LEGACY;
+    if (magic != MAGIC && !surface) || read_u32(&mut source)? as usize != expected_size {
         return Err("Wrong capture version or size".into());
     }
     if XxHash64::oneshot(0, body).to_le_bytes() != checksum {
         return Err("Corrupt capture checksum".into());
     }
-    if magic == surfaces::MAGIC {
-        return surfaces::decode(source, expected_size);
+    if surface {
+        return surfaces::decode(source, expected_size, magic == surfaces::LEGACY);
     }
     if source.len() == expected_size {
         return Ok(source.to_vec());
@@ -255,7 +263,7 @@ pub fn decode(input: &[u8], expected_size: usize) -> Result<Vec<u8>, String> {
             match transform {
                 HIGH_WATER => unpack_indices(data, dest),
                 QUADS => unpack_quads(data, dest),
-                VERTEX => unpack_vertex::<1, false>(data, dest),
+                VERTEX => unpack_vertex::<1, false>(data, dest, false),
                 WORD => unpack_words::<4, 1>(data, dest),
                 POSITION => unpack_words::<12, 1>(data, dest),
                 CURVE => unpack_words::<12, 2>(data, dest),

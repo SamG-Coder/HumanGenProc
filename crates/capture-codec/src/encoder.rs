@@ -69,17 +69,21 @@ pub(super) fn pack_words<const N: usize, const ORDER: u8>(source: &[u8], planes:
     }
 }
 
-pub(super) fn pack_vertex<const ORDER: u8, const NORMALS: bool>(source: &[u8], planes: &mut [u8]) {
+pub(super) fn pack_vertex<const ORDER: u8, const NORMALS: bool>(
+    source: &[u8],
+    planes: &mut [u8],
+    direct_material: bool,
+) {
     let (positions, attributes) = planes.split_at_mut(source.len() / 2);
     pack_words::<24, ORDER>(source, positions);
     for (lane, dst) in attributes.chunks_exact_mut(source.len() / 24).enumerate() {
         let mut prev = 0u8;
         for (row, out) in source.as_chunks::<24>().0.iter().zip(dst) {
             let mut word = row[12 + lane];
-            if lane == 4 || lane == 6 {
+            if !direct_material && (lane == 4 || lane == 6) {
                 word = word.wrapping_sub(row[17]);
             }
-            *out = if NORMALS && lane < 3 {
+            *out = if (NORMALS && lane < 3) || (direct_material && lane >= 4) {
                 word
             } else {
                 word.wrapping_sub(prev)
@@ -120,7 +124,7 @@ pub(super) fn block(src: &[u8], tag: u8) -> Vec<u8> {
     }
     let mut planes = vec![0; src.len()];
     match tag {
-        VERTEX => pack_vertex::<1, false>(src, &mut planes),
+        VERTEX => pack_vertex::<1, false>(src, &mut planes, false),
         POSITION => pack_words::<12, 1>(src, &mut planes),
         CURVE => pack_words::<12, 2>(src, &mut planes),
         CORRECTION => pack_words::<12, 0>(src, &mut planes),

@@ -68,7 +68,10 @@ fn fixed(
         } else {
             &empty
         };
-        let (encoded, part) = encode_pages(&raw, manifest.byte_ranges(i), points)?;
+        // Skeleton groups 0 through 10, leg (23) and thorax (24).
+        const RIGID: u32 = 0x7ff | (1 << 23) | (1 << 24);
+        let rigid = manifest.chunk_mask(i) & RIGID != 0;
+        let (encoded, part) = encode_pages(&raw, manifest.byte_ranges(i), points, rigid)?;
         if decode(&encoded, raw.len())? != raw {
             return Err(format!("Geometry reconstruction failed for {name} page {i}").into());
         }
@@ -79,12 +82,25 @@ fn fixed(
         stats.generated_vertices += part.generated_vertices;
         stats.controls += part.controls;
         stats.normal_bytes += part.normal_bytes;
+        stats.bone_vertices += part.bone_vertices;
+        stats.ramp_vertices += part.ramp_vertices;
+        stats.position_bytes += part.position_bytes;
+        stats.index_bytes += part.index_bytes;
+        stats.material_bytes += part.material_bytes;
         totals.0 += raw.len();
         totals.1 += encoded.len();
         fs::write(path, encoded)?;
     }
     // Catch silent regressions where falling back to full captures
     // produces identical pixels but discards the procedural representation.
+    let ramps = if lod == Lod::Full {
+        12_602_968
+    } else {
+        6_737_676
+    };
+    if stats.bone_vertices != 4_472_559 || stats.ramp_vertices != ramps {
+        return Err(format!("Unexpected generated surface coverage: {stats:?}").into());
+    }
     if lod == Lod::Full {
         for (layer, expected) in [(14, 1_995_332), (15, 26_847), (18, 273_398)] {
             if parents[layer] != expected {

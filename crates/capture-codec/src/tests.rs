@@ -246,13 +246,15 @@ fn procedural_and_irregular_pages_share_the_same_verified_frame() {
         layout.push((start..split, split..raw.len()));
         raw.extend([0, 0]);
     }
-    let (frame, stats) = encode_pages(&raw, layout.clone(), &controls).unwrap();
+    let (frame, stats) = encode_pages(&raw, layout.clone(), &controls, false).unwrap();
     assert_eq!(stats.parent_faces, 160);
     assert_eq!(stats.controls, 480);
     assert_eq!(stats.generated_vertices, 1120);
     assert_eq!(decode(&frame, raw.len()).unwrap(), raw);
     assert_eq!(
-        encode_pages(&raw, layout.clone(), &controls).unwrap().0,
+        encode_pages(&raw, layout.clone(), &controls, false)
+            .unwrap()
+            .0,
         frame
     );
     // Malformed records with a valid outer checksum must still fail closed.
@@ -263,5 +265,36 @@ fn procedural_and_irregular_pages_share_the_same_verified_frame() {
         assert!(decode(&corrupt, raw.len()).is_err());
     }
     *raw.last_mut().unwrap() = 1;
-    assert!(encode_pages(&raw, layout, &controls).is_err());
+    assert!(encode_pages(&raw, layout, &controls, false).is_err());
+}
+
+#[test]
+fn rigid_pages_replay_opaque_materials_and_accept_legacy_vertices() {
+    let mut raw = Vec::new();
+    for i in 0..600 {
+        for x in [(i % 20) as f32, (i / 20) as f32, 0.] {
+            raw.extend(x.to_le_bytes());
+        }
+        raw.extend([0, 0, 127, 0, 181, 148, 107, 255, 173, 255, 0, 0]);
+    }
+    let split = raw.len();
+    raw.extend((0u16..600).flat_map(u16::to_le_bytes));
+    let layout = [(0..split, split..raw.len())];
+    let empty = ControlPoints::new();
+    let (frame, stats) = encode_pages(&raw, layout.clone(), &empty, true).unwrap();
+    assert_eq!(stats.bone_vertices, 600);
+    assert_eq!(stats.ramp_vertices, 600);
+    assert_eq!(decode(&frame, raw.len()).unwrap(), raw);
+    let legacy = |mut bytes: Vec<u8>| {
+        bytes[..8].copy_from_slice(surfaces::LEGACY);
+        bytes.truncate(bytes.len() - 8);
+        bytes.extend(XxHash64::oneshot(0, &bytes).to_le_bytes());
+        bytes
+    };
+    assert!(decode(&legacy(frame), raw.len()).is_err());
+    // Reserved material codes force the previous attribute representation.
+    raw[21] = 0;
+    let (frame, stats) = encode_pages(&raw, layout, &empty, false).unwrap();
+    assert_eq!(stats.ramp_vertices, 0);
+    assert_eq!(decode(&legacy(frame), raw.len()).unwrap(), raw);
 }

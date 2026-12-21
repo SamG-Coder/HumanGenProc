@@ -16,6 +16,11 @@ pub struct PageStats {
     pub parent_faces: usize,
     pub generated_vertices: usize,
     pub normal_bytes: usize,
+    pub bone_vertices: usize,
+    pub ramp_vertices: usize,
+    pub material_bytes: usize,
+    pub index_bytes: usize,
+    pub position_bytes: usize,
 }
 
 fn encode_controls(
@@ -58,6 +63,7 @@ fn page(
     vertices: &[u8],
     indices: &[u8],
     control: &ControlPoints,
+    rigid: bool,
     stats: &mut PageStats,
 ) -> Result<(), String> {
     let mut rows = vertices.to_vec();
@@ -84,12 +90,24 @@ fn page(
             patches = patches::encode(indices, &available);
         }
     }
+    let material = materials::supports(&rows);
+    if material {
+        materials::transform(&mut rows, indices, true)?;
+        stats.ramp_vertices += rows
+            .as_chunks::<24>()
+            .0
+            .iter()
+            .filter(|r| r[19] == 255 && r[21] == 0)
+            .count();
+    }
+    let flags = if material { MATERIAL } else { 0 };
     if let Some((program, faces)) = patches {
-        frame.push(SUBDIVIDE);
+        frame.push(SUBDIVIDE | flags);
+        stats.index_bytes += program.len();
         frame.extend_from_slice(&program);
         let predicted = encode_controls(frame, &faces, &source, stats)?;
         correct(&mut rows, &predicted, true);
-        pack_vertex::<0, true>(&rows, &mut lanes);
+        pack_vertex::<0, true>(&rows, &mut lanes, material);
     } else {
         let regular = block(indices, HIGH_WATER);
         let pairs = block(indices, QUADS);
@@ -99,15 +117,25 @@ fn page(
             regular
         };
         // Length is already present in the page header.
-        frame.push(chosen[0]);
+        frame.push(chosen[0] | flags | if rigid { BONE } else { 0 });
+        stats.index_bytes += chosen.len() - 5;
         frame.extend_from_slice(&chosen[5..]);
-        pack_vertex::<1, true>(&rows, &mut lanes);
+        if rigid {
+            bones::transform(&mut rows, indices, true)?;
+            stats.bone_vertices += n;
+            pack_vertex::<0, true>(&rows, &mut lanes, material);
+        } else {
+            pack_vertex::<1, true>(&rows, &mut lanes, material);
+        }
     }
     for (i, lane) in lanes.chunks_exact(n).enumerate() {
         let start = frame.len();
         write_plane(lane, frame);
-        if (12..16).contains(&i) {
-            stats.normal_bytes += frame.len() - start;
+        let bytes = frame.len() - start;
+        match i {
+            0..12 => stats.position_bytes += bytes,
+            12..16 => stats.normal_bytes += bytes,
+            _ => stats.material_bytes += bytes,
         }
     }
     Ok(())
@@ -120,9 +148,13 @@ pub fn encode_pages(
     raw: &[u8],
     pages: impl IntoIterator<Item = (Range<usize>, Range<usize>)>,
     control: &ControlPoints,
+    rigid: bool,
 ) -> Result<(Vec<u8>, PageStats), String> {
     if raw.is_empty() || raw.len() > MAX_SIZE {
         return Err("Invalid page stream size".into());
+    }
+    if rigid && !control.is_empty() {
+        return Err("Rigid pages cannot also use subdivision controls".into());
     }
     let mut frame = MAGIC.to_vec();
     frame.extend_from_slice(&(raw.len() as u32).to_le_bytes());
@@ -147,7 +179,7 @@ pub fn encode_pages(
         {
             return Err("Invalid GPU page padding".into());
         }
-        page(&mut frame, &raw[v], &raw[t], control, &mut stats)?;
+        page(&mut frame, &raw[v], &raw[t], control, rigid, &mut stats)?;
     }
     if cursor != raw.len() {
         return Err("Missing GPU pages".into());

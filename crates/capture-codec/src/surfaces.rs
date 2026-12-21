@@ -2,11 +2,16 @@
 //! its topology, then any coarse control points, then exact corrections and
 //! material data. Position recovery precedes normal generation.
 use crate::{
-    HIGH_WATER, MAX_BLOCK, MAX_BLOCKS, QUADS, normals, patches, plane, read_u32, subdivision, take,
-    unpack_indices, unpack_quads, unpack_vertex, unpack_words,
+    HIGH_WATER, MAX_BLOCK, MAX_BLOCKS, QUADS, bones, materials, normals, patches, plane, read_u32,
+    subdivision, take, unpack_indices, unpack_quads, unpack_vertex, unpack_words,
 };
 
-pub(super) const MAGIC: &[u8; 8] = b"HGPMES01";
+pub(super) const LEGACY: &[u8; 8] = b"HGPMES01";
+pub(super) const MAGIC: &[u8; 8] = b"HGPMES02";
+// Upper bits augment the topology opcode. Bone predictions require
+// source triangles, while tissue ramps can accompany either geometry.
+const BONE: u8 = 0x80;
+const MATERIAL: u8 = 0x40;
 const SUBDIVIDE: u8 = 1;
 type Point = [f32; 3];
 
@@ -79,7 +84,7 @@ fn decode_controls(
     subdivision::generate(&control, faces, count)
 }
 
-pub(super) fn decode(mut src: &[u8], size: usize) -> Result<Vec<u8>, String> {
+pub(super) fn decode(mut src: &[u8], size: usize, legacy: bool) -> Result<Vec<u8>, String> {
     let mut bytes = vec![0; size];
     let mut output = bytes.as_mut_slice();
     let mut scratch = Vec::new();
@@ -100,13 +105,19 @@ pub(super) fn decode(mut src: &[u8], size: usize) -> Result<Vec<u8>, String> {
         if scratch.len() < nv.max(ni) {
             scratch.resize(nv.max(ni), 0);
         }
-        let mode = take(&mut src, 1)?[0];
+        let tag = take(&mut src, 1)?[0];
+        let mode = tag & !(BONE | MATERIAL);
+        let rigid = tag & BONE != 0;
+        let material = tag & MATERIAL != 0;
+        if (legacy && mode != tag) || (rigid && mode == SUBDIVIDE) {
+            return Err("Invalid surface program flags".into());
+        }
         match mode {
             SUBDIVIDE => {
                 let faces = patches::decode(&mut src, indices, count)?;
                 let predicted = decode_controls(&mut src, &mut scratch, &faces, count)?;
                 planes(&mut src, &mut scratch[..nv], 24)?;
-                unpack_vertex::<0, true>(&scratch[..nv], vertices);
+                unpack_vertex::<0, true>(&scratch[..nv], vertices, material);
                 correct(vertices, &predicted, false);
             }
             HIGH_WATER | QUADS => {
@@ -117,9 +128,17 @@ pub(super) fn decode(mut src: &[u8], size: usize) -> Result<Vec<u8>, String> {
                     unpack_indices(&scratch[..ni], indices);
                 }
                 planes(&mut src, &mut scratch[..nv], 24)?;
-                unpack_vertex::<1, true>(&scratch[..nv], vertices);
+                if rigid {
+                    unpack_vertex::<0, true>(&scratch[..nv], vertices, material);
+                    bones::transform(vertices, indices, false)?;
+                } else {
+                    unpack_vertex::<1, true>(&scratch[..nv], vertices, material);
+                }
             }
             _ => return Err("Invalid surface representation".into()),
+        }
+        if material {
+            materials::transform(vertices, indices, false)?;
         }
         normals::transform(vertices, indices, false)?;
         if output.is_empty() {
