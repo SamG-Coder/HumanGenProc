@@ -171,7 +171,7 @@ class Audit:
             count += 2 * (self.inventory["points"] - self.inventory["strands"])
         if mask & (1 << 21) and not mask & (1 << 17):
             count += EYE_TRIANGLES
-        return count + GARMENT_TRIANGLES
+        return count if mask and not mask & ~PRESETS["skeleton"] else count + GARMENT_TRIANGLES
 
     def frame(self, stage, mask, files=(), *, rejected=False):
         page = self.page
@@ -181,7 +181,8 @@ class Audit:
         assert (status.startswith("Layers unchanged.") if rejected else not status), (stage, status)
         assert page.get_attribute("#studio", "data-layer-mask") == str(mask), (stage, status)
         assert selected(page) == mask and page.text_content("#visible") == f"{mask.bit_count()} / 26 visible"
-        assert page.text_content("#privacyStatus") == "Boxer briefs"
+        bones_only = mask and not mask & ~PRESETS["skeleton"]
+        assert page.text_content("#privacyStatus") == ("Skeleton" if bones_only else "Boxer briefs")
         for name, expected in PRESETS.items():
             assert page.get_attribute("#" + name, "aria-pressed") == str(mask == expected).lower(), name
         paths = self.paths()

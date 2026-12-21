@@ -1,5 +1,7 @@
 # Motion, rigging and portable animation
 
+The [recorded walk in the hybrid browser](recorded-walk.md) is available for pose inspection and playback. The following proposal covers portable animation export.
+
 **Design proposal.** The first acceptance case is a repeatable walk from a versioned reference rig through the Rust evaluator to a reloaded GLB. The test must run without a GPU. All numeric tolerances below are proposed engineering budgets. Anatomical accuracy needs a separate comparison against independent data.
 
 ## What the existing project can establish

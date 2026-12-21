@@ -46,6 +46,8 @@ struct Editor {
     modified: bool,
     stream: stream::Layers,
     playback: playback::Playback,
+    #[cfg(feature = "exterior")]
+    walk: playback::WalkRequest,
     look: Identity,
 }
 
@@ -107,7 +109,7 @@ impl Editor {
         }
         style::apply(self, self.look)?;
         style::sync(&self.look);
-        self.playback.sync();
+        self.sync_playback();
         self.draw()?;
         let dataset = el("studio").dataset();
         dataset.set("design", &self.key).unwrap_throw();
@@ -357,7 +359,11 @@ fn open(start: Option<Start>) {
         .unwrap_or_default();
     el("entryStatus").set_class_name("");
     if start.is_none() {
-        with_editor(|e| e.playback.suspend());
+        with_editor(|e| {
+            e.playback.suspend();
+            #[cfg(feature = "exterior")]
+            e.walk.cancel();
+        });
         for name in ["stage", "inspector", "reference"] {
             el(name).set_inert(true);
         }
@@ -392,6 +398,8 @@ fn open(start: Option<Start>) {
                     stream,
                     look: Identity::seeded(s.seed),
                     playback: playback::Playback::default(),
+                    #[cfg(feature = "exterior")]
+                    walk: playback::WalkRequest::default(),
                     key,
                     detail,
                     seed: s.seed,

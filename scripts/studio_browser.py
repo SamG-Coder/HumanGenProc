@@ -202,6 +202,7 @@ def exercise(page, url):
     assert page.is_checked("#viewSimulation") and page.is_hidden("#motionPanel")
     page.click("label[for=viewMotion]")
     assert page.is_visible("#motionPanel") and page.is_hidden("#simulation")
+    page.wait_for_selector('#motionPanel[data-state="playing"]')
     assert page.get_attribute("#motionPanel", "data-state") == "playing"
     page.click("label[for=viewSimulation]")
     assert page.get_attribute("#motionPanel", "data-state") == "rest"

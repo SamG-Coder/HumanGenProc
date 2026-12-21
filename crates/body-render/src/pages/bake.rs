@@ -139,6 +139,19 @@ struct Document {
 pub struct BakeManifest(Document);
 
 impl BakeManifest {
+    // Reverse only the page order. The indices inside each page keep the
+    // writer's source order. Count even unloaded or frustum-culled pages.
+    fn layer_index(&self, chunk: usize, page: usize) -> u32 {
+        let draw = &self.0.chunks[chunk].pages[page];
+        self.0.chunks[chunk..]
+            .iter()
+            .enumerate()
+            .flat_map(|(i, c)| c.pages.iter().skip(if i == 0 { page + 1 } else { 0 }))
+            .filter(|p| p.layer == draw.layer)
+            .map(|p| 3 * p.triangles as u32)
+            .sum()
+    }
+
     /// Projection shared by the editable renderer and registered surface codec.
     pub fn scalp(&self) -> Result<Option<human_procedural::scalp::Scalp>, String> {
         if self.0.scalp.is_empty() {
@@ -415,6 +428,7 @@ pub struct PreparedBake {
 #[derive(Clone)]
 pub(crate) struct Slice {
     chunk: usize,
+    pub first_index: u32,
     pub start: u64,
     pub indices: u64,
     pub end: u64,
@@ -552,11 +566,12 @@ impl Renderer {
             shader.shade(&self.device, &self.queue, &buffer, chunk);
         }
         let mut start = 0;
-        for p in &chunk.pages {
+        for (page, p) in chunk.pages.iter().enumerate() {
             let end = start + p.size() as u64;
             let [lo, hi] = p.bounds.map(Vec3::from);
             self.pages.push(Page {
                 fibre: None,
+                walk_roots: None,
                 vertex: buffer.clone(),
                 index: buffer.clone(),
                 index_format: gpu::IndexFormat::Uint16,
@@ -565,6 +580,7 @@ impl Renderer {
                 transparent: p.transparent,
                 baked: Some(Slice {
                     chunk: i,
+                    first_index: stream.manifest.layer_index(i, page),
                     start,
                     indices: start + (p.vertices * 24) as u64,
                     end,

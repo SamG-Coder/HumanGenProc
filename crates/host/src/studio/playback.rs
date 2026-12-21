@@ -1,6 +1,6 @@
 //! Bind preview controls once. Advancing a frame only updates the timeline.
 use super::dom::{document, el, input, on, select, text};
-use super::{request_draw, with_editor};
+use super::{Editor, request_draw, with_editor};
 use crate::transport::Clip;
 pub(super) use crate::transport::Playback;
 use human_body_render::motion::{IDLE_SECONDS, LOOK_SECONDS, WALK_SECONDS};
@@ -44,7 +44,7 @@ impl Playback {
         text("motionTime", &time);
     }
 
-    pub(super) fn sync(&self) {
+    fn sync(&self) {
         let data = el("motionPanel").dataset();
         data.set("state", self.state()).unwrap_throw();
         data.set("clip", self.clip.name()).unwrap_throw();
@@ -63,7 +63,7 @@ impl Playback {
     }
 
     pub(super) fn advance(&mut self, timestamp_ms: f64) -> bool {
-        if !self.playing() {
+        if !self.advancing() {
             return false;
         }
         self.tick(timestamp_ms, self.duration());
@@ -78,10 +78,84 @@ impl Playback {
     }
 }
 
+// One pending read is owned by the current device. Dropping it invalidates
+// even a response that resolved just before a lock, detail or clip change.
+#[cfg(feature = "exterior")]
+#[derive(Default)]
+pub(super) struct WalkRequest(Option<web_sys::AbortController>);
+
+#[cfg(feature = "exterior")]
+impl Drop for WalkRequest {
+    fn drop(&mut self) {
+        self.cancel();
+    }
+}
+
+#[cfg(feature = "exterior")]
+impl WalkRequest {
+    pub(super) fn cancel(&mut self) {
+        if let Some(controller) = self.0.take() {
+            controller.abort();
+        }
+    }
+
+    fn start(&mut self) {
+        if self.0.is_some() {
+            return;
+        }
+        let controller = web_sys::AbortController::new().unwrap_throw();
+        let signal = controller.signal();
+        self.0 = Some(controller);
+        el("motionPanel")
+            .set_attribute("aria-busy", "true")
+            .unwrap_throw();
+        text("motionStatus", "Loading the recorded walk…");
+        el("motionStatus").set_hidden(false);
+        wasm_bindgen_futures::spawn_local(async move {
+            let result = super::pack::walk(&signal).await;
+            if signal.aborted() {
+                return;
+            }
+            with_editor(|editor| {
+                editor.walk.0 = None;
+                let installed = result.and_then(|bytes| editor.body.renderer.install_walk(&bytes));
+                if let Err(error) = installed {
+                    editor.playback.stop();
+                    editor.sync_playback();
+                    text(
+                        "motionStatus",
+                        &format!("Walk unavailable. {error} Press Play to retry."),
+                    );
+                    el("motionStatus").set_hidden(false);
+                } else {
+                    editor.sync_playback();
+                }
+                request_draw();
+            });
+        });
+    }
+}
+
+impl Editor {
+    pub(super) fn sync_playback(&mut self) {
+        #[cfg(feature = "exterior")]
+        if self.playback.wait_for_walk(self.body.renderer.has_walk()) {
+            self.walk.start();
+        } else {
+            self.walk.cancel();
+            el("motionPanel")
+                .remove_attribute("aria-busy")
+                .unwrap_throw();
+            el("motionStatus").set_hidden(true);
+        }
+        self.playback.sync();
+    }
+}
+
 fn change(update: impl FnOnce(&mut Playback)) {
     if with_editor(|editor| {
         update(&mut editor.playback);
-        editor.playback.sync();
+        editor.sync_playback();
     })
     .is_some()
     {

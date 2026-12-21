@@ -167,6 +167,7 @@ fn projection_rejects_only_outside_bounds() {
     let mut camera = crate::camera(0., 0., 1., 1., false, 0.);
     camera[0][3] = 1.;
     let mut page = Slice {
+        first_index: 0,
         chunk: 0,
         start: 0,
         indices: 24,

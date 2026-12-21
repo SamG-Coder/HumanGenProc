@@ -1,5 +1,7 @@
 //! Each evaluated Blender point carries two sides of a camera-facing ribbon.
 //! Preserve the guide centre, radius and ordering through camera changes.
+mod roots;
+
 use super::{Batch, HAIR, Page, gpu};
 use glam::Vec3;
 use gpu::util::DeviceExt;
@@ -75,7 +77,7 @@ pub(super) fn strand(
     shade: f32,
     seed: u32,
     emit_indices: bool,
-) {
+) -> usize {
     // Trimmed guides keep their original storage and root attachment.
     // Drop only the coincident tail emitted by the cutter.
     let mut end = points.len();
@@ -83,7 +85,7 @@ pub(super) fn strand(
         end -= 1;
     }
     if end < 2 {
-        return;
+        return 0;
     }
     let points = &points[..end];
     let sample = (seed.wrapping_mul(0x9e3779b9) >> 8) as f32 / 8_388_608. - 1.;
@@ -115,6 +117,7 @@ pub(super) fn strand(
             batch.indices.extend([k - 2, k - 1, k, k, k - 1, k + 1]);
         }
     }
+    end
 }
 
 pub(super) fn upload(
@@ -137,6 +140,7 @@ fn build(
     // Complete, uncut chunks with the same point count have identical local
     // triangles even across regions. Keep the cache local to this device upload.
     let mut ribbons = BTreeMap::<usize, Page>::new();
+    let mut roots = roots::Roots::default();
     // The pass visits pages backwards but primitives within a page forwards.
     // Keep independent draws for each source chunk, then reverse their storage
     // within each original 32 MiB batch to reproduce the same blending order.
@@ -157,6 +161,10 @@ fn build(
             .bytes()
             .fold(0u32, |s, c| s.wrapping_mul(31).wrapping_add(c.into()));
         let count = h.positions.len() / h.points;
+        // Disabled beard banks keep their source anchors for reactivation.
+        if rebuild && count != 0 && (h.anchors.len() != count || h.weights.len() != count) {
+            return Err(format!("Missing guide attachments for {}", h.name));
+        }
         for start in (0..count).step_by(CHUNK_GUIDES) {
             let end = (start + CHUNK_GUIDES).min(count);
             // Original append reserves full guides but only charges emitted bytes.
@@ -183,7 +191,7 @@ fn build(
                 };
                 for i in start..end {
                     let range = i * h.points..(i + 1) * h.points;
-                    strand(
+                    let points = strand(
                         batch,
                         &h.positions[range.clone()],
                         &h.radii[range],
@@ -191,6 +199,9 @@ fn build(
                         seed.wrapping_add(i as u32),
                         template.is_none(),
                     );
+                    if points != 0 {
+                        roots.push(h.anchors[i], h.weights[i], points)?;
+                    }
                 }
                 if let Some(page) = template {
                     let vertex = device.create_buffer_init(&gpu::util::BufferInitDescriptor {
@@ -208,6 +219,10 @@ fn build(
                     if complete {
                         ribbons.insert(h.points, pages[before].clone());
                     }
+                }
+                // Shared index buffers do not imply shared skin attachments.
+                if let Some(page) = pages.get_mut(before) {
+                    page.walk_roots = Some(roots.take());
                 }
             } else if let Some(page) = resident.iter().find(|p| p.fibre == key) {
                 // wgpu handles share the original allocations. Fully clipped chunks
@@ -277,6 +292,27 @@ mod tests {
             r.read_rgba().unwrap()
         };
         let original = render(&mut renderer);
+        let mut total = 0;
+        let mut helpers = 0;
+        for page in renderer.pages.iter().filter(|p| p.bit == HAIR) {
+            let (region, start) = page.fibre.unwrap();
+            let h = &body.hair[region];
+            let count = CHUNK_GUIDES.min(h.anchors.len() - start);
+            let roots = page.walk_roots.as_ref().unwrap();
+            assert_eq!(roots.len(), 3 * count + 1);
+            assert_eq!(roots[0] as usize, h.points);
+            for i in 0..count {
+                let guide = start + i;
+                let (ids, w) = roots::decode(roots, i * h.points);
+                assert_eq!(ids, h.anchors[guide]);
+                helpers += usize::from(ids[0] < 8);
+                for (actual, source) in w.into_iter().zip(h.weights[guide]) {
+                    assert!((actual - source).abs() < 0.000031);
+                }
+            }
+            total += count;
+        }
+        assert_eq!((total, helpers), (204_380, 11));
         let mut unique: Vec<_> = renderer
             .pages
             .iter()
@@ -298,12 +334,9 @@ mod tests {
         let banks = ["Cheeks", "Jaw and chin", "Upper lip"];
         renderer.replace_groom_regions(&body.hair, &banks).unwrap();
         for p in before {
-            assert!(
-                renderer
-                    .pages
-                    .iter()
-                    .any(|q| q.vertex == p.vertex && q.index == p.index)
-            );
+            assert!(renderer.pages.iter().any(|q| q.vertex == p.vertex
+                && q.index == p.index
+                && q.walk_roots == p.walk_roots));
         }
         let active = render(&mut renderer);
         assert!(active != original);
@@ -346,6 +379,28 @@ mod tests {
         assert_eq!(batch.vertices.len(), 4);
         assert_eq!(batch.indices.len(), 6);
         assert_eq!(batch.vertices[2][2], tip[2].to_bits());
+    }
+
+    #[test]
+    fn mixed_trim_and_collapsed_guides_keep_both_ribbon_sides_attached() {
+        let mut batch = Batch::default();
+        let mut roots = roots::Roots::default();
+        for (i, end) in [2, 1, 5, 3].into_iter().enumerate() {
+            let points: [_; 5] = std::array::from_fn(|p| [p.min(end - 1) as f32, 0., 0.]);
+            let active = strand(&mut batch, &points, &[0.00003; 5], 0.4, 0, true);
+            if active != 0 {
+                roots
+                    .push([8 + i as u32, 12, 13], [1., 0., 0.], active)
+                    .unwrap();
+            }
+        }
+        let table = roots.take();
+        let expected = [8, 8, 10, 10, 10, 10, 10, 11, 11, 11];
+        assert_eq!(batch.vertices.len(), 2 * expected.len());
+        for vertex in 0..batch.vertices.len() {
+            let (ids, _) = roots::decode(&table, vertex / 2);
+            assert_eq!(ids, [expected[vertex / 2], 12, 13]);
+        }
     }
 
     #[test]

@@ -6,6 +6,8 @@ The hybrid studio opens with the same mesh detail selected in the toolbar. Four 
 
 **Layers** streams the required anatomy on first selection. A pending change preserves the last complete view and its camera. Verified static pages stay on the device for immediate reuse until the user changes detail or locks the editor. Changing the detail level replaces the device and reloads the committed selection. The loader limits concurrent compressed page reads to two, verifies each page, rejects duplicate deliveries and retains the original draw order. Source-generated Foot, Hand and Thorax pages are computed only on request. These generators run synchronously per group, so a first skeleton request may still pause briefly.
 
+The first Walk request loads a separate [8,497,604-byte recording](recorded-walk.md). The original skeleton controls drive both the body and the anatomy views. In a bones-only view the renderer skips the body, its rest-space clipping volume and the fabric solve. Loading the walk does not force a download of any internal meshes.
+
 ## Local measurement
 
 One full-detail Edge 159 trial on the fitted study reported the following decimal byte counts. Geometry includes unique WebGPU vertex and index buffers. It excludes frame targets, shaders, browser overhead and CPU storage. Model traffic is encoded response bodies after confirmation, separate from application code and HTTP headers.
@@ -26,6 +28,7 @@ Run the hybrid builder in the [README](../README.md). Use a fresh output folder.
 With the split server running, substitute its local address below.
 
 ~~~powershell
+python scripts/recorded_walk_browser.py --url http://127.0.0.1:8405/
 python scripts/lazy_browser.py --split --url http://127.0.0.1:8405/
 python scripts/layer_switch_browser.py --split --url http://127.0.0.1:8405/
 python scripts/zero_download.py --measure --generated --split --url http://127.0.0.1:8405/

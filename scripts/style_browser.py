@@ -1,0 +1,137 @@
+"""Check in-place appearance, seed replay and motion on the actual WebGPU canvas."""
+import json
+from urllib.parse import urlsplit
+
+from studio_browser import (browser_parser, change_fat, frame_difference, run_browser, verify_replay,
+                            wait_for_design, wait_for_frame, wait_for_preset)
+
+
+def exercise(page, url, split):
+    page.set_default_timeout(45000)
+    errors, reads = [], []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.on("request", lambda req: reads.append(urlsplit(req.url).path))
+    page.goto(url + "#seed=838865")
+    page.check("#age")
+    page.click("#continue")
+    wait_for_design(page, "fat/14")
+    wait_for_preset(page, "skin")
+    page.evaluate("() => window.originalCanvas = document.querySelector('#viewport')")
+    reads.clear()
+
+    def frame():
+        wait_for_frame(page)
+        page.click("#exportToggle")
+        with page.expect_download() as download:
+            page.click('[data-format="png"]')
+        return download.value.path().read_bytes()
+
+    def edit(field, value):
+        page.locator("#" + field).evaluate("""(el,n) => {
+            el.value = n; el.dispatchEvent(new Event('input',{bubbles:true}));
+        }""", value)
+
+    def changed(a, b, field):
+        peak, n = frame_difference(a, b)
+        assert peak > 3 and n > 100, (field, peak, n)
+
+    def settings():
+        page.click("#exportToggle")
+        with page.expect_download() as download:
+            page.click('[data-format="json"]')
+        data = json.loads(download.value.path().read_bytes())
+        assert "motion" not in data
+        return data["controls"]["appearance"]
+
+    def choose(tab):
+        page.click(f'label[for="{tab}"]')
+
+    seed = settings()
+    page.click("#faceSection > summary")
+    page.click("#inspectFace")
+    original = frame()
+    for field in ("faceWidth", "jawWidth", "chinLength", "cheekbones",
+                  "noseWidth", "noseDepth", "browHeight", "eyeSpacing"):
+        old = page.input_value("#" + field)
+        edit(field, 100 if int(old) <= 0 else -100)
+        changed(original, frame(), field)
+        edit(field, old)
+    verify_replay(original, frame())
+    page.click("#skinSection > summary")
+    page.click("#iris1")
+    blue = frame()
+    page.click("#iris5")
+    brown = frame()
+    changed(blue, brown, "iris")
+    edit("freckles", 0)
+    clean = frame()
+    edit("freckles", 100)
+    changed(clean, frame(), "freckles")
+    page.click("#scalpSection > summary")
+    page.click("#cut0")
+    assert page.text_content("#scalpStrands") == "0"
+    previous = frame()
+    for control in ("cut1", "cut2", "cut3", "pigment1", "pigment5"):
+        page.click("#" + control)
+        assert int(page.text_content("#scalpStrands").replace(",", "")) > 50000
+        current = frame()
+        changed(previous, current, control)
+        previous = current
+
+    page.click("#garmentSection > summary")
+    page.click("#showBody")
+    page.click("#knit0")
+    page.click("#dye0")
+    previous = frame()
+    for control in ("knit1", "knit2", "dye4"):
+        page.click("#" + control)
+        current = frame()
+        changed(previous, current, control)
+        previous = current
+    look = settings()
+    assert (look["haircut"], look["pigment"], look["knit"], look["dye"]) == (3, 5, 2, 4)
+    assert (look["iris"], look["freckles"]) == (5, 100)
+
+    page.click("#side")
+    at_rest = frame()
+    choose("viewMotion")
+    page.wait_for_function("() => Number(document.querySelector('#motionScrub').value)>0")
+    page.click("#motionPlay")
+    assert page.get_attribute("#motionPanel", "data-state") == "paused"
+    page.select_option("#motionSpeed", "0.5")
+    for name in ("motionWalk", "motionIdle", "motionLook"):
+        choose(name)
+        edit("motionScrub", 0.34)
+        first = frame()
+        changed(at_rest, first, name)
+        edit("motionScrub", 0.78)
+        changed(first, frame(), name)
+        edit("motionScrub", 0.34)
+        verify_replay(first, frame())
+    choose("viewLayers")
+    verify_replay(first, frame())
+    choose("viewSimulation")
+    verify_replay(at_rest, frame())
+    if not page.is_visible("#inspectBeard"):
+        page.locator("#simulation > details").filter(has=page.locator("#inspectBeard")).locator("summary").first.click()
+    page.click("#inspectBeard")
+    wait_for_preset(page, "skin")
+    model_reads = [path for path in reads if path.startswith("/local/")]
+    assert model_reads == (["/local/bake/walk.bin"] if split else []), model_reads
+    change_fat(page, 32)
+    assert settings() == look
+    page.click("#front")
+    page.click("#applySeed")
+    wait_for_design(page, "fat/14")
+    assert settings() == seed
+    verify_replay(original, frame())
+    assert page.evaluate("() => originalCanvas === document.querySelector('#viewport')")
+    assert not errors, errors
+    print("Appearance controls, three motion clips, body edit and seed replay passed.")
+
+
+if __name__ == "__main__":
+    parser = browser_parser(__doc__)
+    parser.add_argument("--split", action="store_true")
+    args = parser.parse_args()
+    run_browser(args, exercise, args.split)

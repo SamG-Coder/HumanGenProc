@@ -38,14 +38,27 @@ fn unit(n:vec3f) -> vec3f {
     return n * inverseSqrt(max(dot(n,n),1e-12));
 }
 
-@vertex fn vs(@location(0) position: vec3f, @location(1) normal: vec4f,
+@vertex fn vs(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index) binding_id: u32,
+              @location(0) position: vec3f, @location(1) normal: vec4f,
               @location(2) colour: vec4f, @location(3) params: vec4f) -> Vertex {
     let view = mat3x3f(camera.right.xyz, camera.up.xyz, camera.eye.xyz);
     var out: Vertex;
     out.rest = position;
     out.material = u32(round(colour.w * 255.));
     let shaped = portrait(position, normal.xyz, out.material, camera.shape, camera.features);
-    let posed = pose_vertex(shaped.position, shaped.normal, out.material, normal.w);
+    var posed: PosedVertex;
+    if camera.motion.x == 2. && binding_id == 2u {
+        let panel = fitted_cloth[vertex_id];
+        posed = PosedVertex(panel.position.xyz,panel.normal.xyz);
+    } else if camera.motion.x == 2. && binding_id == 4u {
+        let id = u32(round(params.b*255.)) | (u32(round(params.a*255.)) << 8u)
+            | (u32(round(normal.w*127.)) << 16u);
+        posed = apply_recorded(shaped.position, shaped.normal, deformations[id]);
+    } else if camera.motion.x == 2. {
+        posed = recorded_vertex(shaped.position, shaped.normal, binding_id, vertex_id);
+    } else {
+        posed = pose_vertex(shaped.position, shaped.normal, out.material, select(0.,normal.w,out.material == 10u));
+    }
     let p = (posed.position - camera.origin.xyz) * view;
     out.normal = posed.normal * view;
     out.colour = colour.rgb;
@@ -56,6 +69,7 @@ fn unit(n:vec3f) -> vec3f {
         out.params.g = f32(packed >> 4u)/15.;
         out.params.b = (round(params.b*255.)*16. + f32(packed & 15u))/4095.;
     }
+    if out.material == 1u { out.fibre.x = normal.w; }
     out.world = posed.position;
     let scale = vec2f(camera.right.w,camera.up.w);
     var xy = p.xy * scale;
@@ -79,7 +93,8 @@ fn unit(n:vec3f) -> vec3f {
     // Original tissue boxes are only fitting landmarks. Never shade their
     // surfaces or the interior of the protected volume under the underwear.
     if v.material == 0u || v.material == 9u { discard; }
-    if v.material != 10u && camera.guard_high.y>0. &&
+    let arm = v.material == 1u && v.fibre.x > 0.999;
+    if !arm && v.material != 10u && camera.guard_high.y>0. &&
         v.rest.y>camera.guard_low.y+0.015 && v.rest.y<camera.guard_high.y-0.015 &&
         all(v.rest.xz>=camera.guard_low.xz) && all(v.rest.xz<=camera.guard_high.xz) { discard; }
     let n = unit(v.normal);

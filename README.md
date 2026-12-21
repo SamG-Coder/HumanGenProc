@@ -1,12 +1,12 @@
 # HumanGenProc
 
-HumanGenProc is a Rust and WebGPU studio for designing adult male characters. Rust handles the browser editor, model changes, WebMCP commands, export, compression and local server. The web page uses HTML, CSS, a JavaScript loader and generated WebAssembly bindings. The native viewer shares the renderer. Both use fitted opaque boxer briefs.
+HumanGenProc is a Rust and WebGPU studio for designing adult male characters. Rust handles the browser editor, model changes, WebMCP commands, export, compression and local server. The web page uses HTML, CSS, a JavaScript loader and generated WebAssembly bindings. The native viewer shares the renderer. Body views use fitted opaque boxer briefs. Isolating only bones reveals the entire skeleton.
 
 ## Working with the character
 
 The browser opens the **Exterior** view at the selected detail level. The first frame contains the skin, hair, fitted briefs and eyes. Body fat changes the outside shape even with internal anatomy hidden. In **Layers**, choose individual tissues, Skeleton, Bones & muscles, Organs or Full assembly. The last complete view stays on screen while the requested geometry loads. A detail change starts a new renderer. Changing a seed reuses the canvas and device.
 
-**Design** changes eight face proportions, pigmentation, eye colour, grooming and garment style. The original face is the neutral setting. **Motion** previews Walk, Idle and Look, with pause, scrubbing, speed and loop controls. Return to Design to restore the rest pose. Motion previews use the editor's skeletal transforms and a fitted skinning field. They do not add a baked animation to the reference rig export.
+**Design** changes eight face proportions, pigmentation, eye colour, grooming and garment style. The original face is the neutral setting. **Motion** previews Walk, Idle and Look, with pause, scrubbing, speed and loop controls. Return to Design to restore the rest pose. The hybrid studio streams the [recorded walk](docs/recorded-walk.md) from the original skeleton on first use. Switch between Skeleton and Exterior in Layers to inspect the same pose. Idle and Look use authored previews. Motion previews leave the reference rig export unchanged.
 
 Open `#reference` for the original character in Exterior or `#assembly` to check all 26 layers. Use `#seed=838865` to replay one preset.
 
@@ -18,7 +18,7 @@ The [procedural anatomy experiment](docs/generated-anatomy.md) builds 200 skelet
 
 ## Hybrid browser build
 
-Use [the hybrid builder](scripts/build_hybrid.py) for the smaller initial download. It needs the calibrated private study files. To reuse an installed generated package with the registered head, run the following from the checkout after installing the Rust WebAssembly target and wasm-bindgen CLI as below.
+Use [the hybrid builder](scripts/build_hybrid.py) for the smaller initial download. It needs the calibrated private study files and the [verified walk table](docs/recorded-walk.md#rebuild-the-private-recording). Pass `--walk path/to/walk.bin` to reuse that table from an installed split studio. To reuse an installed generated package with the registered head, run the following from the checkout after installing the Rust WebAssembly target and wasm-bindgen CLI as below.
 
 ~~~powershell
 python scripts/build_hybrid.py .local/hybrid --from-bake .local/column-lto

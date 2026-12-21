@@ -31,7 +31,13 @@ enum Route<'a> {
 fn baked_file(name: &str) -> bool {
     if matches!(
         name,
-        "edit.bin" | "eyes.bin" | "exterior.bin" | "adipose.bin" | "full.json" | "viewport.json"
+        "edit.bin"
+            | "eyes.bin"
+            | "walk.bin"
+            | "exterior.bin"
+            | "adipose.bin"
+            | "full.json"
+            | "viewport.json"
     ) {
         return true;
     }

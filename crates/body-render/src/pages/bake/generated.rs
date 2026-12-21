@@ -306,6 +306,7 @@ fn pack_chunk(
         }
         slices.push(Slice {
             chunk: index,
+            first_index: 0,
             start: start as u64,
             indices: indices as u64,
             end: end as u64,
@@ -350,9 +351,11 @@ impl Renderer {
                     usage: gpu::BufferUsages::VERTEX | gpu::BufferUsages::INDEX,
                     contents: &contents,
                 });
-            for (draw, slice) in chunk.pages.iter().zip(slices).rev() {
+            for (page, (draw, mut slice)) in chunk.pages.iter().zip(slices).enumerate().rev() {
+                slice.first_index = stream.manifest.layer_index(index, page);
                 pending.push(Page {
                     fibre: None,
+                    walk_roots: None,
                     vertex: buffer.clone(),
                     index: buffer.clone(),
                     index_format: gpu::IndexFormat::Uint16,

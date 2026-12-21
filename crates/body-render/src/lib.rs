@@ -1,7 +1,8 @@
-//! Full pinned rest assembly, with mandatory opaque privacy coverage.
+//! Full pinned rest assembly, with opaque coverage in every soft tissue view.
 mod appearance;
 pub mod motion;
 mod pages;
+mod recorded;
 pub use appearance::{Appearance, Pose};
 use glam::Vec3;
 use gpu::{BufferUsages as Usage, TextureFormat as Format};
@@ -21,6 +22,13 @@ use wgpu as gpu;
 const DEPTH: Format = Format::Depth32Float;
 const LINEAR: Format = Format::Rgba16Float;
 const SAMPLES: u32 = 4;
+
+/// Only skeletal layers in the pinned 26-layer inventory. Never infer this
+/// from the absence of skin alone, since other soft tissue may be enabled.
+pub const fn bones_only(mask: u32) -> bool {
+    const SKELETAL: u32 = ((1 << 11) - 1) | (3 << 23);
+    mask != 0 && mask & !SKELETAL == 0
+}
 
 /// Geometry source for a verified assembly. Both choices retain every hair guide.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -135,6 +143,7 @@ pub struct Renderer {
     camera: gpu::Buffer,
     appearance: Appearance,
     pose: Pose,
+    recorded: recorded::Walk,
     haircut: pages::haircut::Haircut,
     optics: Vec<pages::Page>,
     targets: Targets,
@@ -300,6 +309,10 @@ impl Renderer {
             "\n",
             include_str!("motion.wgsl"),
             "\n",
+            include_str!("recorded.wgsl"),
+            "\n",
+            include_str!("recorded/fabric.wgsl"),
+            "\n",
             include_str!("knit.wgsl"),
             "\n",
             include_str!("colour.wgsl"),
@@ -320,6 +333,8 @@ impl Renderer {
             usage: Usage::UNIFORM | Usage::COPY_DST,
             mapped_at_creation: false,
         });
+        let mut recorded = recorded::Walk::new(&device, &shader);
+        recorded.set_state(body.state_key());
         let make = |blended: bool| -> Pipeline {
             let descriptor = gpu::RenderPipelineDescriptor {
                 label: Some("body"),
@@ -363,14 +378,7 @@ impl Renderer {
                 cache: None,
             };
             let pipeline = device.create_render_pipeline(&descriptor);
-            let group = device.create_bind_group(&gpu::BindGroupDescriptor {
-                label: None,
-                layout: &pipeline.get_bind_group_layout(0),
-                entries: &[gpu::BindGroupEntry {
-                    binding: 0,
-                    resource: camera.as_entire_binding(),
-                }],
-            });
+            let group = recorded::group(&device, &pipeline, &camera, &recorded);
             Pipeline { pipeline, group }
         };
         let surfaces = make(false);
@@ -420,6 +428,7 @@ impl Renderer {
             camera,
             appearance: Appearance::default(),
             pose: Pose::Rest,
+            recorded,
             haircut,
             optics: Vec::new(),
             targets,
@@ -447,6 +456,7 @@ impl Renderer {
         self.haircut = pages::haircut::Haircut::bind(body, &self.display)?;
         self.pose = Pose::Rest;
         self.pages = pages::build_pages(&self.device, body, None, &self.display)?;
+        self.recorded.set_state(body.state_key());
         Ok(self)
     }
 
@@ -556,8 +566,9 @@ impl Renderer {
         let shift = up * (2. * pan[1] / camera[1][3]) - right * (2. * pan[0] / camera[0][3]);
         let origin = Vec3::from_slice(&camera[3]) + shift;
         camera[3][..3].copy_from_slice(&origin.to_array());
-        let scene = self.appearance.scene(
-            self.pose,
+        let captured = matches!(self.pose, Pose::Walk(_)) && self.has_walk();
+        let mut scene = self.appearance.scene(
+            if captured { Pose::Rest } else { self.pose },
             [
                 camera[0],
                 camera[1],
@@ -568,10 +579,26 @@ impl Renderer {
                 Vec3::from(self.bounds[1]).extend(0.).to_array(),
             ],
         );
+        let skeleton = bones_only(mask);
+        if skeleton {
+            // No body surface is drawn. Preserve every bone fragment, including
+            // femoral heads and iliac crests inside the rest fitting bounds.
+            scene[6] = [0.; 4];
+        }
+        if captured {
+            scene[13] = [2., (self.recorded.composition - 12) as f32 / 20., 0., 0.];
+        }
         self.queue
             .write_buffer(&self.camera, 0, bytemuck::cast_slice(&scene[..]));
 
         let mut encoder = self.device.create_command_encoder(&Default::default());
+        if captured && let Pose::Walk(time) = self.pose {
+            if skeleton {
+                self.prepare_bones(time);
+            } else {
+                self.prepare_walk(time, &mut encoder);
+            }
+        }
         {
             let mut pass = encoder.begin_render_pass(&gpu::RenderPassDescriptor {
                 label: Some("body preview"),
@@ -600,6 +627,7 @@ impl Renderer {
                 pass.set_pipeline(&pipeline.pipeline);
                 pass.set_bind_group(0, &pipeline.group, &[]);
                 // The full neural layer already contains the exact same optical surfaces.
+                let mut next_root = 0;
                 let eyes = self.optics.iter().rev().filter(|_| mask & (1 << 17) == 0);
                 for page in self
                     .pages
@@ -608,7 +636,8 @@ impl Renderer {
                     .chain(eyes)
                     .chain(self.haircut.page())
                 {
-                    if (page.bit == HAIR || page.transparent) != blended
+                    if (page.bit == 0 && skeleton)
+                        || (page.bit == HAIR || page.transparent) != blended
                         || (page.bit != 0 && mask & page.bit == 0)
                     {
                         continue;
@@ -626,7 +655,15 @@ impl Renderer {
                         pass.set_vertex_buffer(0, page.vertex.slice(..));
                         pass.set_index_buffer(page.index.slice(..), page.index_format);
                     }
-                    pass.draw_indexed(0..page.count, 0, 0..1);
+                    if captured && self.recorded.draw_bone_page(&mut pass, page) {
+                        continue;
+                    }
+                    let id = if captured {
+                        recorded::draw_id(page, &mut next_root)
+                    } else {
+                        0
+                    };
+                    pass.draw_indexed(0..page.count, 0, id..id + 1);
                 }
             }
         }
@@ -765,6 +802,18 @@ mod tests {
     }
 
     #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn bone_isolation_is_exclusive_to_the_skeleton() {
+        let bones = ((1 << 11) - 1) | (3 << 23);
+        assert!(bones_only(bones));
+        assert!(!bones_only(0));
+        for layer in 0..26 {
+            let bit = 1 << layer;
+            assert_eq!(bones_only(bones | bit), bit & bones != 0);
+            assert_eq!(bones_only(bit), bit & bones != 0);
+        }
+    }
+
     #[test]
     #[ignore = "requires private Blender assembly, material samples and wgpu"]
     fn lod_geometry_and_guard() {
@@ -905,8 +954,8 @@ mod tests {
             gpu.draw(yaw, pitch, 1., mask).unwrap();
             let pixels = gpu.read_rgba().unwrap();
             // Limbs can occlude the shorts from the side. Test its centre with
-            // all masks except when a nearer limb is visible.
-            if yaw != std::f32::consts::FRAC_PI_2 || mask == 0 {
+            // all covered masks except when a nearer limb is visible.
+            if !bones_only(mask) && (yaw != std::f32::consts::FRAC_PI_2 || mask == 0) {
                 for y in 427..439 {
                     for x in 241..252 {
                         let offset = 4 * (y * 480 + x);

@@ -88,6 +88,12 @@ async fn fetch(signal: &AbortSignal, name: &str, max: usize) -> Result<Uint8Arra
     Err(format!("Could not read model stream ({name})."))
 }
 
+#[cfg(feature = "exterior")]
+pub(super) async fn walk(signal: &AbortSignal) -> Result<Vec<u8>, String> {
+    let data = fetch(signal, "bake/walk.bin", 16 * 1024 * 1024).await?;
+    Ok(data.to_vec())
+}
+
 async fn binary(signal: &AbortSignal, name: &str, size: usize) -> Result<Vec<u8>, String> {
     let data = fetch(signal, name, size + human_capture_codec::OVERHEAD).await?;
     decode(data, size)

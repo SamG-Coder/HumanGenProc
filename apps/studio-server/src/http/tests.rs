@@ -25,6 +25,7 @@ fn requires_exact_host_and_same_origin_private_intent() {
         "/local/fat/32.bin",
         "/local/bake/edit.bin",
         "/local/bake/eyes.bin",
+        "/local/bake/walk.bin",
         "/local/bake/exterior.bin",
         "/local/bake/adipose.bin",
         "/local/bake/exterior-13.bin",
@@ -85,6 +86,7 @@ fn only_editor_assets_are_routable() {
     for name in [
         "edit.bin",
         "eyes.bin",
+        "walk.bin",
         "exterior.bin",
         "adipose.bin",
         "full.json",
@@ -104,6 +106,11 @@ fn only_editor_assets_are_routable() {
         "/local/eyes.bin",
         "/local/bake/eyes.bin:stream",
         "/local/bake/eyes/up.bin",
+        "/walk.bin",
+        "/local/walk.bin",
+        "/local/bake/walk.bin:stream",
+        "/local/bake/walk/1.bin",
+        "/local/bake/walk-14.bin",
         "/local/bake/adipose-013.bin",
         "/local/bake/exterior-13.bin:stream",
         "/local/bake/adipose/13.bin",
@@ -128,6 +135,7 @@ fn only_editor_assets_are_routable() {
         );
     }
     assert_eq!(content_type("human_host_bg.wasm"), "application/wasm");
+    assert_eq!(content_type("walk.bin"), "application/octet-stream");
 }
 
 #[test]

@@ -171,6 +171,14 @@ pub(super) fn sync(view: &View) {
             "visible",
             &format!("{} / 26 visible", view.mask.count_ones()),
         );
+        text(
+            "privacyStatus",
+            if human_body_render::bones_only(view.mask) {
+                "Skeleton"
+            } else {
+                "Boxer briefs"
+            },
+        );
         for (id, bits) in bar.presets {
             pressed(id, view.mask == bits);
         }

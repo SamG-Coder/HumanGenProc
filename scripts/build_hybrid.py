@@ -2,9 +2,10 @@
 
 python scripts/build_hybrid.py .local/hybrid
 python scripts/build_hybrid.py .local/hybrid --from-bake .local/column-lto
+python scripts/build_hybrid.py .local/rebuilt --from-bake .local/hybrid --walk .local/hybrid/bake/walk.bin
 python scripts/build_hybrid.py .local/combined --from-bake .local/hybrid --combined
 
-By default the studio loads exterior surfaces first and requests adipose data on demand.
+The split studio loads exterior surfaces first and requests adipose and walk data on demand.
 Keep the complete output private. Run human-studio-server from the new package.
 """
 import argparse
@@ -38,6 +39,10 @@ FITTED = {
 EYE_GEOMETRY = "c8a33bd6aee734377a44b4b5860ccb4ddf66f139704764f214fa330dd7eb29b1"
 EYE_BYTES = 71_718
 EYE_STREAM = "fb54c6ab77c96bc83866cbc4edb1f1230f901056f1b07057a6204dc9a347b90a"
+# The source walk is a separate private Blender capture, independent of
+# the fitted bake and its compressed streams. It is served byte for byte.
+WALK_BYTES = 8_497_604
+WALK_STREAM = "dcd13d31749413c89ad42b9f7a616d766b4aa31d56d7d4ab893400b9143c9604"
 # Decoded sizes for the rest template and each of the 20 composition recipes.
 SPLIT_SIZES = {"exterior": (8_533_749, 1_695_132), "adipose": (3_206_624, 3_194_376)}
 SPLIT_STREAMS = "fc5610666ea8ea78cbe5e98e8474f3dbff31c60990d48b716288d83dac5a2994"
@@ -96,6 +101,11 @@ def copy_bake(source, package):
         shutil.copyfile(path, package / path.relative_to(source))
 
 
+def check_walk(path):
+    require(path.is_file() and path.resolve() == path and path.stat().st_size == WALK_BYTES
+            and digest(path) == WALK_STREAM, f"Missing or invalid source walk.bin at {path}")
+
+
 def cargo(*args):
     # Use the paths Cargo actually built, including with CARGO_TARGET_DIR set.
     result = subprocess.run(["cargo", "build", "--locked", "--message-format=json-render-diagnostics", *args],
@@ -152,6 +162,11 @@ def check_edit_streams(package, *, combined):
 
 def check_install(work, package, baker, *, combined):
     check_edit_streams(package, combined=combined)
+    walk = package / "bake/walk.bin"
+    if combined:
+        require(not os.path.lexists(walk), "Unexpected walk.bin in a combined studio")
+    else:
+        check_walk(walk)
     # Older packages have no eye stream. Always use the newly installed one.
     eyes = package / "bake/eyes.bin"
     require(eyes.is_file() and eyes.resolve() == eyes and eyes.stat().st_size == EYE_BYTES
@@ -186,7 +201,7 @@ def require_new(output):
     require(not os.path.lexists(output), f"Choose a new output directory. Already exists {output}")
 
 
-def build(output, *, from_bake=None, controls=None, fields=None, combined=False):
+def build(output, *, from_bake=None, controls=None, fields=None, walk=None, combined=False):
     require_new(output)
     output = output.resolve()
     if from_bake is not None:
@@ -205,6 +220,10 @@ def build(output, *, from_bake=None, controls=None, fields=None, combined=False)
         with fields.open("rb") as stream:
             require(stream.read(12) == b"HGPCAP01" + (547_137).to_bytes(4, "little"),
                     "Expected the calibrated surface fields")
+    require(not combined or walk is None, "--walk cannot be combined with --combined")
+    if not combined:
+        walk = Path(os.path.abspath(walk or LOCAL / "skeleton-original/walk.bin"))
+        check_walk(walk)
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".hybrid-", dir=output.parent) as scratch:
         work = Path(scratch)
@@ -219,6 +238,8 @@ def build(output, *, from_bake=None, controls=None, fields=None, combined=False)
         if not combined:
             install.append("--split-adipose")
         subprocess.run(install, cwd=work, check=True)
+        if not combined:
+            shutil.copyfile(walk, package / "bake/walk.bin")
         private_files(package, reused=from_bake is not None)
         check_install(work, package, baker, combined=combined)
         if os.name == "posix":
@@ -233,6 +254,7 @@ def main():
     parser.add_argument("output", type=Path, help="New private package directory")
     parser.add_argument("--from-bake", type=Path, help="Reuse a fitted generated studio's private files")
     parser.add_argument("--combined", action="store_true", help="Load exterior and adipose data together")
+    parser.add_argument("--walk", type=Path, help="Private Blender walk (default .local/skeleton-original/walk.bin)")
     parser.add_argument("--controls", type=Path, help="Material archive (default .local/material-controls.hgp)")
     parser.add_argument("--fields", type=Path, help="Calibrated .local/reference.hgf or .local/surf-calibrated.hgf")
     args = parser.parse_args()

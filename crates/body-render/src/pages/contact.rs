@@ -154,5 +154,47 @@ pub(super) fn project(
     Ok(points)
 }
 
+// The contact mapping gives T09 ids for both shells. T02 uses a single
+// polygon slot, so iterate faces in the same order as prepare(). The
+// draw emits 266,192 unique source ids (six loose vertices are unused).
+pub(super) fn stamp_skin_ids(body: &Assembly, batch: &mut super::Batch) -> Result<(), String> {
+    let fat = &body.meshes[57];
+    let skin = &body.meshes[1652];
+    if fat.vertices.len() != 2 * COUNT
+        || skin.vertices.len() != 134_709
+        || !fat.material_slots.windows(2).all(|pair| pair[0] == pair[1])
+    {
+        return Err("Changed T02 walk binding".into());
+    }
+    let ids = anchors(&skin.vertices, &fat.vertices[..COUNT])?;
+    let mut seen = vec![false; 2 * COUNT];
+    let mut output = batch.vertices.iter_mut();
+    for &index in fat.triangles.iter().flatten() {
+        let i = index as usize;
+        if std::mem::replace(&mut seen[i], true) {
+            continue;
+        }
+        let vertex = output.next().ok_or("Short T02 page")?;
+        if i % COUNT < 8 {
+            continue;
+        } // untouched fitting helpers
+        let id = ids[i % COUNT] as u32;
+        let [a, b, hi, _] = id.to_le_bytes();
+        // T02 uses normal.xyz and params.rg only. Store the 18-bit
+        // source id in normal.w (0..2 snorm8) and params.ba (unorm8).
+        let mut n = vertex[3].to_ne_bytes();
+        let mut params = vertex[5].to_ne_bytes();
+        n[3] = hi;
+        params[2] = a;
+        params[3] = b;
+        vertex[3] = u32::from_ne_bytes(n);
+        vertex[5] = u32::from_ne_bytes(params);
+    }
+    if output.next().is_some() {
+        return Err("Long T02 page".into());
+    }
+    Ok(())
+}
+
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests;

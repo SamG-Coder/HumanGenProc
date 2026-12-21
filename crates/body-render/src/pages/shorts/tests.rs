@@ -1,6 +1,10 @@
 use super::{fit::Contour, *};
 use std::collections::BTreeSet;
 
+#[cfg(not(target_arch = "wasm32"))]
+#[path = "binding.rs"]
+mod binding;
+
 fn oval(x: f32, z: f32, width: f32, depth: f32) -> Contour {
     let points: [Vec3; 120] = std::array::from_fn(|i| {
         let (s, c) = (TAU * i as f32 / 120.).sin_cos();

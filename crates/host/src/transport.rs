@@ -53,6 +53,7 @@ pub(crate) struct Playback {
     pub(crate) looping: bool,
     state: State,
     clock: Option<Clock>,
+    waiting_for_walk: bool,
 }
 
 impl Default for Playback {
@@ -64,12 +65,31 @@ impl Default for Playback {
             looping: true,
             state: State::Design,
             clock: None,
+            waiting_for_walk: false,
         }
     }
 }
 
 impl Playback {
+    fn needs_walk(&self) -> bool {
+        self.clip == Clip::Walk && matches!(self.state, State::Playing | State::Paused)
+    }
+
+    // Retain play/pause intent and the latest scrub position while a new
+    // device acquires the walk. No frame can use a substitute animation.
+    #[cfg(any(feature = "exterior", test))]
+    pub(crate) fn wait_for_walk(&mut self, installed: bool) -> bool {
+        self.waiting_for_walk = !installed && self.needs_walk();
+        if self.waiting_for_walk {
+            self.suspend();
+        }
+        self.waiting_for_walk
+    }
+
     pub(crate) fn state(&self) -> &'static str {
+        if self.waiting_for_walk {
+            return "loading";
+        }
         match self.state {
             State::Design | State::Rest => "rest",
             State::Playing => "playing",
@@ -81,7 +101,14 @@ impl Playback {
         self.state == State::Playing
     }
 
+    pub(crate) fn advancing(&self) -> bool {
+        self.playing() && !self.waiting_for_walk
+    }
+
     pub(crate) fn frame(&self) -> (u8, f32) {
+        if self.waiting_for_walk {
+            return (0, 0.);
+        }
         match self.state {
             State::Design | State::Rest => (0, 0.),
             State::Playing | State::Paused => (self.clip as u8, self.phase as f32),
@@ -95,6 +122,7 @@ impl Playback {
     fn seek(&mut self, state: State, phase: f64) {
         self.state = state;
         self.phase = phase;
+        self.waiting_for_walk &= self.needs_walk();
         self.suspend();
     }
 
@@ -143,7 +171,7 @@ impl Playback {
     }
 
     pub(crate) fn tick(&mut self, timestamp_ms: f64, duration_seconds: f64) {
-        if !self.playing()
+        if !self.advancing()
             || !timestamp_ms.is_finite()
             || !duration_seconds.is_finite()
             || duration_seconds <= 0.
@@ -177,6 +205,60 @@ impl Playback {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn loading_walk_keeps_the_last_seek_and_starts_the_clock_at_first_draw() {
+        let mut p = Playback::default();
+        assert!(!p.wait_for_walk(false));
+        p.motion();
+        assert!(p.wait_for_walk(false));
+        assert!(!p.advancing());
+        p.tick(0., 2.);
+        p.tick(500., 2.);
+        assert_eq!((p.state(), p.phase, p.frame()), ("loading", 0., (0, 0.)));
+        p.scrub(0.34);
+        assert!(p.wait_for_walk(false));
+        assert_eq!(p.frame(), (0, 0.));
+        assert!(!p.wait_for_walk(true));
+        assert_eq!((p.state(), p.frame()), ("paused", (1, 0.34)));
+        p.toggle();
+        p.tick(1000., 2.);
+        p.tick(1200., 2.);
+        assert_eq!(p.frame(), (1, 0.44));
+
+        // A new detail device needs a new read. No elapsed load time
+        // should be added even when the clip had already been playing.
+        assert!(p.wait_for_walk(false));
+        p.tick(1800., 2.);
+        assert!(!p.wait_for_walk(true));
+        p.tick(2000., 2.);
+        assert_eq!(p.frame(), (1, 0.44));
+    }
+
+    #[test]
+    fn a_cancelled_or_failed_walk_never_overrides_a_later_clip() {
+        let mut p = Playback::default();
+        p.motion();
+        assert!(p.wait_for_walk(false));
+        p.design();
+        assert!(!p.wait_for_walk(false));
+        assert_eq!((p.state(), p.frame()), ("rest", (0, 0.)));
+        p.motion();
+        assert!(p.wait_for_walk(false));
+        p.stop();
+        assert!(!p.wait_for_walk(false));
+        assert_eq!(p.state(), "rest");
+        p.toggle();
+        assert!(p.wait_for_walk(false));
+        for clip in [Clip::Idle, Clip::Look] {
+            p.start(clip);
+            assert!(!p.wait_for_walk(false));
+            assert_eq!((p.state(), p.frame()), ("playing", (clip as u8, 0.)));
+        }
+        p.start(Clip::Walk);
+        assert!(!p.wait_for_walk(true));
+        assert!(p.advancing());
+    }
 
     #[test]
     fn design_returns_to_rest_and_remembers_the_clip() {

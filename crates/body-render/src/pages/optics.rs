@@ -74,6 +74,7 @@ impl Renderer {
             rest = remaining;
             pages.push(Page {
                 fibre: None,
+                walk_roots: None,
                 baked: None,
                 vertex: buffer(gpu::BufferUsages::VERTEX, vertex),
                 index: buffer(gpu::BufferUsages::INDEX, index),

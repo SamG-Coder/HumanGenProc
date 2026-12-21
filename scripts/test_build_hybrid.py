@@ -39,6 +39,9 @@ class HybridTests(unittest.TestCase):
             for n in range(13, 33):
                 pack.writestr(f"fat/{n}.bin", b"recipe")
         self.eyes = b"HGPMES02" + (242_496).to_bytes(4, "little") + b"compressed eye data"
+        self.walk = self.root / "skeleton-original/walk.bin"
+        self.walk.parent.mkdir()
+        self.walk.write_bytes(b"private walk fixture")
         self.split = {}
         for part, rest, recipe in (("exterior", 8_533_749, 1_695_132), ("adipose", 3_206_624, 3_194_376)):
             for n in range(12, 33):
@@ -51,6 +54,7 @@ class HybridTests(unittest.TestCase):
         pins_patch = patch.multiple(hybrid, FITTED=pins, COMPRESSED={signature.hexdigest()},
                                     MODEL=hybrid.digest(model), LOCAL=self.root,
                                     SPLIT_STREAMS=split_signature.hexdigest(),
+                                    WALK_BYTES=self.walk.stat().st_size, WALK_STREAM=hybrid.digest(self.walk),
                                     EYE_BYTES=len(self.eyes), EYE_STREAM=hashlib.sha256(self.eyes).hexdigest())
         pins_patch.start()
         self.addCleanup(pins_patch.stop)
@@ -138,6 +142,7 @@ class HybridTests(unittest.TestCase):
         self.assertEqual((self.source / hybrid.SERVER).read_bytes(), b"old server")
         self.assertFalse((self.output / "old.html").exists())
         self.assertFalse((self.output / "bake/misc.txt").exists())
+        self.assertEqual((self.output / "bake/walk.bin").read_bytes(), self.walk.read_bytes())
         self.assertEqual(len(hybrid.private_files(self.output, reused=True)), 6)
         self.assertEqual(len(self.split), 42)
         self.assertTrue(all((self.output / "bake" / name).is_file() for name in self.split))
@@ -145,13 +150,48 @@ class HybridTests(unittest.TestCase):
 
     def test_combined_host_keeps_only_original_edit_data(self):
         hybrid.build(self.output, from_bake=self.source)
+        self.walk.unlink()
         combined = self.root / "combined"
         self.combined = True
         hybrid.build(combined, from_bake=self.output, combined=True)
         self.assertEqual((combined / "bake/edit.bin").read_bytes(), b"editable")
         self.assertEqual(hybrid.digest(combined / "model.hgp"), hybrid.MODEL)
         self.assertFalse(any((combined / "bake" / name).exists() for name in self.split))
+        self.assertFalse((combined / "bake/walk.bin").exists())
         self.assertTrue(all((self.output / "bake" / name).is_file() for name in self.split))
+
+    def test_walk_override_is_separate_from_the_reused_geometry(self):
+        other = self.root / "explicit.bin"
+        self.walk.rename(other)
+        (self.source / "bake/walk.bin").write_bytes(b"unverified")
+        hybrid.build(self.output, from_bake=self.source, walk=other)
+        self.assertEqual(hybrid.digest(self.output / "bake/walk.bin"), hybrid.WALK_STREAM)
+        self.assertEqual((self.source / "bake/walk.bin").read_bytes(), b"unverified")
+
+    def test_split_requires_exact_walk_before_build(self):
+        for content in (b"x" * hybrid.WALK_BYTES, b"truncated", None):
+            if content is None:
+                self.walk.unlink()
+            else:
+                self.walk.write_bytes(content)
+            with self.subTest(content=content), self.assertRaisesRegex(ValueError, "walk.bin"):
+                hybrid.build(self.output, from_bake=self.source)
+        with self.assertRaisesRegex(ValueError, "--walk"):
+            hybrid.build(self.output, from_bake=self.source, walk=self.walk, combined=True)
+        self.tools.assert_not_called()
+        self.assertFalse(self.output.exists())
+
+    def test_walk_changed_during_build_is_not_published(self):
+        def tamper(*args, **kwargs):
+            result = self.run_tool(*args, **kwargs)
+            if "--web-only" in args[0]:
+                self.walk.write_bytes(b"x" * hybrid.WALK_BYTES)
+            return result
+
+        self.tools.side_effect = tamper
+        with self.assertRaisesRegex(ValueError, "walk.bin"):
+            hybrid.build(self.output, from_bake=self.source)
+        self.assertFalse(self.output.exists())
 
     def test_reject_missing_extra_or_malformed_split_files(self):
         for name, data in (("exterior.bin", None), ("adipose-32.bin", None), ("adipose-12.bin", b"extra"),

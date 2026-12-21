@@ -39,6 +39,7 @@ pub fn layer_names(body: &Assembly) -> Vec<String> {
 #[derive(Clone)]
 pub struct Page {
     fibre: Option<(usize, usize)>,
+    pub(super) walk_roots: Option<std::sync::Arc<[u32]>>,
     pub baked: Option<bake::Slice>,
     pub vertex: gpu::Buffer,
     pub index: gpu::Buffer,
@@ -132,9 +133,14 @@ impl Batch {
         };
         Page {
             fibre: None,
+            walk_roots: None,
             baked: None,
             vertex: upload(
-                gpu::BufferUsages::VERTEX,
+                if bit == 0 {
+                    gpu::BufferUsages::VERTEX | gpu::BufferUsages::STORAGE
+                } else {
+                    gpu::BufferUsages::VERTEX
+                },
                 bytemuck::cast_slice(&self.vertices),
             ),
             index,
@@ -205,6 +211,7 @@ impl crate::Renderer {
         }
         self.haircut = haircut;
         self.pages = pages;
+        self.recorded.set_state(body.state_key());
         self.bounds = bounds;
         Ok(())
     }
@@ -420,7 +427,10 @@ fn surfaces(
                     .as_deref()
                     .filter(|_| mesh.original_slots == mesh.materials.len())
             };
-            let part = prepare(mesh, palette, attrs, offset, fields)?;
+            let mut part = prepare(mesh, palette, attrs, offset, fields)?;
+            if id == 57 && body.state_key().is_none_or(|s| s.starts_with("fat/")) {
+                contact::stamp_skin_ids(body, &mut part)?;
+            }
             for chunk in partition(part, LIMIT) {
                 if chunk.size() > LIMIT {
                     return Err("Object exceeds a 32 MiB page".into());
@@ -598,8 +608,17 @@ fn prepare(
                         fallback
                     };
                 *index = part.vertices.len() as u32;
-                part.vertices
-                    .push(vertex(positions[i], normals[i], c, params));
+                let mut packed = vertex(positions[i], normals[i], c, params);
+                // Only these two original arm strips intersect the guard
+                // at high compositions. The extractor verifies membership
+                // against the source groups. Preserve their hand surfaces.
+                if c[3] == 1
+                    && mesh.layer.starts_with("T09 ")
+                    && matches!(i, 5265..=6362 | 43578..=44937)
+                {
+                    packed[3] |= 127 << 24;
+                }
+                part.vertices.push(packed);
             }
             part.indices.push(*index);
         }
