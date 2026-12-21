@@ -34,6 +34,7 @@ EDIT = "/local/bake/edit.bin"
 BEARD = "/local/beard/guides.bin"
 GENERATED_BITS = {4: "Foot", 5: "Hand", 24: "Thorax"}
 BONE_BITS = {**GENERATED_BITS, 0: "Arm and forearm", 2: "Dentition", 6: "Hyoid bone", 9: "Shoulder girdle"}
+SPINE_BITS = {**BONE_BITS, 10: "Spine"}
 CHUNK = re.compile(r"/local/bake/full-[0-9]{3}\.bin")
 FAT = re.compile(r"/local/fat/(?:1[3-9]|2[0-9]|3[0-2])\.bin")
 FULL = {"meshes": "2,164", "vertices": "12,471,853", "triangles": "24,886,457",
@@ -140,7 +141,7 @@ def dependencies(manifest, sizes, generated=False):
     require(manifest["lod"] == "full", "Wrong detail manifest")
     layers = [{"name": " ".join(row["name"].split()), "files": [], "bytes": 0}
               for row in manifest["inventory"]["layers"]]
-    expected = BONE_BITS if generated == "bones" else GENERATED_BITS
+    expected = {"spine": SPINE_BITS, "bones": BONE_BITS}.get(generated, GENERATED_BITS)
     seen, generated_bits = set(), set()
     for i, chunk in enumerate(manifest["chunks"]):
         path = f"/local/bake/full-{i:03}.bin"
@@ -161,6 +162,8 @@ def dependencies(manifest, sizes, generated=False):
     require(seen == {p for p in sizes if CHUNK.fullmatch(p)}, "Unlisted Full chunk")
     if generated:
         require(generated_bits == expected.keys(), "Missing generated layer in manifest")
+        if generated == "spine":
+            require(len(layers[10]["omittedFiles"]) == 2, "Expected both generated spinal chunks")
         require(BEARD not in sizes, "Generated groom requested the beard pack")
         require({MANIFEST, EDIT, "/local/fat/14.bin"} <= sizes.keys(), "Missing generated studio input")
     shared = {p: n for p, n in sizes.items() if p not in seen}
@@ -389,6 +392,8 @@ def main():
     parser = browser_parser(__doc__)
     parser.add_argument("--measure", action="store_true", help="Allow online baseline model requests for accounting")
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--generated-spine", dest="generated", action="store_const", const="spine",
+                      help="With --measure, require the extended bone layers and both spinal chunks")
     mode.add_argument("--generated-bones", dest="generated", action="store_const", const="bones",
                       help="With --measure, require the extended set of source-generated bone layers")
     mode.add_argument("--generated", action="store_true",

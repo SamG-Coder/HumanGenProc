@@ -6,3 +6,10 @@ members = [
     "crates/life", "crates/skin", "crates/procedural", "crates/resistance",
     "apps/desktop", "apps/compare", "apps/body-desktop", "apps/studio-server", "apps/studio-bake",
 ]
+
+# Cross-crate optimisation keeps the combined geometry generators and
+# renderer inside the same audited WebAssembly budget as the ordinary host.
+[profile.web-procedural]
+inherits = "release"
+lto = "fat"
+codegen-units = 1

@@ -127,9 +127,14 @@ def compare(before, after):
                                          (after / (name + ".png")).read_bytes())
         results[name] = dict(peak=peak, changed_channels=changed)
     (after / "delta.json").write_text(json.dumps(results, indent=2), encoding="utf-8")
-    for name, item in results.items():
-        if name.startswith(("cranium-", "skeleton-")) and item["changed_channels"]:
-            raise ValueError(f"Original skull view changed in {name}: {item}")
+    failures = []
+    for state in ("cranium", "skeleton"):
+        changes = [name for name, item in results.items()
+                   if name.startswith(state + "-") and item["changed_channels"]]
+        print(f"{state} pixel-identical views {len(ANGLES) - len(changes)}/{len(ANGLES)}")
+        failures.extend(changes)
+    if failures:
+        raise ValueError("Bone-only views changed in " + ", ".join(failures))
     for state in ("muscles", "brain", "all"):
         if not results[state + "-side"]["changed_channels"]:
             raise ValueError("Missing correction on " + state)

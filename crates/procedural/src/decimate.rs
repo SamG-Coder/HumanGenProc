@@ -14,7 +14,7 @@ mod polygons;
 mod queue;
 
 use metric::{Quadric, unit};
-use queue::Queue;
+pub(crate) use queue::Queue;
 
 const NONE: u32 = u32::MAX;
 

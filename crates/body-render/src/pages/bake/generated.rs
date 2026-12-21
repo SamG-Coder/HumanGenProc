@@ -143,24 +143,53 @@ fn prepare_bone(layer: usize, inventory: &Layer, bone: Bone) -> Result<Batch, St
     )
 }
 
-// Every rigid layer fits in one 32 MiB batch in the reference writer.
-// Its manifest therefore describes one continuous triangle stream in
-// reverse page order. Prepare one mesh at a time, in original name order.
+// The writer emits batches in order and reverses the pages *within* each
+// batch. Reading all pages backwards therefore consumes the last batch first.
+// Keep the bones inside each batch in their original order. The rigid path
+// has one vertex per source vertex, with no material seam duplication.
+fn reverse_batches<T>(
+    items: &mut [T],
+    limit: usize,
+    size: impl Fn(&T) -> usize,
+) -> Result<(), String> {
+    let mut start = 0;
+    let mut used = 0;
+    for i in 0..items.len() {
+        let bytes = size(&items[i]);
+        if bytes > limit {
+            return Err("Generated bone exceeds the writer batch limit".into());
+        }
+        if bytes > limit - used {
+            items[start..i].reverse();
+            start = i;
+            used = 0;
+        }
+        used += bytes;
+    }
+    if start != 0 {
+        items[start..].reverse();
+        items.reverse();
+    }
+    Ok(())
+}
+
 fn pieces(
     layer: usize,
     inventory: &Layer,
 ) -> Result<Corners<impl ExactSizeIterator<Item = Result<Batch, String>> + '_>, String> {
-    let meshes = surfaces(layer)?;
+    let mut meshes = surfaces(layer)?;
     let vertices: usize = meshes.iter().map(|s| s.surface.vertices.len()).sum();
     let triangles: usize = meshes.iter().map(|s| s.surface.triangles.len()).sum();
     if meshes.len() != inventory.meshes
         || vertices != inventory.vertices
         || triangles != inventory.triangles
         || meshes.windows(2).any(|pair| pair[0].name == pair[1].name)
-        || 24 * vertices + 12 * triangles > LIMIT
     {
         return Err(format!("Generated {} inventory mismatch", inventory.name));
     }
+    reverse_batches(&mut meshes, LIMIT, |bone| {
+        bone.surface.vertices.len() * 24 + bone.surface.triangles.len() * 12
+    })?;
     Ok(Corners::new(
         meshes
             .into_iter()
@@ -351,6 +380,16 @@ mod tests {
         fs,
         path::{Path, PathBuf},
     };
+
+    #[test]
+    fn restore_source_order_across_writer_batches() {
+        let mut items = [2, 4, 1, 3, 6, 5];
+        reverse_batches(&mut items, 6, |&size| size).unwrap();
+        assert_eq!(items, [5, 6, 1, 3, 2, 4]);
+        reverse_batches(&mut items, 21, |&size| size).unwrap();
+        assert_eq!(items, [5, 6, 1, 3, 2, 4]);
+        assert!(reverse_batches(&mut [7], 6, |&size| size).is_err());
+    }
 
     #[test]
     fn only_complete_procedural_layers_are_generated() {
@@ -549,6 +588,8 @@ mod tests {
             (extra::HYOID, 10., 1.5),
             #[cfg(feature = "generated-bones")]
             (extra::SHOULDER, 3., 1.40),
+            #[cfg(feature = "generated-spine")]
+            (extra::SPINE, 2., 1.2),
         ];
         let capture = |generate: bool| {
             let manifest = verified(Lod::Viewport);

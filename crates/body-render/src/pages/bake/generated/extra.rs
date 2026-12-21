@@ -3,13 +3,26 @@
 use super::Bone;
 use human_procedural::{clavicle, dental, humerus, hyoid, radius, scapula, ulna};
 
+#[cfg(feature = "generated-spine")]
+use human_procedural::{atlas, axis, coccyx, vertebrae};
+
 pub(super) const ARM: usize = 0;
 pub(super) const DENTITION: usize = 2;
 pub(super) const HYOID: usize = 6;
 pub(super) const SHOULDER: usize = 9;
+#[cfg(feature = "generated-spine")]
+pub(super) const SPINE: usize = 10;
 
 #[cfg(test)]
-pub(super) const GPU_BYTES: usize = 9_710_840 + 13_016_708 + 792_156 + 12_988_860;
+pub(super) const GPU_BYTES: usize = 9_710_840
+    + 13_016_708
+    + 792_156
+    + 12_988_860
+    + if cfg!(feature = "generated-spine") {
+        27_841_788
+    } else {
+        0
+    };
 
 pub(super) fn label(layer: usize) -> Option<&'static str> {
     match layer {
@@ -17,6 +30,8 @@ pub(super) fn label(layer: usize) -> Option<&'static str> {
         DENTITION => Some("Dentition"),
         HYOID => Some("Hyoid bone"),
         SHOULDER => Some("Shoulder girdle"),
+        #[cfg(feature = "generated-spine")]
+        SPINE => Some("Spine"),
         _ => None,
     }
 }
@@ -44,6 +59,14 @@ pub(super) fn generate(layer: usize) -> Result<Vec<Bone>, String> {
                 (name, surface, ids)
             }));
             pair
+        }
+        #[cfg(feature = "generated-spine")]
+        SPINE => {
+            let mut column = vertebrae::generate_with_polygons();
+            column.extend(atlas::generate_with_polygons());
+            column.extend(axis::generate_with_polygons());
+            column.extend(coccyx::generate_with_polygons());
+            column
         }
         _ => return Err("Unsupported generated layer".into()),
     };

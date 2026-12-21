@@ -137,6 +137,28 @@ class ZeroDownloadTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             audit.dependencies(manifest, sizes)
 
+    def test_generated_spine_must_omit_both_files_and_keep_the_skull(self):
+        layers = [{"name": audit.SPINE_BITS.get(i, str(i))} for i in range(25)]
+        bits = sorted([*audit.SPINE_BITS, 10, 1])
+        manifest = {"lod": "full", "inventory": {"layers": layers},
+                    "chunks": [{"pages": [{"layer": i}]} for i in bits]}
+        skull = f"/local/bake/full-{bits.index(1):03d}.bin"
+        sizes = {audit.MANIFEST: 11, audit.EDIT: 40, "/local/fat/14.bin": 12, skull: 20}
+        report = audit.dependencies(manifest, sizes, generated="spine")
+        self.assertEqual(report["layers"][1]["files"], [skull])
+        files = report["layers"][10]["omittedFiles"]
+        self.assertEqual(len(files), 2)
+        for path in files:
+            with self.assertRaises(ValueError):
+                audit.dependencies(manifest, {**sizes, path: 10}, generated="spine")
+        incomplete = list(manifest["chunks"])
+        incomplete.pop(bits.index(10))
+        with self.assertRaises(ValueError):
+            audit.dependencies(dict(manifest, chunks=incomplete), sizes, generated="spine")
+        del sizes[skull]
+        with self.assertRaises(ValueError):
+            audit.dependencies(manifest, sizes, generated="spine")
+
     def test_extended_bones_have_no_model_responses(self):
         layers = [{"name": audit.BONE_BITS.get(bit, str(bit))} for bit in range(25)]
         bits = sorted([*audit.BONE_BITS, 1])

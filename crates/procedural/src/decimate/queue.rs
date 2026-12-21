@@ -10,7 +10,7 @@ struct Entry {
     cost: f32,
 }
 
-pub(super) struct Queue {
+pub(crate) struct Queue {
     heap: Vec<Entry>,
     slots: Vec<u32>,
 }

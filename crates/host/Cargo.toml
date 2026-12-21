@@ -11,6 +11,7 @@ crate-type = ["cdylib", "rlib"]
 audit = []
 generated = ["dep:human-procedural", "human-body-render/generated"]
 generated-bones = ["generated", "human-body-render/generated-bones"]
+generated-spine = ["generated-bones", "human-body-render/generated-spine"]
 
 [dependencies]
 human-life = { path = "../life" }

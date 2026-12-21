@@ -125,6 +125,23 @@ pub fn exp(x: f32) -> f32 {
     (f64::from(p / q) * scale) as f32
 }
 
+/// Fractional powers for the study's superellipses, with finite x >= 0
+/// and p > 0. A cubic exponential over 1/64-octave intervals reproduces
+/// the rounding at the sampled surfaces on both native and WebAssembly.
+/// Even rounding a full-precision power to f32 changes some crossings.
+#[inline]
+pub fn pow(x: f32, p: f32) -> f32 {
+    use std::f64::consts::LN_2;
+    if x == 0. {
+        return 0.;
+    }
+    let y = f64::from(p) * f64::from(x).ln();
+    let slot = (y * (64. / LN_2)).round_ties_even();
+    let r = y - slot * (LN_2 / 64.);
+    let exp_r = 1. + r * (1. + r * (0.5 + r / 6.));
+    ((slot / 64.).exp2() * exp_r) as f32
+}
+
 // Round once to f32 after the angular calculation. This avoids the
 // platform-specific last-bit differences of single-precision atan2.
 #[inline]
@@ -201,6 +218,15 @@ mod tests {
         assert_eq!(sample(1.), 1.);
         assert_eq!(sample(1.5), 0.75);
         assert_eq!(sample(3.), 0.);
+    }
+
+    #[test]
+    fn superellipse_powers() {
+        assert_eq!(pow(0., 2.18), 0.);
+        assert_eq!(pow(1., 2.18), 1.);
+        assert_eq!(pow(0.5101, 2.18).to_bits(), 1_047_268_006);
+        let x = f32::from_bits(1_066_790_490);
+        assert_eq!(pow(x, (1.0_f64 / 2.25) as f32).to_bits(), 1_065_964_039);
     }
 
     #[test]

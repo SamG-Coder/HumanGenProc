@@ -3,11 +3,14 @@
 //! Geometry uses the same metre units and right-handed axes as human-assembly.
 
 pub mod adipose;
+pub mod atlas;
+pub mod axis;
 pub mod band;
 pub mod bone;
 pub mod brows;
 pub mod bulbar;
 pub mod clavicle;
+pub mod coccyx;
 pub mod cranial;
 pub mod decimate;
 pub mod dental;
@@ -35,6 +38,7 @@ pub mod tarsals;
 pub mod tibia;
 mod transverse;
 pub mod ulna;
+pub mod vertebrae;
 pub mod voxel;
 
 #[derive(Clone, Debug)]
