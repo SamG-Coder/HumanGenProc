@@ -13,7 +13,45 @@ pub(super) enum Look {
     Brow(u8),
 }
 
+// Compare the effective portrait after applying the candidate. Choosing a
+// haircut leaves every haircut candidate identical, even during rapid edits.
+#[derive(PartialEq)]
+struct Portrait {
+    identity: crate::identity::Identity,
+    groom: crate::design::Groom,
+    seed: Option<u32>,
+    state: String,
+    detail: String,
+    height: f64,
+    composition: [f32; 4],
+}
+
+impl Portrait {
+    fn for_card(e: &Editor, look: Look) -> Result<Self, String> {
+        let mut identity = e.look;
+        let groom = match look {
+            Look::Hair(c, p) => {
+                identity.haircut = c;
+                identity.scalp_profile = p;
+                e.design.groom()
+            }
+            Look::Beard(index) => e.design.styled(index)?,
+            Look::Brow(index) => e.design.brows(index),
+        };
+        Ok(Self {
+            identity,
+            groom,
+            seed: e.seed,
+            state: e.key.clone(),
+            detail: e.detail.clone(),
+            height: e.design.height_cm(),
+            composition: e.design.composition(),
+        })
+    }
+}
+
 thread_local! {
+    static PAINTED: RefCell<std::collections::BTreeMap<String,Portrait>> = const { RefCell::new(std::collections::BTreeMap::new()) };
     static CARDS:RefCell<Vec<(String,Look)>>=const{RefCell::new(Vec::new())};
     static REV:Cell<u32>=const{Cell::new(0)};
     static PENDING:Cell<Option<i32>>=const{Cell::new(None)};
@@ -81,31 +119,43 @@ fn visible() -> bool {
         && !document().hidden()
 }
 
-pub(super) fn changed() {
+pub(super) fn changed(editor: &mut Editor) {
     if visible() {
-        schedule(150);
+        schedule(editor, 150);
     }
 }
 
 pub(super) fn refresh() {
-    schedule(0);
+    with_editor(|editor| schedule(editor, 0));
 }
 
-fn schedule(wait_ms: i32) {
+fn schedule(editor: &mut Editor, wait_ms: i32) {
     let revision = REV.get().wrapping_add(1);
     REV.set(revision);
     if !visible() {
-        with_editor(|e| e.body.renderer.release_thumbnail());
+        editor.body.renderer.release_thumbnail();
         return;
     }
     el("groomLibrary")
         .set_attribute("aria-busy", "true")
         .unwrap_throw();
-    text("lookStatus", "Updating previews…");
     CARDS.with_borrow(|cards| {
-        for (id, _) in cards {
-            if let Some(canvas) = el(id).first_element_child() {
-                let _ = canvas.remove_attribute("data-ready");
+        for (id, look) in cards {
+            let button = el(id);
+            let matches = Portrait::for_card(editor, *look).is_ok_and(|candidate| {
+                let active =
+                    candidate.identity == editor.look && candidate.groom == editor.design.groom();
+                button
+                    .set_attribute("aria-pressed", if active { "true" } else { "false" })
+                    .unwrap_throw();
+                PAINTED.with_borrow(|cache| cache.get(id) == Some(&candidate))
+            });
+            if let Some(canvas) = button.first_element_child() {
+                if matches {
+                    canvas.set_attribute("data-ready", "true").unwrap_throw();
+                } else {
+                    let _ = canvas.remove_attribute("data-ready");
+                }
             }
         }
     });
@@ -127,7 +177,12 @@ fn delay(revision: u32, wait_ms: i32) {
             return;
         }
         let mut jobs = CARDS.with_borrow(Clone::clone);
-        let area = el("inspector").get_bounding_client_rect();
+        jobs.retain(|(id, _)| {
+            !el(id)
+                .first_element_child()
+                .is_some_and(|canvas| canvas.has_attribute("data-ready"))
+        });
+        let area = el("lookScroll").get_bounding_client_rect();
         jobs.sort_by_key(|(id, _)| {
             let rect = el(id).get_bounding_client_rect();
             rect.bottom() >= area.top() && rect.top() <= area.bottom()
@@ -203,6 +258,8 @@ fn paint(editor: &mut Editor, id: &str, look: Look) -> Result<(), JsValue> {
         .ok_or("No 2d target")?
         .dyn_into::<CanvasRenderingContext2d>()?;
     context.draw_image_with_html_canvas_element_and_dw_and_dh(&surface, 0., 0., 176., 180.)?;
+    let portrait = Portrait::for_card(editor, look)?;
+    PAINTED.with_borrow_mut(|cache| cache.insert(id.to_owned(), portrait));
     target.set_attribute("data-ready", "true")?;
     Ok(())
 }

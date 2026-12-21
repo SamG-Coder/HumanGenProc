@@ -418,6 +418,18 @@ details[open] > summary::after { transform: rotate(135deg) }
 #layout[aria-pressed=true]::before { background:linear-gradient(90deg,transparent 42%,var(--selected) 42% 58%,transparent 58%),linear-gradient(currentColor 42%,transparent 42% 58%,currentColor 58%) }
 
 .looks canvas { width:100%; height:auto; margin-bottom:5px; background:var(--well) }
-.looks canvas:not([data-ready]) { opacity:0 }
+#lookScroll {
+  max-height: min(42dvh, 362px);
+  overflow-y: scroll;
+  scrollbar-gutter: stable;
+  scrollbar-color: #839e93 var(--well);
+  overscroll-behavior: contain;
+  scroll-padding-block: 30px 6px;
+  padding-right: 6px;
+}
+#lookScroll b { display:block; position:sticky; top:0; z-index:1; padding:6px 0; background:white }
+#lookScroll .looks { margin-bottom:8px }
+#lookScroll button[aria-pressed=true] { border-color:var(--accent); background:var(--selected); color:var(--accent) }
+#lookStatus:empty { display:none }
 #lookStatus { color:var(--muted); min-height:17px }
 #studio .looks button { padding:0 0 5px; justify-content:flex-start }

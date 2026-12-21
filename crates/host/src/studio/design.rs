@@ -514,6 +514,10 @@ impl Design {
         }
     }
 
+    pub(super) fn groom(&self) -> Groom {
+        self.settings.groom
+    }
+
     pub(super) fn styled(&self, index: usize) -> Result<Groom, String> {
         self.next_groom(Edit::Preset(index))
     }

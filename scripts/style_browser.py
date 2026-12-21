@@ -92,6 +92,35 @@ def exercise(page, url, split):
     previews()
     verify_replay(before_grid, frame())
     assert before_settings == settings()
+    # Watch actual canvas writes. The clicked category must remain untouched.
+    page.evaluate("""() => {
+        const ctx = CanvasRenderingContext2D.prototype;
+        const draw = ctx.drawImage;
+        window.cardWrites = [];
+        ctx.drawImage = function(...args) {
+            const group = this.canvas.closest('.looks');
+            if (group) cardWrites.push(group.id);
+            return draw.apply(this, args);
+        };
+    }""")
+
+    def check_card(selector, group, expected):
+        page.locator(selector).evaluate("el => el.scrollIntoView({block:'center'})")
+        top = page.evaluate("""() => {
+            cardWrites.length = 0;
+            const list = document.getElementById('lookScroll');
+            if (list.scrollHeight <= list.clientHeight) throw Error('Unbounded gallery');
+            return list.scrollTop;
+        }""")
+        page.click(selector)
+        previews()
+        assert page.get_attribute(selector, "aria-pressed") == "true"
+        writes = page.evaluate("cardWrites")
+        assert group not in writes and len(writes) == expected, writes
+        assert page.locator("#lookScroll").evaluate("el => el.scrollTop") == top
+
+    check_card("#cut9", "hairLooks", 13)
+    check_card("#cut9", "hairLooks", 0)
     page.click("#cut0")
     assert page.text_content("#scalpStrands") == "0"
     previous = frame()
@@ -179,7 +208,7 @@ def exercise(page, url, split):
     assert page.input_value("#beardMm") == "18.5"
     assert settings() == restyled
     beard_preview = previews()
-    page.click("#beardLooks1")
+    check_card("#beardLooks1", "beardLooks", 24)
     assert previews() != beard_preview
     page.click("#browLooks2")
     assert page.locator("#browStyle").evaluate("el => el.selectedIndex") == 2

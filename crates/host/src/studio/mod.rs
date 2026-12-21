@@ -138,7 +138,7 @@ impl Editor {
             .unwrap_throw();
         input("seed").set_value(&self.seed.map(|s| s.to_string()).unwrap_or_default());
         self.status();
-        looks::changed();
+        looks::changed(self);
         text("notice", "");
         Ok(())
     }
@@ -149,8 +149,8 @@ fn with_editor<T>(f: impl FnOnce(&mut Editor) -> T) -> Option<T> {
 }
 
 fn edited() {
-    looks::changed();
     with_editor(|e| {
+        looks::changed(e);
         if !e.modified {
             e.modified = true;
             e.status();

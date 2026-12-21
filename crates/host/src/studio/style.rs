@@ -140,7 +140,6 @@ pub(super) fn sync(a: &Identity) {
     }
     for (group, idx, n) in [
         ("iris", a.iris, IRIS.len()),
-        ("cut", a.haircut, CUTS.len()),
         ("pigment", a.pigment, HAIR.len()),
         ("knit", a.knit, PATTERNS.len()),
         ("dye", a.dye, DYE.len()),
