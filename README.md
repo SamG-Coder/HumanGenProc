@@ -6,6 +6,8 @@ HumanGenProc is a Rust and WebGPU studio for designing adult male characters. Ru
 
 The [material pipeline](docs/procedural-materials.md) reconstructs tissue grain in a WebGPU compute pass and skin, fat and eye fields in Rust. It includes an optional calibration for numerically sensitive normals, a [Blender reference](docs/surface-reference.md) and a browser comparison across 79 views. For repeat bakes, a [material controls archive](docs/procedural-materials.md#compile-material-controls) replaces three sampled tables. The [measured build](docs/studio-performance.md#integrated-build-at-cfa140a) still uses private geometry, guide attachments and exact corrections.
 
+The [procedural anatomy experiment](docs/generated-anatomy.md) builds 200 skeletal meshes in Rust and keeps the original skull. It reduced model transfers from 91.63 MB to 52.38 MB on a fresh Full visit. Median local opening time increased from 2.46 s to 26.12 s. The experiment is opt-in while CPU cost and the remaining model inputs are addressed.
+
 ## Standalone studio
 
 Start with the original verified private archive at `.local/runtime/model.hgp`. See [the source build](docs/whole-model.md) if you need to capture it. Use a **new output directory** for each bake. From the repository root on Windows, run these commands with Rust installed.

@@ -1,5 +1,7 @@
 # Browser performance and geometry checks
 
+See the [procedural anatomy measurements](generated-anatomy.md) for the registered head, three opt-in Rust generation modes, startup costs and remaining model downloads.
+
 The comparison uses seed 838865 at full detail in [the standalone editor](../README.md#standalone-studio). The original browser is commit `c5ce338`. The first compressed Rust build is `4621e8a`. The first procedural build is `12852e9`. The surface and material results use `2b64df2`. All four displayed 12,471,853 mesh vertices, 24,886,457 mesh triangles and 457 render subdivisions at 14% body fat and 175.8 cm. The [layer audit](layer-crosswalk.md) records the original and evaluated counts for every visibility control.
 
 ## Integrated build at cfa140a
