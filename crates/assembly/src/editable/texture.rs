@@ -131,7 +131,7 @@ fn coordinate(row: &[u8; 44]) -> Result<Point, String> {
     }
 }
 
-fn adipose(
+pub(super) fn adipose(
     rows: &[[u8; 44]],
     tissue: &mut [u8],
     ids: &[usize],
@@ -192,7 +192,29 @@ pub(super) fn apply(data: &mut [u8], ids: &[usize], encode: bool) -> Result<(), 
         }
         tissue[..2 * TRIPLES].copy_from_slice(&skin[..2 * TRIPLES]);
     }
-    let (attributes, grains) = tissue[..2 * TRIPLES].split_at_mut(TRIPLES);
+    skin_fields(skin, &mut tissue[..2 * TRIPLES], encode)?;
+    if encode {
+        skin[..2 * TRIPLES].copy_from_slice(&tissue[..2 * TRIPLES]);
+        skin[2 * TRIPLES..].fill(0);
+    }
+    tissue[..2 * TRIPLES].fill(0);
+    if !encode {
+        adipose(skin.as_chunks::<44>().0, tissue, ids, false)?;
+    }
+    Ok(())
+}
+
+/// The compact exterior reads the two control spans directly from its
+/// recipe. No adipose correspondence, scratch or samples are needed.
+pub(super) fn skin_fields(
+    skin: &mut [u8],
+    controls: &mut [u8],
+    encode: bool,
+) -> Result<(), String> {
+    if skin.len() != SKIN_BYTES || controls.len() != 2 * TRIPLES {
+        return Err("Incorrect skin fields".into());
+    }
+    let (attributes, grains) = controls.split_at_mut(TRIPLES);
     for (i, ((row, attr), grain)) in skin
         .as_chunks_mut::<44>()
         .0
@@ -216,14 +238,6 @@ pub(super) fn apply(data: &mut [u8], ids: &[usize], encode: bool) -> Result<(), 
         } else {
             row[24..].copy_from_slice(sample.as_flattened());
         }
-    }
-    if encode {
-        skin[..2 * TRIPLES].copy_from_slice(&tissue[..2 * TRIPLES]);
-        skin[2 * TRIPLES..].fill(0);
-    }
-    tissue[..2 * TRIPLES].fill(0);
-    if !encode {
-        adipose(skin.as_chunks::<44>().0, tissue, ids, false)?;
     }
     Ok(())
 }

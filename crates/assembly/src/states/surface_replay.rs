@@ -209,6 +209,61 @@ fn replay(
     Ok(())
 }
 
+/// Only the eyelid linings and skin are needed for the exterior and groom.
+/// Their predictors read no shell coordinates or topology.
+pub(super) fn exterior(body: &Assembly, recipe: &mut [u8]) -> Result<(), String> {
+    if body.state_key().is_some() || recipe.len() != super::EXTERIOR_RECIPE_BYTES {
+        return Err("Invalid exterior recipe".into());
+    }
+    let mut rows = recipe.as_chunks_mut::<12>().0;
+    for (&id, count) in super::PRESET_IDS[1..].iter().zip([3276, 3276, 134_709]) {
+        let mesh = body
+            .meshes
+            .get(id)
+            .filter(|m| m.vertices.len() == count)
+            .ok_or("Missing rest exterior surface")?;
+        let (points, remaining) = rows.split_at_mut(count);
+        surface(mesh, points, false)?;
+        rows = remaining;
+    }
+    Ok(())
+}
+
+/// Reconstruct the shell from the already verified exterior positions.
+pub(super) fn adipose(
+    body: &Assembly,
+    recipe: &mut [u8],
+    posed_skin: &[Point],
+    percent: u8,
+) -> Result<(), String> {
+    if body.state_key().is_some()
+        || recipe.len() != super::ADIPOSE_RECIPE_BYTES
+        || posed_skin.len() != 134_709
+        || !(13..=32).contains(&percent)
+    {
+        return Err("Invalid adipose recipe".into());
+    }
+    let fat = body
+        .meshes
+        .get(super::PRESET_IDS[0])
+        .ok_or("Missing T02 shell")?;
+    let skin = body
+        .meshes
+        .get(super::PRESET_IDS[3])
+        .ok_or("Missing T09 skin")?;
+    if fat.vertices.len() != 2 * SHELL || skin.vertices.len() != posed_skin.len() {
+        return Err("Missing rest contact surfaces".into());
+    }
+    project(
+        fat,
+        skin,
+        recipe.as_chunks_mut::<12>().0,
+        |i| posed_skin[i],
+        percent,
+        false,
+    )
+}
+
 pub(super) fn transform(
     body: &Assembly,
     surfaces: &mut [u8],
@@ -233,8 +288,7 @@ pub(super) fn transform(
     {
         return Err(fail.into());
     }
-    let (outer, rest) = rows.split_at_mut(SHELL);
-    let (inner, rest) = rest.split_at_mut(SHELL);
+    let (fat_rows, rest) = rows.split_at_mut(2 * SHELL);
     let (left_rows, rest) = rest.split_at_mut(left.vertices.len());
     let (right_rows, skin_rows) = rest.split_at_mut(right.vertices.len());
     surface(left, left_rows, encode)?;
@@ -242,6 +296,29 @@ pub(super) fn transform(
     if !encode {
         surface(skin, skin_rows, false)?;
     }
+    project(
+        fat,
+        skin,
+        fat_rows,
+        |i| triplet(skin_rows[i]).map(f32::from_bits),
+        percent,
+        encode,
+    )?;
+    if encode {
+        surface(skin, skin_rows, true)?;
+    }
+    Ok(())
+}
+
+fn project(
+    fat: &Mesh,
+    skin: &Mesh,
+    rows: &mut [Row],
+    posed_skin: impl Fn(usize) -> Point,
+    percent: u8,
+    encode: bool,
+) -> Result<(), String> {
+    let (outer, inner) = rows.split_at_mut(SHELL);
     // The original point mask removes lid supports while preserving order.
     // Match retained skin vertices in one forward scan of the rest shape.
     // 0.5 micrometres covers the observed float conversion of the 1.4 mm offset.
@@ -259,19 +336,18 @@ pub(super) fn transform(
         skipped
             .push(u16::try_from(id - skipped.len()).map_err(|_| "Invalid skin exclusion count")?);
     }
-    let faces = fat.triangles.get(..OUTER_FACES).ok_or(fail)?;
+    let faces = fat
+        .triangles
+        .get(..OUTER_FACES)
+        .ok_or("Missing rest shell topology")?;
     replay(
         faces,
-        |i| triplet(skin_rows[i + usize::from(skipped[i])]).map(f32::from_bits),
+        |i| posed_skin(i + usize::from(skipped[i])),
         outer,
         inner,
         percent,
         encode,
-    )?;
-    if encode {
-        surface(skin, skin_rows, true)?;
-    }
-    Ok(())
+    )
 }
 
 #[cfg(test)]

@@ -23,6 +23,12 @@ def section(kind, payload):
 CODE = HEADER + section(10, b"\x01\x02\0\x0b")
 
 
+def model_request(path, manifest):
+    response = SimpleNamespace(status=200, headers={}, from_service_worker=False, json=lambda: manifest)
+    return SimpleNamespace(url=URL[:-1] + path, method="GET", response=lambda: response,
+                           sizes=lambda: {"responseBodySize": 10})
+
+
 class ZeroDownloadTests(unittest.TestCase):
     def test_shell_only_before_gate_and_no_other_origins(self):
         for path in audit.SHELL:
@@ -54,6 +60,58 @@ class ZeroDownloadTests(unittest.TestCase):
         self.assertFalse(audit.allowed(URL, chunk, "GET", "assembly", False))
         self.assertFalse(audit.allowed(URL, URL[:-1] + audit.EDIT, "GET", "assembly", True))
 
+    def test_split_files_are_mode_and_phase_specific(self):
+        for path, expected in ((audit.EXTERIOR, "startup"), (audit.EXTERIOR_14, "startup"),
+                               (audit.ADIPOSE, "assembly"), (audit.ADIPOSE_14, "assembly"),
+                               (audit.FAT_14, "interaction"), (audit.EDIT, None), (audit.BEARD, None),
+                               ("/local/bake/adipose-31.bin", None), ("/local/bake/exterior-99.bin", None)):
+            url = URL[:-1] + path
+            for phase in ("shell", "gate", "startup", "assembly", "interaction"):
+                self.assertFalse(audit.allowed(URL, url, "GET", phase, False, split=True))
+                self.assertEqual(audit.allowed(URL, url, "GET", phase, True, split=True), phase == expected)
+                if path.startswith(("/local/bake/exterior", "/local/bake/adipose")):
+                    self.assertFalse(audit.allowed(URL, url, "GET", phase, True))
+
+    def test_split_attribution_preserves_the_full_assembly_and_counts_t02_once(self):
+        layers = [{"name": audit.GENERATED_BITS.get(n, str(n))} for n in range(25)]
+        layers[12]["name"], layers[17]["name"] = "T02 Adipose", "T07 Neural and sensory"
+        bits = [4, 5, 24] + [17] * 34 + [22]
+        manifest = {"lod": "full", "inventory": {"layers": layers},
+                    "chunks": [{"pages": [{"layer": bit}]} for bit in bits]}
+        startup = [audit.MANIFEST, audit.EXTERIOR, audit.EYES, audit.EXTERIOR_14, "/local/bake/full-037.bin"]
+        deferred = [audit.ADIPOSE, audit.ADIPOSE_14] + [f"/local/bake/full-{i:03}.bin" for i in range(3, 37)]
+        edits = ["/local/fat/31.bin", audit.FAT_14]
+        traffic = audit.Traffic(URL, True, generated=True, split=True)
+        for phase, paths in (("startup", startup), ("assembly", deferred), ("interaction", edits)):
+            traffic.phase = phase
+            for path in paths:
+                traffic.observe(model_request(path, manifest))
+        self.assertFalse(traffic.errors)
+        report = {"appBytes": 50}
+        traffic.summarize(report)
+        self.assertEqual(report["initialModelBytes"], 50)
+        self.assertEqual(report["deferredModelBytes"], 360)
+        self.assertEqual(report["fullModelBytes"], 410)
+        self.assertEqual(report["editModelBytes"], 20)
+        self.assertEqual(report["totalResponseBytes"], 480)
+        self.assertEqual(report["layers"][12]["files"], [audit.ADIPOSE, audit.ADIPOSE_14])
+        self.assertEqual(report["layers"][12]["bytes"], 20)
+        self.assertEqual(report["layers"][19]["shared"], [audit.EXTERIOR, audit.EXTERIOR_14])
+        self.assertEqual(sum(r["bytes"] for r in report["layers"]) + sum(report["sharedBytesByFile"].values()),
+                         report["fullModelBytes"])
+        for i in (1, 3, 5, 6, -1):
+            requests = traffic.requests.copy()
+            traffic.requests.pop(i)
+            with self.assertRaises(ValueError):
+                traffic.summarize({"appBytes": 50})
+            traffic.requests = requests
+        for phase, path in (("startup", audit.ADIPOSE), ("assembly", audit.ADIPOSE_14),
+                            ("assembly", audit.EDIT), ("interaction", "/local/bake/exterior-31.bin")):
+            traffic.requests.append((phase, model_request(path, manifest)))
+            with self.assertRaises(ValueError):
+                traffic.summarize({"appBytes": 50})
+            traffic.requests.pop()
+
     def test_deferred_accounting_keeps_the_eye_subset_and_all_static_files(self):
         layers = [{"name": str(n)} for n in range(25)]
         layers[17]["name"] = "T07 Neural and sensory"
@@ -61,9 +119,7 @@ class ZeroDownloadTests(unittest.TestCase):
         manifest = {"lod": "full", "inventory": {"layers": layers}, "chunks": chunks}
 
         def request(path):
-            response = SimpleNamespace(status=200, headers={}, from_service_worker=False, json=lambda: manifest)
-            return SimpleNamespace(url=URL[:-1] + path, method="GET", response=lambda: response,
-                                   sizes=lambda: {"responseBodySize": 10})
+            return model_request(path, manifest)
 
         traffic = audit.Traffic(URL, True)
         for path in (audit.MANIFEST, audit.EDIT, audit.BEARD, audit.EYES,

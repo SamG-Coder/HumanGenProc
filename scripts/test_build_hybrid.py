@@ -39,17 +39,29 @@ class HybridTests(unittest.TestCase):
             for n in range(13, 33):
                 pack.writestr(f"fat/{n}.bin", b"recipe")
         self.eyes = b"HGPMES02" + (242_496).to_bytes(4, "little") + b"compressed eye data"
+        self.split = {}
+        for part, rest, recipe in (("exterior", 8_533_749, 1_695_132), ("adipose", 3_206_624, 3_194_376)):
+            for n in range(12, 33):
+                name = f"{part}.bin" if n == 12 else f"{part}-{n}.bin"
+                size = rest if n == 12 else recipe
+                self.split[name] = b"HGPCAP01" + size.to_bytes(4, "little") + name.encode()
+        split_signature = hashlib.sha256()
+        for name, content in sorted(self.split.items()):
+            split_signature.update(name.encode() + b"\0" + hashlib.sha256(content).digest())
         pins_patch = patch.multiple(hybrid, FITTED=pins, COMPRESSED={signature.hexdigest()},
                                     MODEL=hybrid.digest(model), LOCAL=self.root,
+                                    SPLIT_STREAMS=split_signature.hexdigest(),
                                     EYE_BYTES=len(self.eyes), EYE_STREAM=hashlib.sha256(self.eyes).hexdigest())
         pins_patch.start()
         self.addCleanup(pins_patch.stop)
         tools = patch.object(subprocess, "run", side_effect=self.run_tool)
         self.tools = tools.start()
         self.addCleanup(tools.stop)
-        self.features = ["generated"]
+        self.combined = False
+        self.features = None
         self.version = "0.2.130"
-        self.exports = b"generated_studio"
+        self.missing_js = None
+        self.missing_wasm = None
         self.eye_hash = hybrid.EYE_GEOMETRY
 
     def run_tool(self, args, *, cwd, check, **kwargs):
@@ -58,10 +70,14 @@ class HybridTests(unittest.TestCase):
             return subprocess.CompletedProcess(args, 0, "wasm-bindgen " + self.version)
         if args[0] == "cargo":
             self.assertIn("--locked", args)
+            features = []
             if "--target" in args:
                 self.assertEqual(args[args.index("--profile") + 1], "web-procedural")
-                self.assertEqual(args[args.index("--features") + 1], "generated")
+                self.assertEqual(args[args.index("--features") + 1], "generated" if self.combined else "exterior")
                 self.assertEqual(args[args.index("--target") + 1], "wasm32-unknown-unknown")
+                features = ["generated"] if self.combined else ["exterior", "generated"]
+                if self.features is not None:
+                    features = self.features
                 names = ["human_host.wasm"]
             else:
                 self.assertIn("--release", args)
@@ -72,17 +88,21 @@ class HybridTests(unittest.TestCase):
                 path.write_bytes(b"new build")
                 path.chmod(0o700)
                 rows.append(json.dumps({"reason": "compiler-artifact", "filenames": [str(path)],
-                                        "features": self.features}))
+                                        "features": features}))
             return subprocess.CompletedProcess(args, 0, "\n".join(rows).encode())
         if args[0] == "wasm-bindgen":
             pkg = args[args.index("--out-dir") + 1]
             self.assertTrue(pkg.is_relative_to(self.root))
-            js = b"export function start_studio() {}\nexport function " + self.exports + b"() {}"
+            names = [b"start_studio", b"generated_studio"]
+            if not self.combined:
+                names.append(b"exterior_studio")
+            js = b"".join(b"export function " + name + b"() {}\n" for name in names if name != self.missing_js)
             (pkg / "human_host.js").write_bytes(js)
-            # Two no-op exports and a passive data segment with the fixture hashes.
-            exports = b"\x02\x0cstart_studio\0\0\x10generated_studio\0\x01"
-            wasm = (b"\0asm\1\0\0\0\x01\x04\x01\x60\0\0\x03\x03\x02\0\0\x07"
-                    + bytes([len(exports)]) + exports + b"\x0a\x07\x02\x02\0\x0b\x02\0\x0b"
+            # Named exports of one no-op function plus a passive data segment with the fixture hashes.
+            names = [name for name in names if name != self.missing_wasm]
+            exports = bytes([len(names)]) + b"".join(bytes([len(name)]) + name + b"\0\0" for name in names)
+            wasm = (b"\0asm\1\0\0\0\x01\x04\x01\x60\0\0\x03\x02\x01\0\x07"
+                    + bytes([len(exports)]) + exports + b"\x0a\x04\x01\x02\0\x0b"
                     + b"\x0b\xc4\x01\x01\x01\xc0\x01"
                     + ("".join(hybrid.FITTED.values()) + self.eye_hash).encode())
             (pkg / "human_host_bg.wasm").write_bytes(wasm)
@@ -91,7 +111,11 @@ class HybridTests(unittest.TestCase):
         package = args[2]
         self.assertEqual(package.parent, cwd)
         if args[1] == "--web-only":
-            self.assertEqual(args[3:], ["--generated"])
+            self.assertEqual(args[3:], ["--generated"] if self.combined else ["--generated", "--split-adipose"])
+            self.assertFalse(any(p.name.startswith(("exterior", "adipose")) for p in (package / "bake").iterdir()))
+            if not self.combined:
+                for name, body in self.split.items():
+                    (package / "bake" / name).write_bytes(body)
             target = package / "bake/eyes.bin"
             self.assertFalse(target.exists())
             if self.eyes is not None:
@@ -115,7 +139,37 @@ class HybridTests(unittest.TestCase):
         self.assertFalse((self.output / "old.html").exists())
         self.assertFalse((self.output / "bake/misc.txt").exists())
         self.assertEqual(len(hybrid.private_files(self.output, reused=True)), 6)
+        self.assertEqual(len(self.split), 42)
+        self.assertTrue(all((self.output / "bake" / name).is_file() for name in self.split))
         self.assertEqual(self.tools.call_count, 5)
+
+    def test_combined_host_keeps_only_original_edit_data(self):
+        hybrid.build(self.output, from_bake=self.source)
+        combined = self.root / "combined"
+        self.combined = True
+        hybrid.build(combined, from_bake=self.output, combined=True)
+        self.assertEqual((combined / "bake/edit.bin").read_bytes(), b"editable")
+        self.assertEqual(hybrid.digest(combined / "model.hgp"), hybrid.MODEL)
+        self.assertFalse(any((combined / "bake" / name).exists() for name in self.split))
+        self.assertTrue(all((self.output / "bake" / name).is_file() for name in self.split))
+
+    def test_reject_missing_extra_or_malformed_split_files(self):
+        for name, data in (("exterior.bin", None), ("adipose-32.bin", None), ("adipose-12.bin", b"extra"),
+                           ("exterior-13.bin", b"invalid"), ("exterior-14.bin", self.split["adipose-14.bin"])):
+            with self.subTest(name=name), patch.dict(self.split):
+                if data is None:
+                    del self.split[name]
+                else:
+                    self.split[name] = data
+                with self.assertRaisesRegex(ValueError, name):
+                    hybrid.build(self.output, from_bake=self.source)
+            self.assertFalse(self.output.exists())
+
+    def test_reject_wrong_composition_with_the_same_frame_header_and_length(self):
+        self.split["adipose-31.bin"] = self.split["adipose-30.bin"]
+        with self.assertRaisesRegex(ValueError, "split edit streams"):
+            hybrid.build(self.output, from_bake=self.source)
+        self.assertFalse(self.output.exists())
 
     def test_rebuild_eye_stream_when_reusing_a_new_release(self):
         hybrid.build(self.output, from_bake=self.source)
@@ -185,8 +239,11 @@ class HybridTests(unittest.TestCase):
     def test_tool_mismatch_or_stale_shell_leaves_no_install(self):
         for key, value, error in (("version", "0.2.0", "wasm-bindgen"),
                                   ("features", ["generated", "generated-spine"], "features"),
+                                  ("features", ["generated"], "features"),
                                   ("eye_hash", "0" * 64, "eye geometry hash"),
-                                  ("exports", b"wrong_studio", "Missing studio export")):
+                                  ("missing_js", b"generated_studio", "generated_studio"),
+                                  ("missing_js", b"exterior_studio", "exterior_studio"),
+                                  ("missing_wasm", b"exterior_studio", "exterior_studio")):
             with self.subTest(key=key), patch.object(self, key, value), self.assertRaisesRegex(ValueError, error):
                 hybrid.build(self.output, from_bake=self.source)
             self.assertFalse(self.output.exists())

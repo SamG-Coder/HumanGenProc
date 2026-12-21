@@ -333,7 +333,9 @@ fn surfaces(
         .iter()
         .map(|m| {
             let offset = total;
-            if !compact || !m.vertices.is_empty() {
+            // The T02 rest topology and samples stay resident after its first
+            // upload. A later exterior edit may omit just its posed positions.
+            if !compact || !m.triangles.is_empty() {
                 total += 3 * m.original_vertices * m.original_slots;
             }
             if !m.vertices.is_empty() && m.original_vertices != m.vertices.len() {

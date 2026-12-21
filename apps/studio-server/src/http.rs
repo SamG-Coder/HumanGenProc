@@ -31,9 +31,18 @@ enum Route<'a> {
 fn baked_file(name: &str) -> bool {
     if matches!(
         name,
-        "edit.bin" | "eyes.bin" | "full.json" | "viewport.json"
+        "edit.bin" | "eyes.bin" | "exterior.bin" | "adipose.bin" | "full.json" | "viewport.json"
     ) {
         return true;
+    }
+    // Split streams share the archive's exact preset range. The 12% base
+    // is available only through the two unnumbered files above.
+    if let Some(percent) = name
+        .strip_prefix("exterior-")
+        .or_else(|| name.strip_prefix("adipose-"))
+        .and_then(|s| s.strip_suffix(".bin"))
+    {
+        return model::preset_percent(percent);
     }
     name.strip_prefix("full-")
         .or_else(|| name.strip_prefix("viewport-"))

@@ -252,7 +252,15 @@ impl Renderer {
         if let Some(m) = &manifest {
             display.scalp = m.scalp()?;
         }
-        let loading = manifest.map(|m| m.begin(body)).transpose()?;
+        let loading = manifest
+            .map(|m| {
+                if lazy {
+                    m.begin_lazy(body)
+                } else {
+                    m.begin(body)
+                }
+            })
+            .transpose()?;
 
         let instance = gpu::Instance::new(gpu::InstanceDescriptor::new_without_display_handle());
         #[cfg(target_arch = "wasm32")]

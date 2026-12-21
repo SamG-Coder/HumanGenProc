@@ -31,6 +31,13 @@ pub fn generated_studio() -> bool {
     true
 }
 
+/// Indicates this installer needs split surface and adipose files.
+#[cfg(all(target_arch = "wasm32", feature = "exterior"))]
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn exterior_studio() -> bool {
+    true
+}
+
 pub const CHIN_DIGEST: &str = "841e56e589974c88563634cba50a5cbd3449f94d246fc76b44d28e27625ce9c6";
 
 pub fn load_patch(raw: &str) -> Result<Patch, String> {

@@ -47,10 +47,14 @@ def verify_seed_cycle(page):
     verify_replay(first_frame, last_frame)
 
 
-def hold_edit(page, level):
+def edit_path(level, split):
+    return f"/local/bake/exterior-{level}.bin" if split else f"/local/fat/{level}.bin"
+
+
+def hold_edit(page, level, split):
     """Start a real user edit but deliberately withhold the body response."""
     pending = []
-    pattern = f"**/local/fat/{level}.bin"
+    pattern = "**" + edit_path(level, split)
     page.route(pattern, lambda route: pending.append(route), times=1)
     with page.expect_request(pattern):
         page.fill("#fatValue", str(level))
@@ -60,12 +64,12 @@ def hold_edit(page, level):
     return pending[0]
 
 
-def verify_recovery(page):
+def verify_recovery(page, split):
     saved = snapshot(page)
     page.mouse.move(1, 1)
     original = page.locator("#viewport").screenshot()
     # Exercise validation of a truncated payload, not just an HTTP error.
-    pattern = "**/local/fat/30.bin"
+    pattern = "**" + edit_path(30, split)
     page.route(pattern, lambda route: route.fulfill(body=b"bad"), times=1)
     with page.expect_request(pattern):
         page.fill("#fatValue", "30")
@@ -76,7 +80,7 @@ def verify_recovery(page):
     page.mouse.move(1, 1)
     verify_replay(original, page.locator("#viewport").screenshot())
     change_fat(page, 30)
-    pending = hold_edit(page, 26)
+    pending = hold_edit(page, 26, split)
     change_fat(page, 24)
     pending.abort()
     assert snapshot(page)["state"] == "fat/24"
@@ -84,7 +88,7 @@ def verify_recovery(page):
     print("Rejected edit rolled back, retry succeeded and newer input won over a delayed response.")
 
 
-def exercise(page, url):
+def exercise(page, url, split=False):
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.set_default_timeout(60000)
@@ -238,7 +242,7 @@ def exercise(page, url):
             verify_seed_cycle(page)
         if source == "recovery":
             change_fat(page, 23)
-            verify_recovery(page)
+            verify_recovery(page, split)
         if source == "reference":
             page.click("#reference")
             wait_for_design(page, "")
@@ -263,18 +267,21 @@ def exercise(page, url):
         wait_for_preset(page, "skin")
     # Lock while a read is pending. No response should repopulate the gate.
     change_fat(page, 20)
-    pending = hold_edit(page, 25)
+    pending = hold_edit(page, 25, split)
     with page.expect_navigation():
         page.click("#lock")
     pending.abort()
     page.wait_for_selector("#gate")
     assert page.is_hidden("#studio") and not page.is_checked("#age") and page.is_disabled("#continue")
     local = {path for path in reads if path.startswith("/local/")}
-    assert local and local <= {f"/local/fat/{n}.bin" for n in range(13, 33)}, local
+    assert local and local <= {edit_path(n, split) for n in range(13, 33)}, local
     print("Only composition streams fetched after opening. Lock cancelled a delayed edit.")
     assert not errors, errors
 
 
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
-    run_browser(browser_parser(__doc__).parse_args(), exercise)
+    parser = browser_parser(__doc__)
+    parser.add_argument("--split", action="store_true", help="Expect exterior-only edits with T02 hidden")
+    args = parser.parse_args()
+    run_browser(args, exercise, args.split)

@@ -33,6 +33,12 @@ MANIFEST = "/local/bake/full.json"
 EDIT = "/local/bake/edit.bin"
 BEARD = "/local/beard/guides.bin"
 EYES = "/local/bake/eyes.bin"
+EXTERIOR = "/local/bake/exterior.bin"
+ADIPOSE = "/local/bake/adipose.bin"
+# Both audit seeds (838865 and export's 334) open at 14% fat.
+EXTERIOR_14 = "/local/bake/exterior-14.bin"
+ADIPOSE_14 = "/local/bake/adipose-14.bin"
+FAT_14 = "/local/fat/14.bin"
 GENERATED_BITS = {4: "Foot", 5: "Hand", 24: "Thorax"}
 BONE_BITS = {**GENERATED_BITS, 0: "Arm and forearm", 2: "Dentition", 6: "Hyoid bone", 9: "Shoulder girdle"}
 SPINE_BITS = {**BONE_BITS, 10: "Spine"}
@@ -42,13 +48,30 @@ FULL = {"meshes": "2,164", "vertices": "12,471,853", "triangles": "24,886,457",
         "resolution": "457 / 457"}
 
 
-def allowed(base, url, method, phase, measure):
+def exterior_files(generated, split):
+    files = {MANIFEST, EYES, "/local/bake/full-037.bin"}
+    files.update((EXTERIOR, EXTERIOR_14) if split else (EDIT, FAT_14))
+    if not generated:
+        files.add(BEARD)
+    return files
+
+
+def allowed(base, url, method, phase, measure, split=False):
     parts = urlsplit(url)
     path = parts.path
     if method != "GET" or url != base.rstrip("/") + path:
         return False
     if phase == "shell":
         return path in SHELL
+    if split:
+        if not measure:
+            return False
+        if phase == "startup":
+            return path in exterior_files(True, True)
+        if phase == "assembly":
+            return path in (ADIPOSE, ADIPOSE_14) or bool(CHUNK.fullmatch(path))
+        # This audit edits with T02 visible. Both surfaces use the full recipe.
+        return phase == "interaction" and bool(FAT.fullmatch(path))
     if phase == "assembly":
         return bool(measure and CHUNK.fullmatch(path))
     if path == EYES:
@@ -141,8 +164,8 @@ def embedded_tables(body):
     return hits
 
 
-def dependencies(manifest, sizes, generated=False):
-    """Attribute each compressed file once. Editable layers share one indivisible stream."""
+def dependencies(manifest, sizes, generated=False, split=False):
+    """Attribute each compressed file once, keeping shared recipes separate."""
     require(manifest["lod"] == "full", "Wrong detail manifest")
     layers = [{"name": " ".join(row["name"].split()), "files": [], "bytes": 0}
               for row in manifest["inventory"]["layers"]]
@@ -175,34 +198,47 @@ def dependencies(manifest, sizes, generated=False):
         if generated == "spine":
             require(len(layers[10]["omittedFiles"]) == 2, "Expected both generated spinal chunks")
         require(BEARD not in sizes, "Generated groom requested the beard pack")
-        require({MANIFEST, EDIT, "/local/fat/14.bin"} <= sizes.keys(), "Missing generated studio input")
+        if not split:
+            require({MANIFEST, EDIT, FAT_14} <= sizes.keys(), "Missing generated studio input")
+    if split:
+        required = {MANIFEST, EYES, EXTERIOR, EXTERIOR_14, ADIPOSE, ADIPOSE_14}
+        require(generated and required <= sizes.keys(), "Missing split studio input")
+        require(EDIT not in sizes and not any(FAT.fullmatch(p) for p in sizes), "Unexpected combined recipe")
+        require(len(layers) > 12 and layers[12]["name"].startswith("T02 "), "Missing T02 adipose layer")
+        for path in (ADIPOSE, ADIPOSE_14):
+            layers[12]["files"].append(path)
+            layers[12]["bytes"] += sizes[path]
+            seen.add(path)
+    else:
+        require(not {EXTERIOR, EXTERIOR_14, ADIPOSE, ADIPOSE_14} & sizes.keys(), "Unexpected split recipe")
     shared = {p: n for p, n in sizes.items() if p not in seen}
     layers.append({"name": "Hair", "files": [], "bytes": 0})
     for bit, layer in enumerate(layers):
         layer["bit"] = bit
         if not layer["files"] and bit not in generated_bits:
-            layer["shared"] = [p for p in shared if p == EDIT or FAT.fullmatch(p)
+            layer["shared"] = [p for p in shared if p in (EDIT, EXTERIOR, EXTERIOR_14) or FAT.fullmatch(p)
                                or (layer["name"] == "Hair" and p == BEARD)]
     return {"layers": layers, "sharedBytesByFile": shared}
 
 
 class Traffic:
-    def __init__(self, base, measure, generated=False):
+    def __init__(self, base, measure, generated=False, split=False):
         self.base = base
         self.measure = measure
         self.generated = generated
+        self.split = split
         self.phase = "shell"
         self.requests = []
         self.errors = []
 
     def observe(self, request):
         self.requests.append((self.phase, request))
-        if not allowed(self.base, request.url, request.method, self.phase, self.measure):
+        if not allowed(self.base, request.url, request.method, self.phase, self.measure, self.split):
             self.errors.append(f"Unexpected {self.phase} request {request.method} {request.url[:160]}")
 
     def route(self, route):
         request = route.request
-        if allowed(self.base, request.url, request.method, self.phase, self.measure):
+        if allowed(self.base, request.url, request.method, self.phase, self.measure, self.split):
             route.continue_()
         else:
             route.abort("blockedbyclient")
@@ -259,14 +295,16 @@ class Traffic:
         if self.generated:
             require(startup and all(FAT.fullmatch(p) for p in edits),
                     "Generated profile requires the Full manifest and composition-only edits")
+        if self.split:
+            require({p for p in assembly if not CHUNK.fullmatch(p)} == {ADIPOSE, ADIPOSE_14},
+                    "Expected both T02 files only on the first full reveal")
+            require(edits.keys() == {"/local/fat/31.bin", FAT_14}, "Expected full recipes with T02 visible")
         if full:
             require(manifest is not None, "Missing Full manifest for layer attribution")
-            exterior = {MANIFEST, EDIT, EYES, "/local/fat/14.bin", "/local/bake/full-037.bin"}
-            if not self.generated:
-                exterior.add(BEARD)
+            exterior = exterior_files(self.generated, self.split)
             require(startup.keys() == exterior, "Unexpected initial exterior files")
             require(not startup.keys() & assembly.keys(), "Repeated initial file for Full assembly")
-            report.update(dependencies(manifest, full, self.generated))
+            report.update(dependencies(manifest, full, self.generated, self.split))
 
 
 def body_size(request):
@@ -388,9 +426,9 @@ def exercise(page, traffic, report):
     report["interactions"] = ["head", "side", *PRESETS, "fat/31", "fat/14"]
 
 
-def run(browser, url, measure, generated=False):
+def run(browser, url, measure, generated=False, split=False):
     context = browser.new_context(viewport={"width": 1536, "height": 980}, service_workers="block")
-    traffic = Traffic(url, measure, generated)
+    traffic = Traffic(url, measure, generated, split)
     context.on("request", traffic.observe)
     context.route("**/*", traffic.route)
     context.route_web_socket("**/*", lambda ws: traffic.errors.append("Unexpected WebSocket"))
@@ -408,7 +446,7 @@ def run(browser, url, measure, generated=False):
             traffic.errors.append("Unexpected blob or data URL")
 
     session.on("Network.requestWillBeSent", check_in_memory)
-    report = {"mode": "measure" if measure else "strict", "generated": generated,
+    report = {"mode": "measure" if measure else "strict", "generated": generated, "split": split,
               "browser": browser.version, "seed": 838865}
     try:
         exercise(page, traffic, report)
@@ -434,6 +472,8 @@ def main():
     require(__debug__, "Run without -O to retain browser assertions")
     parser = browser_parser(__doc__)
     parser.add_argument("--measure", action="store_true", help="Allow online baseline model requests for accounting")
+    parser.add_argument("--split", action="store_true",
+                        help="With --measure --generated, require separate exterior and deferred adipose recipes")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--generated-spine", dest="generated", action="store_const", const="spine",
                       help="With --measure, require the extended bone layers and both spinal chunks")
@@ -444,10 +484,12 @@ def main():
     args = parser.parse_args()
     if args.generated and not args.measure:
         parser.error("Generated profiles require --measure")
+    if args.split and not args.generated:
+        parser.error("--split requires --measure and a generated profile")
     with studio_url(args.url) as url, sync_playwright() as pw:
         browser = pw.chromium.launch(channel=args.channel, headless=True)
         try:
-            return run(browser, url, args.measure, args.generated)
+            return run(browser, url, args.measure, args.generated, args.split)
         finally:
             browser.close()
 

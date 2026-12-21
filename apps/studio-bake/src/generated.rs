@@ -6,6 +6,38 @@ use std::{fs, path::Path};
 
 pub(super) const REVISION: &str = "HumanGenProc/Generated1";
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum WebMode {
+    Standard,
+    Generated,
+    SplitAdipose,
+}
+
+impl WebMode {
+    pub(super) fn parse(
+        args: impl Iterator<Item = std::ffi::OsString>,
+        usage: &'static str,
+    ) -> Result<Self> {
+        let mut generated = false;
+        let mut split = false;
+        for flag in args {
+            if flag == "--generated" && !generated {
+                generated = true;
+            } else if flag == "--split-adipose" && !split {
+                split = true;
+            } else {
+                return Err(usage.into());
+            }
+        }
+        match (generated, split) {
+            (false, false) => Ok(Self::Standard),
+            (true, false) => Ok(Self::Generated),
+            (true, true) => Ok(Self::SplitAdipose),
+            (false, true) => Err("--split-adipose requires --web-only DIR --generated".into()),
+        }
+    }
+}
+
 pub(super) fn verify_rest(
     bare: &Assembly,
     source: &Assembly,
@@ -51,25 +83,37 @@ pub(super) fn verify_rest(
 
 // wasm-bindgen emits the function name in both the JS facade and the WASM
 // export table (length-prefixed UTF-8 name followed by function kind 0).
-fn compatible(js: &str, wasm: &[u8]) -> bool {
-    const EXPORT: &[u8] = b"\x10generated_studio\x00";
-    js.contains("export function generated_studio(")
-        && wasm.starts_with(b"\0asm")
-        && wasm.windows(EXPORT.len()).any(|w| w == EXPORT)
+fn compatible(js: &str, wasm: &[u8], mode: WebMode) -> bool {
+    let exported = |marker: &[u8]| wasm.windows(marker.len()).any(|w| w == marker);
+    let split = mode == WebMode::SplitAdipose;
+    wasm.starts_with(b"\0asm")
+        && (mode == WebMode::Standard
+            || (js.contains("export function generated_studio(")
+                && exported(b"\x10generated_studio\x00")))
+        && js.contains("export function exterior_studio(") == split
+        && exported(b"\x0fexterior_studio\x00") == split
 }
 
-pub(super) fn check_web(root: &Path, generated: bool) -> Result<()> {
+pub(super) fn check_web(root: &Path, mode: WebMode) -> Result<()> {
     let pack = zip::ZipArchive::new(fs::File::open(root.join("model.hgp"))?)?;
-    if generated != (pack.comment() == REVISION.as_bytes()) {
+    if (mode != WebMode::Standard) != (pack.comment() == REVISION.as_bytes()) {
         return Err("Use --web-only DIR --generated only for a generated studio".into());
     }
-    if generated
-        && !compatible(
-            &fs::read_to_string("apps/web/pkg/human_host.js")?,
-            &fs::read("apps/web/pkg/human_host_bg.wasm")?,
-        )
-    {
-        return Err("Rebuild the web bindings with generated_studio before installation".into());
+    if !compatible(
+        &fs::read_to_string("apps/web/pkg/human_host.js")?,
+        &fs::read("apps/web/pkg/human_host_bg.wasm")?,
+        mode,
+    ) {
+        return Err(match mode {
+            WebMode::SplitAdipose => {
+                "Rebuild human-host with --features exterior for --split-adipose"
+            }
+            WebMode::Generated => {
+                "Install generated bindings, or use --split-adipose with exterior bindings"
+            }
+            WebMode::Standard => "Install standard bindings for the original studio",
+        }
+        .into());
     }
     Ok(())
 }
@@ -89,6 +133,12 @@ mod tests {
             &["--raw", "--calibrate-normals", "input", "--generated"],
             &["--generated", "--generated", "--calibrate-normals", "input"],
             &["--generated", "--calibrate-normals"],
+            &[
+                "--generated",
+                "--calibrate-normals",
+                "input",
+                "--split-adipose",
+            ],
         ] {
             assert!(parse(args).is_err());
         }
@@ -169,12 +219,44 @@ mod tests {
     }
 
     #[test]
+    fn split_install_requires_generated_web_mode() {
+        let parse = |flags: &[&str]| WebMode::parse(flags.iter().map(Into::into), "usage");
+        assert_eq!(parse(&[]).unwrap(), WebMode::Standard);
+        assert_eq!(parse(&["--generated"]).unwrap(), WebMode::Generated);
+        for flags in [
+            ["--generated", "--split-adipose"],
+            ["--split-adipose", "--generated"],
+        ] {
+            assert_eq!(parse(&flags).unwrap(), WebMode::SplitAdipose);
+        }
+        for flags in [
+            &["--split-adipose"][..],
+            &["--generated", "--generated"],
+            &["--generated", "--split-adipose", "--split-adipose"],
+            &["--generated", "--raw"],
+        ] {
+            assert!(parse(flags).is_err());
+        }
+    }
+
+    #[test]
     fn reject_missing_or_stale_binding() {
         let js = "export function generated_studio() { return wasm.generated_studio(); }";
         let wasm = b"\0asm\x10generated_studio\x00";
-        assert!(compatible(js, wasm));
-        assert!(!compatible("", wasm));
-        assert!(!compatible(js, b"\0asm"));
-        assert!(!compatible(js, b"\0asm\x10generated_studio\x01"));
+        assert!(compatible(js, wasm, WebMode::Generated));
+        assert!(!compatible("", wasm, WebMode::Generated));
+        assert!(!compatible(js, b"\0asm", WebMode::Generated));
+        assert!(!compatible(
+            js,
+            b"\0asm\x10generated_studio\x01",
+            WebMode::Generated
+        ));
+        let split_js = format!("{js}\nexport function exterior_studio() {{}}");
+        let split_wasm = b"\0asm\x10generated_studio\x00\x0fexterior_studio\x00";
+        assert!(compatible(&split_js, split_wasm, WebMode::SplitAdipose));
+        assert!(!compatible(&split_js, wasm, WebMode::SplitAdipose));
+        assert!(!compatible(js, split_wasm, WebMode::SplitAdipose));
+        assert!(!compatible(&split_js, split_wasm, WebMode::Generated));
+        assert!(!compatible(&split_js, split_wasm, WebMode::Standard));
     }
 }

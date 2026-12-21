@@ -16,6 +16,17 @@ The [material pipeline](docs/procedural-materials.md) reconstructs tissue grain 
 
 The [procedural anatomy experiment](docs/generated-anatomy.md) builds 200 skeletal meshes in Rust and keeps the original skull. It reduced model transfers from 91.63 MB to 52.38 MB on a fresh Full visit. Median local opening time increased from 2.46 s to 26.12 s. The experiment is opt-in while CPU cost and the remaining model inputs are addressed.
 
+## Hybrid browser build
+
+Use [the hybrid builder](scripts/build_hybrid.py) for the smaller initial download. It needs the calibrated private study files. To reuse an installed generated package with the registered head, run the following from the checkout after installing the Rust WebAssembly target and wasm-bindgen CLI as below.
+
+~~~powershell
+python scripts/build_hybrid.py .local/hybrid --from-bake .local/column-lto
+.\.local\hybrid\human-studio-server.exe
+~~~
+
+The [browser measurements](docs/exterior.md) distinguish the application, the first visible character and the optional anatomy. The hybrid host reconstructs the groom and three skeletal layers in Rust. It preserves the original cranium. The full legacy streams remain in the installed package for compatibility and full-assembly checks.
+
 ## Standalone studio
 
 Start with the original verified private archive at `.local/runtime/model.hgp`. See [the source build](docs/whole-model.md) if you need to capture it. Use a **new output directory** for each bake. From the repository root on Windows, run these commands with Rust installed.

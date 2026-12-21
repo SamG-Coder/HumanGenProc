@@ -25,6 +25,10 @@ fn requires_exact_host_and_same_origin_private_intent() {
         "/local/fat/32.bin",
         "/local/bake/edit.bin",
         "/local/bake/eyes.bin",
+        "/local/bake/exterior.bin",
+        "/local/bake/adipose.bin",
+        "/local/bake/exterior-13.bin",
+        "/local/bake/adipose-32.bin",
         "/local/manifest.json",
     ] {
         for headers in [
@@ -81,6 +85,8 @@ fn only_editor_assets_are_routable() {
     for name in [
         "edit.bin",
         "eyes.bin",
+        "exterior.bin",
+        "adipose.bin",
         "full.json",
         "viewport.json",
         "full-000.bin",
@@ -98,6 +104,12 @@ fn only_editor_assets_are_routable() {
         "/local/eyes.bin",
         "/local/bake/eyes.bin:stream",
         "/local/bake/eyes/up.bin",
+        "/local/bake/adipose-013.bin",
+        "/local/bake/exterior-13.bin:stream",
+        "/local/bake/adipose/13.bin",
+        "/local/bake/exterior-../fat/13.bin",
+        "/local/adipose-13.bin",
+        "/local/exterior.bin",
         "/local/motion/1.bin",
         "/local/render_states/motion/1.bin",
         "/local/fat/12.bin",
@@ -116,6 +128,22 @@ fn only_editor_assets_are_routable() {
         );
     }
     assert_eq!(content_type("human_host_bg.wasm"), "application/wasm");
+}
+
+#[test]
+fn split_recipes_match_exactly_the_twenty_compositions() {
+    for kind in ["exterior", "adipose"] {
+        for percent in 0..=99 {
+            let name = format!("{kind}-{percent:02}.bin");
+            let request = request(&format!("/local/bake/{name}"), INTENT);
+            let expected = if (13..=32).contains(&percent) {
+                Ok(Some(Route::Bake(name.as_str())))
+            } else {
+                Err(NOT_FOUND)
+            };
+            assert_eq!(parse(request.as_bytes(), 8348), expected);
+        }
+    }
 }
 
 #[test]

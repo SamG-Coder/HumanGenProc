@@ -11,15 +11,15 @@ use crate::triplet;
 type Row = [u8; 12];
 type Point = [f32; 3];
 const SKIN: usize = 134_709;
-const EXCLUDED: usize = SKIN - SHELL;
-const RIM: usize = 725;
+pub(super) const EXCLUDED: usize = SKIN - SHELL;
+pub(super) const RIM: usize = 725;
 pub(super) const LID: usize = 42;
 const STEPS: usize = 6;
 const RING: usize = LID * STEPS;
 const ROWS: usize = 13;
 
 #[derive(Clone, Copy)]
-enum Layer {
+pub(super) enum Layer {
     Adipose,
     Lining,
     Skin,
@@ -49,18 +49,29 @@ fn generated<const N: usize>(
     Ok(())
 }
 
+impl Layer {
+    pub(super) const fn counts(self) -> (usize, usize, usize) {
+        match self {
+            Layer::Adipose => (
+                2 * SHELL,
+                2 * (OUTER_FACES + RIM),
+                2 * (OUTER_FACES - 6) + RIM,
+            ),
+            Layer::Lining => (ROWS * RING, 2 * (ROWS - 1) * RING, (ROWS - 1) * RING),
+            Layer::Skin => (SKIN, 268_845, 268_755),
+        }
+    }
+
+    pub(super) const fn bytes(self) -> usize {
+        let (nv, nt, np) = self.counts();
+        nv * 12 + nt * 16 + np * 4
+    }
+}
+
 fn read_mesh<'a>(data: &mut &'a mut [u8], layer: Layer, encode: bool) -> Result<Mesh<'a>, String> {
-    let (nv, nt, np) = match layer {
-        Layer::Adipose => (
-            2 * SHELL,
-            2 * (OUTER_FACES + RIM),
-            2 * (OUTER_FACES - 6) + RIM,
-        ),
-        Layer::Lining => (ROWS * RING, 2 * (ROWS - 1) * RING, (ROWS - 1) * RING),
-        Layer::Skin => (SKIN, 268_845, 268_755),
-    };
+    let (nv, nt, np) = layer.counts();
     let raw = data
-        .split_off_mut(..nv * 12 + nt * 16 + np * 4)
+        .split_off_mut(..layer.bytes())
         .ok_or("Truncated editable topology")?;
     let (points, rest) = raw.split_at_mut(nv * 12);
     let (faces, rest) = rest.split_at_mut(nt * 12);
@@ -297,30 +308,36 @@ fn close_rim(rim: &mut [Row], encode: bool) -> Result<(), String> {
     Ok(())
 }
 
-fn adipose(fat: Mesh<'_>, skin: &Mesh<'_>, encode: bool) -> Result<(), String> {
+fn read_mask(fat: &mut Mesh<'_>) -> Result<(Vec<u32>, Vec<usize>), String> {
+    let mask = &mut fat.faces.as_flattened_mut()[..EXCLUDED * 4];
+    let retained = kept(mask)?;
+    let mut remap = vec![u32::MAX; SKIN];
+    for (index, &original) in retained.iter().enumerate() {
+        remap[original] = index as u32;
+    }
+    mask.fill(0);
+    Ok((remap, retained))
+}
+
+fn adipose(
+    fat: Mesh<'_>,
+    points: impl Iterator<Item = Point>,
+    triangles: impl Iterator<Item = [u32; 3]>,
+    remap: Vec<u32>,
+    encode: bool,
+) -> Result<(), String> {
     let (outer, inner) = fat.points.split_at_mut(SHELL);
     let (outside, rest) = fat.faces.split_at_mut(OUTER_FACES);
     let (inside, rim) = rest.split_at_mut(OUTER_FACES);
-    let remap = if encode {
-        infer(skin.points, outer)?
-    } else {
-        let mask = &mut outside.as_flattened_mut()[..EXCLUDED * 4];
-        let mut ids = vec![u32::MAX; SKIN];
-        for (index, original) in kept(mask)?.into_iter().enumerate() {
-            ids[original] = index as u32;
-        }
-        mask.fill(0);
-        ids
-    };
     let mut source = Vec::with_capacity(SHELL);
-    for (row, &id) in skin.points.iter().zip(&remap) {
+    for (p, &id) in points.zip(&remap) {
         if id != u32::MAX {
-            source.push(point(row));
+            source.push(p);
         }
     }
     let mut faces = Vec::with_capacity(OUTER_FACES);
-    for t in skin.faces.iter() {
-        let ids = triplet(*t).map(|v| v as usize);
+    for t in triangles {
+        let ids = t.map(|v| v as usize);
         if ids.iter().any(|&v| v >= SKIN) {
             return Err("Skin triangle outside vertex array".into());
         }
@@ -350,6 +367,27 @@ fn adipose(fat: Mesh<'_>, skin: &Mesh<'_>, encode: bool) -> Result<(), String> {
     shells(&faces, &mut source, outer, inner, 12, encode)
 }
 
+/// Only a T02 request needs the exclusion mask and the two shell passes.
+/// Use the installed rest skin directly, including the corrected positions.
+pub(super) fn restore_adipose(
+    mut bytes: &mut [u8],
+    skin: &crate::Mesh,
+) -> Result<Vec<usize>, String> {
+    if skin.vertices.len() != SKIN || skin.triangles.len() != Layer::Skin.counts().1 {
+        return Err("Incomplete rest skin for adipose".into());
+    }
+    let mut fat = read_mesh(&mut bytes, Layer::Adipose, false)?;
+    let (remap, retained) = read_mask(&mut fat)?;
+    adipose(
+        fat,
+        skin.vertices.iter().copied(),
+        skin.triangles.iter().copied(),
+        remap,
+        false,
+    )?;
+    Ok(retained)
+}
+
 /// Transform only the four mesh fields. Encode before transforming shader
 /// samples, decode after restoring them. Discard the buffer on any error.
 pub(super) fn transform(bytes: &mut [u8], encode: bool) -> Result<(), String> {
@@ -362,13 +400,40 @@ pub(super) fn transform(bytes: &mut [u8], encode: bool) -> Result<(), String> {
     let samples = &attributes[..SKIN_BYTES];
     let mut fields = &mut raw[start..];
     let fat = read_mesh(&mut fields, Layer::Adipose, encode)?;
+    surfaces(fields, samples, Some(fat), encode)
+}
+
+/// Recreate only T11/T09, without allocating shell positions or topology.
+pub(super) fn restore_exterior(fields: &mut [u8], samples: &[u8]) -> Result<(), String> {
+    surfaces(fields, samples, None, false)
+}
+
+fn surfaces(
+    mut fields: &mut [u8],
+    samples: &[u8],
+    fat: Option<Mesh<'_>>,
+    encode: bool,
+) -> Result<(), String> {
     let left = read_mesh(&mut fields, Layer::Lining, encode)?;
     let right = read_mesh(&mut fields, Layer::Lining, encode)?;
     let surface = read_mesh(&mut fields, Layer::Skin, encode)?;
     if !encode {
         skin(surface.points, samples, false)?;
     }
-    adipose(fat, &surface, encode)?;
+    if let Some(mut fat) = fat {
+        let remap = if encode {
+            infer(surface.points, &fat.points[..SHELL])?
+        } else {
+            read_mask(&mut fat)?.0
+        };
+        adipose(
+            fat,
+            surface.points.iter().map(point),
+            surface.faces.iter().copied().map(triplet),
+            remap,
+            encode,
+        )?;
+    }
     lining(left, surface.points, true, encode)?;
     lining(right, surface.points, false, encode)?;
     if encode {

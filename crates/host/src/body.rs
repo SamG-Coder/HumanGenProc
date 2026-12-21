@@ -54,7 +54,9 @@ impl BeardSource {
             Self::Captured(pack) => presets.stage_composition(key, changes, pack),
             #[cfg(feature = "generated")]
             Self::Generated(prepared) => {
-                if !key.is_empty() && !matches!(changes, Composition::Surface(_)) {
+                if !key.is_empty()
+                    && !matches!(changes, Composition::Surface(_) | Composition::Exterior(_))
+                {
                     return Err(
                         "Expected a surface-only composition for the generated groom".into(),
                     );
@@ -104,6 +106,26 @@ impl Body {
 
     pub(super) fn set_adipose(&mut self, enabled: bool) -> Result<(), String> {
         self.renderer.set_adipose(&mut self.presets, enabled)
+    }
+
+    #[cfg(feature = "exterior")]
+    pub(super) fn adipose_ready(&self) -> bool {
+        self.presets.adipose_ready()
+    }
+
+    #[cfg(feature = "exterior")]
+    pub(super) fn adipose_rest_ready(&self) -> bool {
+        self.presets.adipose_rest_ready()
+    }
+
+    #[cfg(feature = "exterior")]
+    pub(super) fn restore_adipose(
+        &mut self,
+        key: &str,
+        rest: Option<Vec<u8>>,
+        delta: Vec<u8>,
+    ) -> Result<(), String> {
+        self.presets.restore_adipose(key, rest, delta)
     }
 
     /// The beard ceiling depends on the staged skin. Let the inspector

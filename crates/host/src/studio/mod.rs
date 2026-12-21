@@ -453,7 +453,20 @@ fn change(key: String, start: Option<Start>) {
         text("seedStatus", "Applying seed…");
     }
     spawn_local(async move {
-        let delta = pack::changes(&signal, &key).await;
+        let Some(mask) = with_editor(|e| e.view.mask) else {
+            return;
+        };
+        let mut delta = pack::changes(&signal, &key, mask).await;
+        // A reveal can finish while an exterior-only composition is being
+        // fetched. Never publish an incomplete shape to a visible layer.
+        if cfg!(feature = "exterior")
+            && !signal.aborted()
+            && delta.is_ok()
+            && mask & pack::ADIPOSE == 0
+            && with_editor(|e| e.view.mask & pack::ADIPOSE != 0) == Some(true)
+        {
+            delta = pack::changes(&signal, &key, mask | pack::ADIPOSE).await;
+        }
         if signal.aborted() {
             return;
         }
@@ -473,6 +486,8 @@ fn change(key: String, start: Option<Start>) {
                 e.modified = true;
             }
             e.key = key;
+            #[cfg(feature = "exterior")]
+            e.stream.composition_changed(&e.key);
             e.publish_ui()?;
             if let Some(s) = start {
                 s.link();

@@ -15,11 +15,21 @@ mod bare;
 mod drivers;
 mod generate;
 mod groom;
+mod split;
 mod texture;
 
 #[cfg(target_arch = "wasm32")]
 pub use bare::decode_bare_browser;
 pub use bare::{decode_bare, encode_bare, is_bare};
+#[cfg(target_arch = "wasm32")]
+pub use split::decode_exterior_browser;
+pub(crate) use split::restore_adipose;
+#[cfg(not(target_arch = "wasm32"))]
+pub use split::verify_split_rest;
+pub use split::{
+    ADIPOSE_SIZE, EXTERIOR_SIZE, EXTERIOR_TISSUE_BYTES, adipose_layout, decode_exterior,
+    exterior_layout, is_exterior, split_bare,
+};
 
 /// Principal axes may point either way. The native baker uses this low
 /// frequency muscle shader to choose their orientation from reference points.
@@ -405,7 +415,7 @@ pub fn load(input: impl Read) -> Result<Assembly, String> {
         source: input,
         digest: Sha256::new(),
     };
-    let body = parse::<true>(&mut reader)?;
+    let body = parse(&mut reader, Contents::Full)?;
     check_digest(reader.digest)?;
     Ok(body)
 }
@@ -417,12 +427,18 @@ pub async fn load_browser(bytes: &[u8]) -> Result<Assembly, String> {
     if bytes.len() != SIZE || crate::browser_digest(bytes).await? != SHA256 {
         return Err("Unrecognised editable body digest".into());
     }
-    parse::<true>(bytes)
+    parse(bytes, Contents::Full)
 }
 
-// Only the verified bare decoder supplies a stream with the guide span
-// removed. Keep the complete, digest-checked inventory for both formats.
-fn parse<const WITH_GUIDES: bool>(source: impl Read) -> Result<Assembly, String> {
+// Every variant retains the complete, digest-checked inventory. Only the
+// verified decoders may omit the guides or the first mesh and its samples.
+enum Contents {
+    Full,
+    Bare,
+    Exterior,
+}
+
+fn parse(source: impl Read, contents: Contents) -> Result<Assembly, String> {
     let mut s = Input { source };
     let mut magic = [0; 8];
     s.read(&mut magic)?;
@@ -434,9 +450,13 @@ fn parse<const WITH_GUIDES: bool>(source: impl Read) -> Result<Assembly, String>
     let (entries, banks): (Vec<MeshEntry>, Vec<HairEntry>) =
         serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
     drop(bytes);
+    let (ids, tissue_bytes) = match contents {
+        Contents::Full | Contents::Bare => (PRESET_IDS, TISSUE_BYTES),
+        Contents::Exterior => (&PRESET_IDS[1..], EXTERIOR_TISSUE_BYTES),
+    };
     let mut meshes = Vec::with_capacity(entries.len());
     for (id, e) in entries.into_iter().enumerate() {
-        let resident = PRESET_IDS.contains(&id);
+        let resident = ids.contains(&id);
         meshes.push(Mesh {
             name: e.name,
             layer: e.layer,
@@ -451,8 +471,9 @@ fn parse<const WITH_GUIDES: bool>(source: impl Read) -> Result<Assembly, String>
             material_slots: s.words(if resident { e.polygons } else { 0 })?,
         });
     }
-    let mut hair = Vec::with_capacity(banks.len());
-    if WITH_GUIDES {
+    let mut hair = Vec::new();
+    if matches!(contents, Contents::Full) {
+        hair.reserve(banks.len());
         for g in banks {
             let count = g.strands * g.points;
             hair.push(Hair {
@@ -466,7 +487,7 @@ fn parse<const WITH_GUIDES: bool>(source: impl Read) -> Result<Assembly, String>
         }
     }
     let skin_attributes = Some(s.bytes(SKIN_BYTES)?.into());
-    let tissue_attributes = Some(s.bytes(TISSUE_BYTES)?);
+    let tissue_attributes = Some(s.bytes(tissue_bytes)?);
     if s.source.read(&mut [0]).map_err(|e| e.to_string())? != 0 {
         return Err("Trailing editable data".into());
     }

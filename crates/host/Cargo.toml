@@ -10,6 +10,7 @@ crate-type = ["cdylib", "rlib"]
 [features]
 audit = []
 generated = ["dep:human-procedural", "human-body-render/generated"]
+exterior = ["generated"]
 generated-bones = ["generated", "human-body-render/generated-bones"]
 generated-spine = ["generated-bones", "human-body-render/generated-spine"]
 

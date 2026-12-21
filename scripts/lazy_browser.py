@@ -1,7 +1,8 @@
 """Exercise the private generated studio's on-demand layers in fresh Edge contexts.
 
-Measure encoded model response bodies and WebGPU geometry separately. Viewport
-comparisons stay in memory. No model buffers, images or browser profile are saved.
+Use --split for builds with separate exterior and adipose files. The default
+tests the combined editable model. Measure encoded model response bodies and
+WebGPU geometry separately. Viewport comparisons stay in memory.
 """
 from collections import Counter
 from dataclasses import dataclass
@@ -15,9 +16,13 @@ from playwright.sync_api import sync_playwright
 from layer_crosswalk import PRESETS
 from studio_browser import (browser_parser, change_fat, studio_url, verify_gate, verify_replay,
                             wait_for_design, wait_for_frame)
-from zero_download import EDIT, FULL, GENERATED_BITS, MANIFEST, body_size
+from zero_download import EDIT, EYES, FULL, GENERATED_BITS, MANIFEST, body_size
 
-EYES = "/local/bake/eyes.bin"
+EXTERIOR = "/local/bake/exterior.bin"
+ADIPOSE_REST = "/local/bake/adipose.bin"
+EXTERIOR_32 = "/local/bake/exterior-32.bin"
+ADIPOSE_32 = "/local/bake/adipose-32.bin"
+FULL_32 = "/local/fat/32.bin"
 EYE_BYTES = 242_496
 EYE_TRIANGLES = 13_112
 GARMENT_TRIANGLES = 24_960
@@ -76,6 +81,12 @@ class Frame:
     bound: int
     image: bytes
 
+    def matches(self, other):
+        # Hidden layers can stay resident. The same selection must bind
+        # the same amount of geometry and reproduce the protected image.
+        assert self.bound == other.bound, (self.bound, other.bound)
+        verify_replay(self.image, other.image)
+
     def changed_from(self, previous):
         a, b = (Image.open(BytesIO(f.image)).convert("L") for f in (self, previous))
         changed = sum(ImageChops.difference(a, b).histogram()[8:])
@@ -103,8 +114,9 @@ def selected(page):
 
 
 class Audit:
-    def __init__(self, page, url, entry):
+    def __init__(self, page, url, entry, split):
         self.page = page
+        self.split = split
         self.requests, self.errors = [], []
         self.total = 0
         page.set_default_timeout(90_000)
@@ -130,7 +142,8 @@ class Audit:
         assert counts == FULL, counts
         assert page.locator("#layers label:has(small) input").count() == 26
         mask = ALL if entry == "assembly" else SKIN
-        files = {MANIFEST, EDIT} | self.files(mask)
+        template = EXTERIOR if split and mask == SKIN else EDIT
+        files = {MANIFEST, template} | self.files(mask)
         if mask == SKIN:
             assert len(files) == 3 and self.files(mask) == self.files(1 << 22)
             files.add(EYES)
@@ -173,6 +186,7 @@ class Audit:
             assert page.get_attribute("#" + name, "aria-pressed") == str(mask == expected).lower(), name
         paths = self.paths()
         assert Counter(paths) == Counter(files), (stage, paths, sorted(files))
+        assert all(r.headers.get("x-assembly-intent") == "accepted" for r in self.requests)
         sizes = {path: body_size(r) for path, r in zip(paths, self.requests, strict=True)}
         self.requests.clear()
         self.total += sum(sizes.values())
@@ -194,13 +208,15 @@ def toggle(page, mask):
 
 def exercise(audit):
     page, original = audit.page, audit.first
+    composition = EXTERIOR_32 if audit.split else FULL_32
     change_fat(page, 32)
-    fat = audit.frame("fat/32", SKIN, ["/local/fat/32.bin"])
+    fat = audit.frame("fat/32", SKIN, [composition])
     fat.changed_from(original)
     assert (fat.gpu, fat.bound) == (original.gpu, original.bound)
     page.click("label[for=viewLayers]")
     toggle(page, ADIPOSE)
-    both = audit.frame("show adipose", SKIN | ADIPOSE)
+    reveal = [ADIPOSE_REST, ADIPOSE_32] if audit.split else []
+    both = audit.frame("show adipose", SKIN | ADIPOSE, reveal)
     extra = both.gpu - fat.gpu
     assert extra == both.bound - fat.bound and extra > 0
     toggle(page, SKIN)
@@ -210,19 +226,26 @@ def exercise(audit):
     change_fat(page, 12)
     lean = audit.frame("adipose at 12", ADIPOSE)
     lean.changed_from(shell)
+    if audit.split:
+        # A visible T02 uses the original four-surface recipe. It must match
+        # the same composition assembled from the two independent streams.
+        change_fat(page, 32)
+        shell.matches(audit.frame("combined fat/32", ADIPOSE, [FULL_32]))
+        change_fat(page, 12)
+        lean.matches(audit.frame("adipose rest restored", ADIPOSE))
     page.click("label[for=viewLayers]")
     page.click("#skin")
-    verify_replay(original.image, audit.frame("skin", SKIN).image)
+    original.matches(audit.frame("skin", SKIN))
     # An edit with T02 hidden should release its stale buffers. No additional
     # internal layer or composition is requested when restoring rest.
     page.click("label[for=viewSimulation]")
     change_fat(page, 32)
-    again = audit.frame("fat/32 hidden adipose", SKIN, ["/local/fat/32.bin"])
+    again = audit.frame("fat/32 hidden adipose", SKIN, [composition])
     assert again.gpu == fat.gpu
-    verify_replay(fat.image, again.image)
+    fat.matches(again)
     change_fat(page, 12)
     previous = audit.frame("rest", SKIN)
-    verify_replay(original.image, previous.image)
+    original.matches(previous)
     page.click("label[for=viewLayers]")
     resident = SKIN
     for name in ("skeleton", "muscles", "organs", "all"):
@@ -236,54 +259,57 @@ def exercise(audit):
         page.click("#" + name)
         repeated = audit.frame(name + " again", mask)
         assert current.gpu == repeated.gpu
-        verify_replay(current.image, repeated.image)
+        current.matches(repeated)
         resident |= mask
         previous = current
     page.click("#skin")
     restored = audit.frame("return to exterior", SKIN)
-    verify_replay(original.image, restored.image)
+    original.matches(restored)
     assert restored.gpu == previous.gpu
-    return previous
+    return previous, fat, shell
+
+
+def hold_layer(audit, bit, path=None):
+    page = audit.page
+    if path is None:
+        path, = audit.files(bit)
+    pending = []
+    page.evaluate("lazyAudit.aborted.length = 0")
+    page.route("**" + path, lambda r: pending.append(r), times=1)
+    with page.expect_request("**" + path):
+        toggle(page, bit)
+    page.wait_for_selector('#layerPanel[aria-busy="true"]')
+    assert page.text_content("#layerStatus").startswith("Loading")
+    assert selected(page) == SKIN | bit
+    assert page.get_attribute("#studio", "data-layer-mask") == str(SKIN)
+    assert audit.paths() == [path]
+    audit.requests.clear()  # No real model bytes from aborted or injected responses.
+    return path, pending[0]
 
 
 def recovery(audit):
     page, original = audit.page, audit.first
     page.click("label[for=viewLayers]")
-
-    def hold(bit):
-        path, = audit.files(bit)
-        pending = []
-        page.route("**" + path, lambda r: pending.append(r), times=1)
-        with page.expect_request("**" + path):
-            toggle(page, bit)
-        page.wait_for_selector('#layerPanel[aria-busy="true"]')
-        assert page.text_content("#layerStatus").startswith("Loading")
-        assert selected(page) == SKIN | bit
-        assert page.get_attribute("#studio", "data-layer-mask") == str(SKIN)
-        assert audit.paths() == [path]
-        audit.requests.clear()  # Omit the injected response from transfer measurements.
-        return path, pending[0]
-
     fascia = 1 << 20
-    path, pending = hold(fascia)
+    path, pending = hold_layer(audit, fascia)
     verify_replay(original.image, picture(page))
     page.click("#skin")
     page.wait_for_function("p => lazyAudit.aborted.includes(p)", arg=path)
     pending.abort()
     cancelled = audit.frame("cancelled", SKIN)
     assert cancelled.gpu == original.gpu
-    verify_replay(original.image, cancelled.image)
-    path, pending = hold(fascia)
+    original.matches(cancelled)
+    path, pending = hold_layer(audit, fascia)
     pending.fulfill(body=b"truncated")
     rejected = audit.frame("damaged response", SKIN, rejected=True)
     assert rejected.gpu == original.gpu
-    verify_replay(original.image, rejected.image)
+    original.matches(rejected)
     toggle(page, fascia)
     retried = audit.frame("retry", SKIN | fascia, [path])
     assert retried.gpu == original.gpu + audit.static_bytes(fascia)
     page.click("#skin")
     audit.frame("before lock", SKIN)
-    _, pending = hold(1 << 11)
+    _, pending = hold_layer(audit, 1 << 11)
     with page.expect_navigation(wait_until="networkidle"):
         page.click("#lock")
     pending.abort()
@@ -291,25 +317,101 @@ def recovery(audit):
     assert not page.locator("#layers input").count() and not audit.errors, audit.errors
 
 
-def run(browser, url):
+def split_races(audit, shell):
+    """Exercise each possible completion order of a reveal and an edit."""
+    page = audit.page
+    page.click("label[for=viewLayers]")
+    toggle(page, ADIPOSE)
+    audit.frame("rest adipose", SKIN | ADIPOSE, [ADIPOSE_REST])
+    page.click("#skin")
+    page.click("label[for=viewSimulation]")
+    change_fat(page, 32)
+    before = audit.frame("exterior at 32", SKIN, [EXTERIOR_32])
+    page.click("label[for=viewLayers]")
+    _, pending = hold_layer(audit, ADIPOSE, ADIPOSE_32)
+    pending.fulfill(body=b"truncated")
+    rejected = audit.frame("damaged adipose", SKIN, rejected=True)
+    assert rejected.gpu == before.gpu
+    before.matches(rejected)
+
+    # The requested layer stays pending while the visible exterior changes.
+    # Its stale correction must be aborted, without refetching the template.
+    path, pending = hold_layer(audit, ADIPOSE, ADIPOSE_32)
+    page.click("label[for=viewSimulation]")
+    change_fat(page, 23)
+    page.wait_for_function("p => lazyAudit.aborted.includes(p)", arg=path)
+    pending.abort()
+    audit.frame("superseded adipose", SKIN | ADIPOSE,
+                ["/local/bake/exterior-23.bin", "/local/bake/adipose-23.bin"])
+    page.click("label[for=viewLayers]")
+    toggle(page, SKIN)
+    updated = audit.frame("isolated adipose at 23", ADIPOSE)
+    page.click("label[for=viewSimulation]")
+    change_fat(page, 12)
+    change_fat(page, 23)
+    updated.matches(audit.frame("combined fat/23", ADIPOSE, ["/local/fat/23.bin"]))
+
+    # Now complete the reveal before releasing the exterior edit. The host
+    # needs a complete recipe to update the newly visible adipose mesh.
+    page.click("label[for=viewLayers]")
+    page.click("#skin")
+    page.click("label[for=viewSimulation]")
+    pending = []
+    page.route("**" + EXTERIOR_32, lambda r: pending.append(r), times=1)
+    with page.expect_request("**" + EXTERIOR_32):
+        page.fill("#fatValue", "32")
+        page.press("#fatValue", "Tab")
+    page.wait_for_selector("#studio[aria-busy]")
+    page.click("label[for=viewLayers]")
+    toggle(page, ADIPOSE)
+    page.wait_for_selector(f'#studio[data-layer-mask="{SKIN | ADIPOSE}"]')
+    pending[0].continue_()
+    wait_for_design(page, "fat/32")
+    audit.frame("reveal during edit", SKIN | ADIPOSE, [EXTERIOR_32, FULL_32])
+    toggle(page, SKIN)
+    shell.matches(audit.frame("isolated after reveal", ADIPOSE))
+    page.click("#skin")
+    page.click("label[for=viewSimulation]")
+    change_fat(page, 12)
+    audit.first.matches(audit.frame("rest after races", SKIN))
+
+
+def run(browser, url, split=False):
     def fresh(entry):
         page = browser.new_page(viewport={"width": 1536, "height": 980}, service_workers="block")
-        return Audit(page, url, entry)
+        return Audit(page, url, entry, split)
 
     lazy = fresh("reference")
-    complete = exercise(lazy)
+    complete, fat, shell = exercise(lazy)
     lazy.page.close()
     eager = fresh("assembly")
-    verify_replay(complete.image, eager.first.image)
-    assert complete.gpu == eager.first.gpu + EYE_BYTES and complete.bound == eager.first.bound
+    complete.matches(eager.first)
+    assert complete.gpu == eager.first.gpu + EYE_BYTES
     eager.page.click("label[for=viewLayers]")
     eager.page.click("#skin")
     skin = eager.frame("assembly to exterior", SKIN, [EYES])
-    verify_replay(lazy.first.image, skin.image)
+    lazy.first.matches(skin)
+    if split:
+        # #assembly uses the original edit.bin, providing an independent
+        # template for both surfaces at the edited composition.
+        toggle(eager.page, ADIPOSE)
+        toggle(eager.page, SKIN)
+        eager.page.click("label[for=viewSimulation]")
+        change_fat(eager.page, 32)
+        shell.matches(eager.frame("assembly adipose at 32", ADIPOSE, [FULL_32]))
+        eager.page.click("label[for=viewLayers]")
+        eager.page.click("#skin")
+        fat.matches(eager.frame("assembly exterior at 32", SKIN))
     eager.page.close()
     interrupted = fresh("reference")
+    if split:
+        split_races(interrupted, shell)
     recovery(interrupted)
     interrupted.page.close()
+    print(json.dumps(dict(transport="split" if split else "combined",
+                          exteriorModelBytes=lazy.initial_bytes, exteriorGpuBytes=lazy.first.gpu,
+                          assemblyModelBytes=eager.initial_bytes, assemblyGpuBytes=eager.first.gpu,
+                          modelBytesIncludingEdits=lazy.total, residentBytesAfterAll=complete.gpu)))
     print("Cold exterior savings over cold assembly", eager.first.gpu - lazy.first.gpu,
           "GPU geometry bytes,", eager.initial_bytes - lazy.initial_bytes, "model response bytes")
     print("On-demand layer checks passed.", flush=True)
@@ -318,11 +420,13 @@ def run(browser, url):
 if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("Run without -O to keep browser assertions enabled")
-    args = browser_parser(__doc__).parse_args()
+    parser = browser_parser(__doc__)
+    parser.add_argument("--split", action="store_true", help="Require exterior-only startup and deferred adipose")
+    args = parser.parse_args()
     with studio_url(args.url) as url, sync_playwright() as pw:
         browser = pw.chromium.launch(channel=args.channel, headless=True)
         try:
             print(args.channel, browser.version, url, flush=True)
-            run(browser, url)
+            run(browser, url, args.split)
         finally:
             browser.close()

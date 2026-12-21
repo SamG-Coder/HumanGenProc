@@ -4,7 +4,7 @@
 use super::{Page, fields, layer_names, preset_layer};
 use crate::{Lod, Renderer};
 use glam::Vec3;
-use human_assembly::Assembly;
+use human_assembly::{Assembly, editable};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use wgpu::{self as gpu, util::DeviceExt};
@@ -69,6 +69,28 @@ struct Layer {
     meshes: usize,
     vertices: usize,
     triangles: usize,
+}
+
+impl Layer {
+    // The split exterior retains the pinned inventory entry for T02, but
+    // none of its geometry or samples. Its later payload has its own digest.
+    fn deferred_adipose(&self, body: &Assembly) -> bool {
+        self.meshes == 1
+            && self.name == "T02   Adipose"
+            && editable::is_exterior(body)
+            && body.meshes.get(57).is_some_and(|mesh| {
+                mesh.layer == self.name
+                    && mesh.name == "Adipose   |   Subcutaneous envelope"
+                    && mesh.original_vertices == self.vertices
+                    && mesh.original_triangles == self.triangles
+                    && mesh.original_slots == 4
+                    && mesh.materials.len() == mesh.original_slots
+            })
+            && body
+                .tissue_attributes
+                .as_ref()
+                .is_some_and(|samples| samples.len() == editable::EXTERIOR_TISSUE_BYTES)
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -298,6 +320,14 @@ impl BakeManifest {
     }
 
     pub(crate) fn begin(self, body: &Assembly) -> Result<Stream, String> {
+        self.begin_stream(body, false)
+    }
+
+    pub(crate) fn begin_lazy(self, body: &Assembly) -> Result<Stream, String> {
+        self.begin_stream(body, true)
+    }
+
+    fn begin_stream(self, body: &Assembly, lazy: bool) -> Result<Stream, String> {
         let names = layer_names(body);
         if body.skin_attributes.is_none()
             || body.tissue_attributes.is_none()
@@ -307,12 +337,16 @@ impl BakeManifest {
         {
             return Err("Static and editable assemblies do not match".into());
         }
-        for layer in &self.0.inventory.layers {
+        for (index, layer) in self.0.inventory.layers.iter().enumerate() {
             let group = body.meshes.iter().filter(|m| m.layer == layer.name);
-            if group.clone().count() != layer.meshes
-                || (preset_layer(&layer.name)
-                    && (group.clone().map(|m| m.vertices.len()).sum::<usize>() != layer.vertices
-                        || group.map(|m| m.triangles.len()).sum::<usize>() != layer.triangles))
+            if group.clone().count() != layer.meshes {
+                return Err("Incorrect editable layer inventory".into());
+            }
+            if !preset_layer(&layer.name) || (lazy && index == 12 && layer.deferred_adipose(body)) {
+                continue;
+            }
+            if group.clone().map(|m| m.vertices.len()).sum::<usize>() != layer.vertices
+                || group.map(|m| m.triangles.len()).sum::<usize>() != layer.triangles
             {
                 return Err("Incorrect editable layer geometry".into());
             }

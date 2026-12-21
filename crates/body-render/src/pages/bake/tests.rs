@@ -76,6 +76,73 @@ fn prepared_upload_keeps_the_digest_with_the_original_bytes() {
 }
 
 #[test]
+#[ignore = "requires the private fitted raw bake"]
+fn only_lazy_startup_accepts_a_complete_t02_omission() {
+    let dir = std::env::var_os("HGP_BAKE_DIR")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| {
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.local/fitted-e-raw/bake")
+        });
+    let mut body = editable::load(File::open(dir.join("edit.bin")).unwrap()).unwrap();
+    let raw = fs::read_to_string(dir.join("full.json")).unwrap();
+    let manifest = || BakeManifest::verified(&raw, Lod::Full).unwrap();
+    assert!(manifest().begin(&body).is_ok());
+    assert!(manifest().begin_lazy(&body).is_ok());
+
+    // Keep the original pinned metadata. T02 precedes both ocular meshes and
+    // skin in the compact material stream, so remove only its leading samples.
+    let shell = &mut body.meshes[57];
+    let prefix = 3 * shell.original_vertices * shell.original_slots;
+    shell.vertices.clear();
+    shell.triangles.clear();
+    shell.polygon_indices.clear();
+    shell.material_slots.clear();
+    assert!(manifest().begin_lazy(&body).is_err());
+    let mut samples = body.tissue_attributes.take().unwrap().split_off(prefix);
+    assert!(manifest().begin_lazy(&body).is_err());
+    assert_eq!(samples.len(), editable::EXTERIOR_TISSUE_BYTES);
+    let last = samples.pop().unwrap();
+    body.tissue_attributes = Some(samples);
+    assert!(manifest().begin_lazy(&body).is_err());
+    body.tissue_attributes.as_mut().unwrap().push(last);
+    assert!(manifest().begin(&body).is_err());
+    assert!(manifest().begin_lazy(&body).is_ok());
+    let viewport = fs::read_to_string(dir.join("viewport.json")).unwrap();
+    BakeManifest::verified(&viewport, Lod::Viewport)
+        .unwrap()
+        .begin_lazy(&body)
+        .unwrap();
+
+    let omitted = body.meshes[57].clone();
+    let corruptions: &[fn(&mut human_assembly::Mesh)] = &[
+        |m| m.name.clear(),
+        |m| m.original_vertices -= 1,
+        |m| m.original_triangles -= 1,
+        |m| m.original_slots -= 1,
+        |m| m.materials.clear(),
+        |m| m.vertices.push([0.; 3]),
+        |m| m.normals.push([0.; 3]),
+        |m| m.triangles.push([0; 3]),
+        |m| m.polygon_indices.push(0),
+        |m| m.material_slots.push(0),
+    ];
+    for corrupt in corruptions {
+        corrupt(&mut body.meshes[57]);
+        assert!(manifest().begin_lazy(&body).is_err());
+        body.meshes[57] = omitted.clone();
+    }
+    body.meshes.swap(56, 57);
+    assert!(manifest().begin_lazy(&body).is_err());
+    body.meshes.swap(56, 57);
+    for id in [1000, 1001, 1652] {
+        let vertex = body.meshes[id].vertices.pop().unwrap();
+        assert!(manifest().begin_lazy(&body).is_err());
+        body.meshes[id].vertices.push(vertex);
+    }
+    assert!(manifest().begin_lazy(&body).is_ok());
+}
+
+#[test]
 fn local_indices_preserve_every_packed_corner() {
     // Cross both the 16-bit limit and a seam shared by two pages.
     let vertices: Vec<_> = (0..65_541u32)

@@ -11,6 +11,8 @@ pub use preview::{Preview, preview, preview_reader};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, sync::OnceLock};
+#[cfg(not(target_arch = "wasm32"))]
+pub use surface_recipe::verify_surface_recipe;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -97,6 +99,9 @@ struct Positions {
 }
 
 fn decode(body: &Assembly, entry: &Entry, bytes: &[u8]) -> Result<Positions, String> {
+    if crate::editable::is_exterior(body) {
+        return Err("Load the rest adipose shell before a full capture".into());
+    }
     if bytes.len() != entry.bytes || format!("{:x}", Sha256::digest(bytes)) != entry.sha256 {
         return Err("Unrecognised state payload".into());
     }
@@ -108,7 +113,7 @@ enum GroomInput {
     ProjectRest,
 }
 
-// Called only after the matching full-stream or four-surface SHA-256 check.
+// Called only after the matching full-stream, surface or exterior digest check.
 fn decode_verified(
     body: &Assembly,
     entry: &Entry,
@@ -226,6 +231,9 @@ pub enum Composition {
     /// Experimental HGPRCP02 prefix. No guide words follow the surfaces.
     /// Attach the locally generated rest banks without capture corrections.
     Surface(Vec<u8>),
+    /// Independent T11/T09 suffix of HGPRCP02. The two T02 shells are
+    /// absent until the corresponding adipose recipe has been verified.
+    Exterior(Vec<u8>),
 }
 
 /// Version of the surface and attachment equations, independent of compression.
@@ -235,6 +243,19 @@ pub const RECIPE_MAGIC: &[u8; 8] = b"HGPRCP01";
 /// outside the compressed stream and strip it before staging.
 pub const SURFACE_RECIPE_MAGIC: &[u8; 8] = b"HGPRCP02";
 pub const SURFACE_RECIPE_BYTES: usize = 407_459 * 12;
+pub const ADIPOSE_RECIPE_BYTES: usize = 2 * surface_replay::SHELL * 12;
+pub const EXTERIOR_RECIPE_BYTES: usize = SURFACE_RECIPE_BYTES - ADIPOSE_RECIPE_BYTES;
+
+/// Split an expanded HGPRCP02 recipe, excluding its header, into exterior
+/// and adipose corrections. Verify the exterior at staging and the original
+/// four-surface digest when restoring the shell.
+pub fn split_surface_recipe(recipe: &[u8]) -> Result<(&[u8], &[u8]), String> {
+    if recipe.len() != SURFACE_RECIPE_BYTES {
+        return Err("Invalid composition recipe length".into());
+    }
+    let (adipose, exterior) = recipe.split_at(ADIPOSE_RECIPE_BYTES);
+    Ok((exterior, adipose))
+}
 
 fn recipe_percent(key: &str) -> Result<u8, String> {
     key.strip_prefix("fat/")
@@ -243,18 +264,16 @@ fn recipe_percent(key: &str) -> Result<u8, String> {
         .ok_or_else(|| "Unknown composition recipe".into())
 }
 
-// The T02 shell uses T09 as its contact surface. Both are already decoded
-// and verified together, so a later reveal needs neither a replay nor a copy.
-const CONTACT_IDS: [usize; 2] = [57, 1652];
-
+// Retaining both T11 linings as well as T09 lets us check the original
+// four-surface digest when the remaining T02 corrections arrive later.
 struct CommittedSurfaces {
     key: &'static str,
-    vertices: [Vec<[f32; 3]>; 2],
+    vertices: [Vec<[f32; 3]>; PRESET_IDS.len()],
 }
 
 impl CommittedSurfaces {
     fn swap(&mut self, body: &mut Assembly) {
-        for (id, vertices) in CONTACT_IDS.into_iter().zip(&mut self.vertices) {
+        for (&id, vertices) in PRESET_IDS.iter().zip(&mut self.vertices) {
             std::mem::swap(&mut body.meshes[id].vertices, vertices);
         }
     }
@@ -336,26 +355,80 @@ impl Presets {
         })
     }
 
-    /// After a successful upload, retain just the current T02 and T09 positions
-    /// for deferred display. At rest both already live in the template.
+    /// Move the current editable positions into the display state after a
+    /// successful upload. At rest these already live in the template.
     /// Call release() instead on failure to preserve the previous composition.
     pub fn commit_surfaces(&mut self) {
         self.committed = self.scratch.state_key.map(|key| CommittedSurfaces {
             key,
-            vertices: CONTACT_IDS.map(|id| std::mem::take(&mut self.scratch.meshes[id].vertices)),
+            vertices: std::array::from_fn(|i| {
+                std::mem::take(&mut self.scratch.meshes[PRESET_IDS[i]].vertices)
+            }),
         });
         self.release();
     }
 
-    /// Borrow the verified T02/T09 pair against the original topology and
-    /// samples. Only these surfaces are posed. Return both original arrays
-    /// to scratch before any subsequent composition edit, including on error.
+    /// The rest shell and its tissue samples are shared by every composition.
+    pub fn adipose_rest_ready(&self) -> bool {
+        let mesh = &self.scratch.meshes[PRESET_IDS[0]];
+        !mesh.triangles.is_empty() && mesh.triangles.len() == mesh.original_triangles
+    }
+
+    /// Only the last successful composition can own a posed T02 shell.
+    pub fn adipose_ready(&self) -> bool {
+        self.adipose_rest_ready()
+            && self
+                .committed
+                .as_ref()
+                .is_none_or(|current| !current.vertices[0].is_empty())
+    }
+
+    /// Restore the rest template once. A stale or damaged delta cannot replace
+    /// the displayed composition. A verified rest template survives a failed
+    /// delta so retrying the reveal requires only the missing corrections.
+    pub fn restore_adipose(
+        &mut self,
+        key: &str,
+        rest: Option<Vec<u8>>,
+        mut delta: Vec<u8>,
+    ) -> Result<(), String> {
+        let expected = self.committed.as_ref().map_or("", |current| current.key);
+        if self.rest.is_some() || key != expected {
+            return Err("The composition changed while loading adipose".into());
+        }
+        let size = if key.is_empty() {
+            0
+        } else {
+            ADIPOSE_RECIPE_BYTES
+        };
+        if delta.len() != size {
+            return Err("Unexpected adipose recipe size".into());
+        }
+        match (self.adipose_rest_ready(), rest) {
+            (true, None) => {}
+            (false, Some(mut bytes)) => {
+                crate::editable::restore_adipose(&mut self.scratch, &mut bytes)?;
+            }
+            _ => return Err("Missing or duplicate rest adipose shell".into()),
+        }
+        if let Some(current) = &mut self.committed {
+            surface_recipe::restore_adipose(&self.scratch, current, &mut delta)?;
+        }
+        Ok(())
+    }
+
+    /// Borrow the verified, posed surfaces against the original topology and
+    /// samples. Return the original arrays to scratch before any subsequent
+    /// composition edit, including on error. Hair remains at rest.
     pub fn with_adipose<T>(
         &mut self,
         render: impl FnOnce(&Assembly) -> Result<T, String>,
     ) -> Result<T, String> {
         if self.rest.is_some() {
             return Err("Finish staging before requesting the adipose layer".into());
+        }
+        if !self.adipose_ready() {
+            return Err("The current adipose layer is not loaded".into());
         }
         let Some(current) = &mut self.committed else {
             return render(&self.scratch);
@@ -492,26 +565,28 @@ impl Presets {
 
     /// Reconstruct in a disposable input buffer. Verify the corresponding
     /// full capture or four-surface digest and every attachment before swapping.
-    /// For Surface, pass an empty beard slice and activate the returned banks
-    /// separately from the immutable rest template.
+    /// For Surface or Exterior, pass an empty beard slice and activate the
+    /// returned banks separately from the immutable rest template.
     pub fn stage_composition(
         &mut self,
         key: &str,
         input: Composition,
         beard: &[u8],
     ) -> Result<(&Assembly, Vec<super::Hair>), String> {
+        let exterior = matches!(input, Composition::Exterior(_));
         match input {
             Composition::Captured(bytes) => self.stage(key, &bytes, beard),
             Composition::Generated(mut recipe) => {
                 self.transform_recipe(key, &mut recipe, false)?;
                 self.stage(key, &recipe, beard)
             }
-            Composition::Surface(mut recipe) => {
+            Composition::Surface(mut recipe) | Composition::Exterior(mut recipe) => {
                 self.release();
                 if !beard.is_empty() {
                     return Err("Generate dormant beard banks after staging surfaces".into());
                 }
-                let (key, locations) = surface_recipe::decode(&self.scratch, key, &mut recipe)?;
+                let (key, locations) =
+                    surface_recipe::decode(&self.scratch, key, &mut recipe, exterior)?;
                 self.install(key, locations);
                 self.guides(&[])
             }
@@ -661,7 +736,10 @@ mod tests {
             for (g, r) in guides.iter().zip(&base.hair) {
                 assert_eq!(g.positions, r.positions);
             }
-            let positions = CONTACT_IDS.map(|id| patch.meshes[id].vertices.as_ptr());
+            let positions = PRESET_IDS
+                .iter()
+                .map(|&id| patch.meshes[id].vertices.as_ptr())
+                .collect::<Vec<_>>();
             presets.commit_surfaces();
             last = Some(key);
             assert!(
@@ -672,7 +750,7 @@ mod tests {
             presets
                 .with_adipose(|body| {
                     assert_eq!(body.state_key(), last);
-                    for (id, ptr) in CONTACT_IDS.into_iter().zip(positions) {
+                    for (&id, ptr) in PRESET_IDS.iter().zip(positions) {
                         assert_eq!(body.meshes[id].vertices.as_ptr(), ptr);
                         assert_eq!(body.meshes[id].vertices, base.meshes[id].vertices);
                     }

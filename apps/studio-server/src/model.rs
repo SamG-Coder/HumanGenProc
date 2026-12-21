@@ -9,10 +9,14 @@ pub struct Model<R> {
     pub manifest_headers: String,
 }
 
+pub(super) fn preset_percent(percent: &str) -> bool {
+    percent.len() == 2 && percent.parse::<u8>().is_ok_and(|n| (13..=32).contains(&n))
+}
+
 fn preset(name: &str) -> Option<&str> {
     let key = name.strip_suffix(".bin")?;
     let percent = key.strip_prefix("fat/")?;
-    (percent.len() == 2 && (13..=32).contains(&percent.parse::<u8>().ok()?)).then_some(key)
+    preset_percent(percent).then_some(key)
 }
 
 pub fn editable(name: &str) -> bool {

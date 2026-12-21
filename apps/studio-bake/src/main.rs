@@ -10,11 +10,17 @@
 //!     human-studio-bake controls.hgp experiment --generated --calibrate-normals fields.hgf --fit-head
 //!     human-studio-bake --web-only experiment --generated
 //!
+//! With the exterior host, add independently compressed T02 streams
+//!
+//!     human-studio-bake --web-only experiment --generated --split-adipose
+//!
 //! Omit --fit-head to keep the original geometry. The experimental archive
 //! omits captured grooming. All fixed pages remain available for comparison.
 mod eyes;
 mod generated;
 mod materials;
+mod split;
+use generated::WebMode;
 use human_assembly::{beard, editable, load_reader, quality, states};
 use human_body_render::{BakeManifest, Lod, SurfaceFields, bake_with_fields};
 use human_capture_codec::{ControlPoints, Kind, PageStats, Segment, decode, encode, encode_pages};
@@ -234,20 +240,12 @@ fn measurements(body: &human_assembly::Assembly, path: &Path) -> Result<SurfaceF
     Ok(SurfaceFields::load(body, &bytes)?)
 }
 
-fn encode_edit(
-    body: &human_assembly::Assembly,
-    raw: &mut Vec<u8>,
-    generated: bool,
+fn compress_edit(
+    raw: &[u8],
+    fields: Vec<(usize, usize, editable::RecipeField)>,
 ) -> Result<Vec<u8>> {
     use editable::RecipeField;
-    // Keep the verified source template for all 21 independent checks.
-    let original = generated.then(|| raw.clone());
-    if generated {
-        editable::encode_bare(raw)?;
-    } else {
-        editable::encode_recipe(raw)?;
-    }
-    let layout: Vec<_> = editable::recipe_layout(body)
+    let layout: Vec<_> = fields
         .into_iter()
         .map(|(offset, len, field)| Segment {
             offset,
@@ -259,7 +257,22 @@ fn encode_edit(
             },
         })
         .collect();
-    let encoded = compressed(raw, &layout)?;
+    compressed(raw, &layout)
+}
+
+fn encode_edit(
+    body: &human_assembly::Assembly,
+    raw: &mut Vec<u8>,
+    generated: bool,
+) -> Result<Vec<u8>> {
+    // Keep the verified source template for all 21 independent checks.
+    let original = generated.then(|| raw.clone());
+    if generated {
+        editable::encode_bare(raw)?;
+    } else {
+        editable::encode_recipe(raw)?;
+    }
+    let encoded = compress_edit(raw, editable::recipe_layout(body))?;
     if let Some(original) = original {
         let bare = editable::decode_bare(raw)?;
         generated::verify_rest(&bare, body, raw, &original)?;
@@ -464,7 +477,7 @@ fn bake(
 
 // These are the only files required beside the two private data stores.
 // Copy the native server last to avoid exposing a half-built installation.
-fn install_web(root: &Path, generated: bool) -> Result<()> {
+fn install_web(root: &Path, mode: WebMode) -> Result<()> {
     if !root.join("model.hgp").is_file() || !root.join("bake/edit.bin").is_file() {
         return Err("Build a compressed studio before refreshing its UI".into());
     }
@@ -486,8 +499,11 @@ fn install_web(root: &Path, generated: bool) -> Result<()> {
     if !FILES.iter().all(|s| Path::new(s).is_file()) {
         return Err("Run from the repository root after building the web bindings".into());
     }
-    generated::check_web(root, generated)?;
+    generated::check_web(root, mode)?;
     eyes::install(&root.join("bake"))?;
+    if mode == WebMode::SplitAdipose {
+        split::install(root)?;
+    }
     fs::create_dir_all(root.join("apps/web/pkg"))?;
     for name in FILES {
         fs::copy(name, root.join(name))?;
@@ -548,7 +564,7 @@ fn options(
 
 fn main() -> Result<()> {
     let mut args = std::env::args_os().skip(1);
-    let usage = "Usage: human-studio-bake <original-model.hgp> <new-output-directory> [--raw] [--legacy | --surface-fields FILE | --calibrate-normals FILE [--fit-head]]\n       human-studio-bake <material-controls.hgp> <new-output-directory> --generated --calibrate-normals FILE [--fit-head]\n       human-studio-bake --web-only <output-directory> [--generated]\n       human-studio-bake --compile-fields <original-model.hgp> <measurements-dir> <new-file>\n       human-studio-bake --compile-materials <original-model.hgp> <new-controls.hgp>";
+    let usage = "Usage: human-studio-bake <original-model.hgp> <new-output-directory> [--raw] [--legacy | --surface-fields FILE | --calibrate-normals FILE [--fit-head]]\n       human-studio-bake <material-controls.hgp> <new-output-directory> --generated --calibrate-normals FILE [--fit-head]\n       human-studio-bake --web-only <output-directory> [--generated [--split-adipose]]\n       human-studio-bake --compile-fields <original-model.hgp> <measurements-dir> <new-file>\n       human-studio-bake --compile-materials <original-model.hgp> <new-controls.hgp>";
     let input = args.next().ok_or(usage)?;
     if input == "--compile-materials" {
         let original = args.next().ok_or(usage)?;
@@ -585,12 +601,7 @@ fn main() -> Result<()> {
     }
     let output = args.next().ok_or(usage)?;
     if input == "--web-only" {
-        let generated = match args.next() {
-            Some(flag) if flag == "--generated" && args.next().is_none() => true,
-            None => false,
-            _ => return Err(usage.into()),
-        };
-        return install_web(Path::new(&output), generated);
+        return install_web(Path::new(&output), WebMode::parse(args, usage)?);
     }
     let (audit, mode, generated) = options(args, usage)?;
     let output = Path::new(&output);
@@ -610,7 +621,7 @@ fn main() -> Result<()> {
             output.display()
         );
     } else if !audit {
-        install_web(output, false)?;
+        install_web(output, WebMode::Standard)?;
     }
     println!(
         "Verified 21 compositions. Private geometry written to {}",

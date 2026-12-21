@@ -2,7 +2,9 @@
 
 python scripts/build_hybrid.py .local/hybrid
 python scripts/build_hybrid.py .local/hybrid --from-bake .local/column-lto
+python scripts/build_hybrid.py .local/combined --from-bake .local/hybrid --combined
 
+By default the studio loads exterior surfaces first and requests adipose data on demand.
 Keep the complete output private. Run human-studio-server from the new package.
 """
 import argparse
@@ -36,6 +38,9 @@ FITTED = {
 EYE_GEOMETRY = "c8a33bd6aee734377a44b4b5860ccb4ddf66f139704764f214fa330dd7eb29b1"
 EYE_BYTES = 71_718
 EYE_STREAM = "fb54c6ab77c96bc83866cbc4edb1f1230f901056f1b07057a6204dc9a347b90a"
+# Decoded sizes for the rest template and each of the 20 composition recipes.
+SPLIT_SIZES = {"exterior": (8_533_749, 1_695_132), "adipose": (3_206_624, 3_194_376)}
+SPLIT_STREAMS = "fc5610666ea8ea78cbe5e98e8474f3dbff31c60990d48b716288d83dac5a2994"
 # --web-only skips the native round trip of compressed data. Check the private
 # inputs independently when reusing a bake. Both the original and registered
 # subdivision encodings of the fitted model reproduce the same manifests.
@@ -44,6 +49,14 @@ COMPRESSED = {
     "6116f5b52f0c346f5ab2f6f336ed448d59c7fb4e81481338a876d6d79d065cc1",
     "aa5c6b48fa83b51b9b6c67d3f07c0d91049d38c825f4072e862a27c4d94b04d3",
 }
+
+
+def compressed_signature(paths):
+    """Hash the ordered basenames and their individual SHA-256 digests."""
+    signature = hashlib.sha256()
+    for path in sorted(paths):
+        signature.update(path.name.encode() + b"\0" + bytes.fromhex(digest(path)))
+    return signature.hexdigest()
 
 
 def private_files(root, *, reused):
@@ -71,10 +84,8 @@ def private_files(root, *, reused):
             binaries.append(checked(f"bake/{lod}-{index:03}.bin"))
     if reused:
         require(digest(model) == MODEL, "Unrecognised generated composition archive")
-        signature = hashlib.sha256()
-        for path in sorted(binaries):
-            signature.update(path.name.encode() + b"\0" + bytes.fromhex(digest(path)))
-        require(signature.hexdigest() in COMPRESSED, "Damaged or unknown compressed bake. Rebuild from controls.")
+        require(compressed_signature(binaries) in COMPRESSED,
+                "Damaged or unknown compressed bake. Rebuild from controls.")
     return [model, *manifests, *binaries]
 
 
@@ -94,18 +105,19 @@ def cargo(*args):
             for name in item["filenames"]}
 
 
-def build_tools(work):
+def build_tools(work, *, combined):
     version = subprocess.run(["wasm-bindgen", "--version"], cwd=ROOT, check=True,
                              stdout=subprocess.PIPE, text=True).stdout.strip()
     require(version == f"wasm-bindgen {BINDGEN}", f"Install wasm-bindgen-cli {BINDGEN} (found {version})")
     native = cargo("--release", "-p", "human-studio-bake", "-p", "human-studio-server")
+    feature = "generated" if combined else "exterior"
     host = cargo("--profile", "web-procedural", "--target", "wasm32-unknown-unknown", "-p", "human-host",
-                 "--lib", "--no-default-features", "--features", "generated")
+                 "--lib", "--no-default-features", "--features", feature)
     require(BAKER in native and SERVER in native and "human_host.wasm" in host, "Missing Cargo artifacts")
     baker, server = native[BAKER][0], native[SERVER][0]
     wasm, features = host["human_host.wasm"]
     require(server == baker.with_name(SERVER), "The native server must be beside the baker")
-    require(features == ["generated"], f"Unexpected human-host features {features}")
+    require(set(features) == {"generated", feature}, f"Unexpected human-host features {features}")
     # install_web reads its eight files relative to its working directory.
     # Stage a clean tree so default and experimental bindings stay untouched.
     (work / WEB / "pkg").mkdir(parents=True)
@@ -116,7 +128,30 @@ def build_tools(work):
     return baker
 
 
-def check_install(work, package, baker):
+def check_edit_streams(package, *, combined):
+    # The installer recreates these files from edit.bin and model.hgp. They
+    # are deliberately excluded from the original private archive signature.
+    expected = {}
+    if not combined:
+        for part, (rest, recipe) in SPLIT_SIZES.items():
+            expected[f"{part}.bin"] = rest
+            expected.update({f"{part}-{n}.bin": recipe for n in range(13, 33)})
+    paths = [path for path in (package / "bake").iterdir() if path.name.startswith(tuple(SPLIT_SIZES))]
+    changed = expected.keys() ^ {path.name for path in paths}
+    require(not changed, f"Missing or unexpected edit streams {sorted(changed)}")
+    for path in paths:
+        require(path.is_file() and path.resolve() == path, f"Missing or linked edit stream {path}")
+        size = expected[path.name]
+        with path.open("rb") as stream:
+            require(20 <= path.stat().st_size <= size + 20
+                    and stream.read(12) == b"HGPCAP01" + size.to_bytes(4, "little"),
+                    f"Incorrect capture format in {path.name}")
+    if not combined:
+        require(compressed_signature(paths) == SPLIT_STREAMS, "Damaged or unknown split edit streams")
+
+
+def check_install(work, package, baker, *, combined):
+    check_edit_streams(package, combined=combined)
     # Older packages have no eye stream. Always use the newly installed one.
     eyes = package / "bake/eyes.bin"
     require(eyes.is_file() and eyes.resolve() == eyes and eyes.stat().st_size == EYE_BYTES
@@ -138,9 +173,11 @@ def check_install(work, package, baker):
     require(all(key in shell["/"] for key in (b'id="gate"', b'id="age"', b'id="continue"', b"./assembly.js"))
             and b"start_studio()" in shell["/assembly.js"], "Missing age gate or studio entry point")
     js, wasm = shell["/pkg/human_host.js"], shell[WASM]
-    for name in (b"start_studio", b"generated_studio"):
-        require(b"export function " + name + b"(" in js and bytes([len(name)]) + name + b"\0" in wasm,
-                f"Missing studio export {name.decode()}")
+    for name in (b"start_studio", b"generated_studio", b"exterior_studio"):
+        expected = name != b"exterior_studio" or not combined
+        js_export = b"export function " + name + b"(" in js
+        wasm_export = bytes([len(name)]) + name + b"\0" in wasm
+        require(js_export == wasm_export == expected, f"Incorrect studio export {name.decode()}")
     require(all(pin.encode() in wasm for pin in FITTED.values()), "Host lacks fitted model hashes")
     require(EYE_GEOMETRY.encode() in wasm, "Host lacks the fitted eye geometry hash")
 
@@ -149,7 +186,7 @@ def require_new(output):
     require(not os.path.lexists(output), f"Choose a new output directory. Already exists {output}")
 
 
-def build(output, *, from_bake=None, controls=None, fields=None):
+def build(output, *, from_bake=None, controls=None, fields=None, combined=False):
     require_new(output)
     output = output.resolve()
     if from_bake is not None:
@@ -174,13 +211,16 @@ def build(output, *, from_bake=None, controls=None, fields=None):
         package = work / "studio"
         if from_bake is not None:
             copy_bake(from_bake, package)
-        baker = build_tools(work)
+        baker = build_tools(work, combined=combined)
         if from_bake is None:
             subprocess.run([baker, controls, package, "--generated", "--calibrate-normals", fields, "--fit-head"],
                            cwd=work, check=True)
-        subprocess.run([baker, "--web-only", package, "--generated"], cwd=work, check=True)
+        install = [baker, "--web-only", package, "--generated"]
+        if not combined:
+            install.append("--split-adipose")
+        subprocess.run(install, cwd=work, check=True)
         private_files(package, reused=from_bake is not None)
-        check_install(work, package, baker)
+        check_install(work, package, baker, combined=combined)
         if os.name == "posix":
             package.chmod(0o700)
         require_new(output)
@@ -192,6 +232,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("output", type=Path, help="New private package directory")
     parser.add_argument("--from-bake", type=Path, help="Reuse a fitted generated studio's private files")
+    parser.add_argument("--combined", action="store_true", help="Load exterior and adipose data together")
     parser.add_argument("--controls", type=Path, help="Material archive (default .local/material-controls.hgp)")
     parser.add_argument("--fields", type=Path, help="Calibrated .local/reference.hgf or .local/surf-calibrated.hgf")
     args = parser.parse_args()

@@ -117,11 +117,18 @@ async fn prefetch_during<S: Stream, F: Future>(
 pub(super) async fn changes(
     signal: &AbortSignal,
     key: &str,
+    mask: u32,
 ) -> Result<states::Composition, String> {
     check(signal)?;
-    crate::design::fat_percent(key)?;
+    let percent = crate::design::fat_percent(key)?;
     if key.is_empty() {
         return Ok(states::Composition::Captured(Vec::new()));
+    }
+    if cfg!(feature = "exterior") && mask & ADIPOSE == 0 {
+        let path = format!("bake/exterior-{percent}.bin");
+        return binary(signal, &path, states::EXTERIOR_RECIPE_BYTES)
+            .await
+            .map(states::Composition::Exterior);
     }
     let size = states::COMPOSITION_BYTES;
     let data = fetch(
@@ -153,16 +160,28 @@ pub(super) async fn changes(
 async fn editable_body(
     signal: &AbortSignal,
     key: &str,
+    mask: u32,
 ) -> Result<(states::Presets, BeardSource, states::Composition), String> {
-    let mut edit = binary(signal, "bake/edit.bin", editable::SIZE).await?;
+    let exterior = cfg!(feature = "exterior") && mask & ADIPOSE == 0;
+    let (path, bytes) = if exterior {
+        ("bake/exterior.bin", editable::EXTERIOR_SIZE)
+    } else {
+        ("bake/edit.bin", editable::SIZE)
+    };
+    // Authenticate the rest model before requesting any composition.
+    let mut edit = binary(signal, path, bytes).await?;
     #[cfg(feature = "generated")]
-    if editable::is_bare(&edit) {
-        let mut body = editable::decode_bare_browser(&mut edit).await?;
+    if exterior || editable::is_bare(&edit) {
+        let mut body = if exterior {
+            editable::decode_exterior_browser(&mut edit).await?
+        } else {
+            editable::decode_bare_browser(&mut edit).await?
+        };
         drop(edit);
         check(signal)?;
         let beard = BeardSource::generate(&mut body)?;
         let presets = states::Presets::from_editable(body)?;
-        return Ok((presets, beard, changes(signal, key).await?));
+        return Ok((presets, beard, changes(signal, key, mask).await?));
     }
     editable::restore(&mut edit)?;
     let body = editable::load_browser(&edit).await?;
@@ -171,7 +190,7 @@ async fn editable_body(
     let presets = states::Presets::from_editable(body)?;
     let (beard, delta) = try_join(
         binary(signal, "beard/guides.bin", beard::SIZE),
-        changes(signal, key),
+        changes(signal, key, mask),
     )
     .await?;
     Ok((presets, BeardSource::Captured(beard), delta))
@@ -182,6 +201,70 @@ pub(super) const ADIPOSE: u32 = 1 << 12;
 const NEURAL: u32 = 1 << 17;
 const OCULAR: u32 = 1 << 21;
 pub(super) type Projection = Rc<dyn Fn([f32; 3]) -> [f32; 3]>;
+
+/// The same bounded compressed read can serve overlapping layer selections.
+/// The T02 rest template is independent of the active composition.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum File {
+    Page(Upload),
+    #[cfg(feature = "exterior")]
+    Adipose,
+    #[cfg(feature = "exterior")]
+    Recipe(u32),
+}
+
+impl File {
+    pub(super) fn needed(self, mask: u32) -> bool {
+        match self {
+            Self::Page(step) => step.needed(mask),
+            #[cfg(feature = "exterior")]
+            Self::Adipose | Self::Recipe(_) => mask & ADIPOSE != 0,
+        }
+    }
+
+    pub(super) async fn download(
+        self,
+        signal: &AbortSignal,
+        detail: &str,
+    ) -> Result<Uint8Array, String> {
+        let (path, size) = match self {
+            Self::Page(step) => {
+                let path = match step.source {
+                    Source::Network(first) => format!("bake/{detail}-{first:03}.bin"),
+                    Source::Eyes => "bake/eyes.bin".into(),
+                    #[cfg(feature = "generated")]
+                    Source::Generated(_) => {
+                        return Err("Generated layer entered the network queue".into());
+                    }
+                };
+                (path, step.bytes)
+            }
+            #[cfg(feature = "exterior")]
+            Self::Adipose => ("bake/adipose.bin".into(), editable::ADIPOSE_SIZE),
+            #[cfg(feature = "exterior")]
+            Self::Recipe(percent) => (
+                format!("bake/adipose-{percent}.bin"),
+                states::ADIPOSE_RECIPE_BYTES,
+            ),
+        };
+        fetch(signal, &path, size + human_capture_codec::OVERHEAD).await
+    }
+}
+
+#[cfg(feature = "exterior")]
+pub(super) fn adipose(
+    rest: Option<Uint8Array>,
+    delta: Option<Uint8Array>,
+) -> Result<(Option<Vec<u8>>, Vec<u8>), String> {
+    let rest = rest
+        .map(|raw| decode(raw, editable::ADIPOSE_SIZE))
+        .transpose()?;
+    let delta = match delta {
+        Some(raw) => decode(raw, states::ADIPOSE_RECIPE_BYTES)?,
+        None => Vec::new(),
+    };
+    Ok((rest, delta))
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Source {
@@ -224,20 +307,6 @@ impl Upload {
 
     pub(super) fn network(self) -> bool {
         matches!(self.source, Source::Network(_) | Source::Eyes)
-    }
-
-    pub(super) async fn download(
-        self,
-        signal: &AbortSignal,
-        detail: &str,
-    ) -> Result<Uint8Array, String> {
-        let path = match self.source {
-            Source::Network(first) => format!("bake/{detail}-{first:03}.bin"),
-            Source::Eyes => "bake/eyes.bin".into(),
-            #[cfg(feature = "generated")]
-            Source::Generated(_) => return Err("Generated layer entered the network queue".into()),
-        };
-        fetch(signal, &path, self.bytes + human_capture_codec::OVERHEAD).await
     }
 
     pub(super) async fn prepare(
@@ -325,7 +394,7 @@ pub(super) async fn open(
         .scalp()?
         .map(|field| Rc::new(move |p| field.map(p)) as Projection);
     progress("Loading skin, body composition and hair", 0.1);
-    let (mut presets, beard, delta) = editable_body(signal, key).await?;
+    let (mut presets, beard, delta) = editable_body(signal, key, mask).await?;
     check(signal)?;
     let mut layers = Layers::new(mask, uploads(&manifest, &beard)?, projection.clone());
     let steps = layers.required();
@@ -335,7 +404,7 @@ pub(super) async fn open(
     let mut uploaded = 0;
     let network = steps.iter().filter(|step| step.network());
     let pages = stream::iter(network)
-        .map(|step| step.download(signal, detail))
+        .map(|step| File::Page(*step).download(signal, detail))
         .buffered(2)
         .peekable();
     let mut pages = pin!(pages);

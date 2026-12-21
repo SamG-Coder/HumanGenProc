@@ -1,5 +1,8 @@
 use super::*;
-use crate::states::{Composition, Presets, RECIPE_MAGIC, SURFACE_RECIPE_MAGIC, guide_replay};
+use crate::states::{
+    ADIPOSE_RECIPE_BYTES, Composition, Presets, RECIPE_MAGIC, SURFACE_RECIPE_MAGIC, guide_replay,
+    split_surface_recipe,
+};
 use std::path::Path;
 
 #[test]
@@ -15,7 +18,28 @@ fn distinct_surface_pins_cover_every_non_rest_composition() {
         assert!(pin.bytes().all(|b| b.is_ascii_hexdigit()));
         assert_ne!(*pin, entry.sha256);
         assert!(!PINS[..i].contains(pin));
+        let exterior = EXTERIOR_PINS[i];
+        assert_eq!(exterior.len(), 64);
+        assert!(exterior.bytes().all(|b| b.is_ascii_hexdigit()));
+        assert_ne!(exterior, *pin);
+        assert!(!EXTERIOR_PINS[..i].contains(&exterior));
     }
+}
+
+#[test]
+fn split_uses_the_exact_two_shell_boundary() {
+    assert_eq!(ADIPOSE_RECIPE_BYTES, 266_198 * 12);
+    assert_eq!(EXTERIOR_RECIPE_BYTES, (2 * 3276 + 134_709) * 12);
+    let mut data = vec![0; SURFACE_RECIPE_BYTES + 1];
+    data[ADIPOSE_RECIPE_BYTES - 1] = 12;
+    data[ADIPOSE_RECIPE_BYTES] = 21;
+    assert!(split_surface_recipe(&data).is_err());
+    assert!(split_surface_recipe(&data[2..]).is_err());
+    let (exterior, adipose) = split_surface_recipe(&data[..SURFACE_RECIPE_BYTES]).unwrap();
+    assert_eq!(exterior.len(), EXTERIOR_RECIPE_BYTES);
+    assert_eq!(adipose.len(), ADIPOSE_RECIPE_BYTES);
+    assert_eq!(adipose.last(), Some(&12));
+    assert_eq!(exterior.first(), Some(&21));
 }
 
 fn same_positions(actual: &[[f32; 3]], raw: &[u8]) {
@@ -93,6 +117,96 @@ fn check_rejection(presets: &mut Presets, recipe: &[u8]) {
     presets.scratch.hair[id].positions[0] = original;
 }
 
+fn check_split(
+    presets: &mut Presets,
+    key: &str,
+    recipe: &[u8],
+    surfaces: &[u8],
+    mut expected_groom: &[u8],
+) {
+    let (exterior, adipose) = split_surface_recipe(recipe).unwrap();
+    let mut joined = recipe.to_vec();
+    verify_surface_recipe(&presets.scratch, key, &mut joined).unwrap();
+    assert!(joined == surfaces);
+    if key == "fat/13" {
+        let mut damaged = exterior.to_vec();
+        damaged[0] ^= 1;
+        for invalid in [damaged, exterior[1..].to_vec(), recipe.to_vec()] {
+            assert!(
+                presets
+                    .stage_composition(key, Composition::Exterior(invalid), &[])
+                    .is_err()
+            );
+        }
+        assert!(
+            presets
+                .stage_composition("fat/14", Composition::Exterior(exterior.to_vec()), &[])
+                .is_err()
+        );
+        assert!(
+            presets
+                .stage_composition(key, Composition::Exterior(exterior.to_vec()), &[1])
+                .is_err()
+        );
+    }
+    let (posed, guides) = presets
+        .stage_composition(key, Composition::Exterior(exterior.to_vec()), &[])
+        .unwrap();
+    assert!(posed.meshes[57].vertices.is_empty());
+    let mut raw = &surfaces[ADIPOSE_RECIPE_BYTES..];
+    for &id in &PRESET_IDS[1..] {
+        let points = &posed.meshes[id].vertices;
+        same_positions(points, raw.split_off(..points.len() * 12).unwrap());
+    }
+    assert!(raw.is_empty());
+    for bank in guides {
+        same_positions(
+            &bank.positions,
+            expected_groom
+                .split_off(..bank.positions.len() * 12)
+                .unwrap(),
+        );
+    }
+    assert!(expected_groom.is_empty());
+
+    presets.commit_surfaces();
+    assert!(presets.adipose_rest_ready());
+    assert!(!presets.adipose_ready());
+    assert!(presets.with_adipose(|_| Ok(())).is_err());
+    if key == "fat/13" {
+        let mut damaged = adipose.to_vec();
+        damaged[0] ^= 1;
+        assert!(presets.restore_adipose(key, None, damaged).is_err());
+        assert!(
+            presets
+                .restore_adipose("fat/14", None, adipose.to_vec())
+                .is_err()
+        );
+        assert!(
+            presets
+                .restore_adipose(key, None, adipose[1..].to_vec())
+                .is_err()
+        );
+        assert!(!presets.adipose_ready());
+    }
+    presets
+        .restore_adipose(key, None, adipose.to_vec())
+        .unwrap();
+    assert!(presets.adipose_ready());
+    presets
+        .with_adipose(|body| {
+            assert_eq!(body.state_key(), Some(key));
+            let mut raw = surfaces;
+            for &id in PRESET_IDS {
+                let points = &body.meshes[id].vertices;
+                same_positions(points, raw.split_off(..points.len() * 12).unwrap());
+            }
+            assert!(raw.is_empty());
+            Ok(())
+        })
+        .unwrap();
+}
+
 #[test]
 #[ignore = "requires private assembly and the 20 pinned non-rest captures"]
 fn surface_prefixes_restore_all_meshes_and_pose_the_supplied_groom() {
@@ -139,6 +253,7 @@ fn surface_prefixes_restore_all_meshes_and_pose_the_supplied_groom() {
         let mut zero = vec![0; hair.len()];
         let first = surfaces.len() - original_meshes.last().unwrap().len() * 12;
         guide_replay::transform(&presets.scratch, &surfaces[first..], &mut zero, false).unwrap();
+        check_split(&mut presets, &key, &recipe, surfaces, &zero);
         let (posed, guides) = presets
             .stage_composition(&key, Composition::Surface(recipe), &[])
             .unwrap();

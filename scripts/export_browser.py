@@ -10,12 +10,25 @@ from layer_crosswalk import PRESETS
 from PIL import Image
 from studio_browser import (
     browser_parser,
+    change_fat,
     run_browser,
     verify_gate,
     wait_for_design,
     wait_for_preset,
 )
-from zero_download import BEARD, EDIT, EYES, GENERATED_BITS, MANIFEST
+from zero_download import (
+    ADIPOSE,
+    ADIPOSE_14,
+    BEARD,
+    EDIT,
+    EXTERIOR,
+    EXTERIOR_14,
+    EYES,
+    FAT_14,
+    GENERATED_BITS,
+    MANIFEST,
+    exterior_files,
+)
 
 
 def check_image(path, extension, angle):
@@ -50,7 +63,7 @@ def check_rig(data):
     assert model["accessors"][primitive["attributes"]["POSITION"]]["count"] == 972
 
 
-def exercise(page, url, generated=False):
+def exercise(page, url, generated=False, split=False):
     errors, gets = [], Counter()
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.on("request", lambda r: gets.update([urlsplit(r.url).path]) if r.method == "GET" else None)
@@ -67,33 +80,36 @@ def exercise(page, url, generated=False):
     assert page.is_visible("#gate") and page.is_hidden("#studio") and page.is_hidden("#exportMenu")
     assert not page.is_checked("#age") and page.is_disabled("#continue")
     assert [path for path in gets if path.startswith("/local/")] == ["/local/bake/full.json"]
-    # Force a mismatch on the restored 59.7 MB editable body. The host
-    # must stop before fixed geometry, even if the wire checksum passed.
+    # Force a mismatch on the reconstructed body, after its wire checksum
+    # passes. No composition or fixed geometry should be requested yet.
     gets.clear()
-    page.evaluate("""() => {
+    page.evaluate("""expected => {
       const digest = SubtleCrypto.prototype.digest;
       SubtleCrypto.prototype.digest = function(algorithm, input) {
-        if (input.byteLength === 59703130) {
+        if (input.byteLength === expected) {
+          window.rejectedBody = true;
           SubtleCrypto.prototype.digest = digest;
           return Promise.resolve(new ArrayBuffer(32));
         }
         return digest.call(this, algorithm, input);
       };
-    }""")
+    }""", 14_828_094 if split else 59_703_130)
     page.check("#age")
     page.click("#continue")
     page.wait_for_selector("#entryStatus.error")
+    assert page.evaluate("window.rejectedBody"), page.text_content("#entryStatus")
     assert page.is_visible("#gate") and page.is_hidden("#studio") and page.is_hidden("#exportMenu")
     assert not page.is_checked("#age") and page.is_disabled("#continue")
-    assert {path for path in gets if path.startswith("/local/")} == {
-        "/local/bake/full.json", "/local/bake/edit.bin"
-    }
+    assert {path for path in gets if path.startswith("/local/")} == {MANIFEST, EXTERIOR if split else EDIT}
     gets.clear()
     page.check("#age")
     with page.expect_response("**/local/bake/full.json") as first:
         page.click("#continue")
 
-    common = {EDIT, EYES, "/local/fat/14.bin"}
+    common = {EDIT, EYES, FAT_14}
+    deferred = {ADIPOSE, ADIPOSE_14} if split else set()
+    if split:
+        common.update({EXTERIOR, EXTERIOR_14} | deferred)
     if not generated:
         common.add(BEARD)
 
@@ -132,25 +148,32 @@ def exercise(page, url, generated=False):
     wait_for_preset(page, "skin")
     # T12 is the only fixed layer in the exterior. The separate eye subset
     # provides visible globe parts without downloading the whole neural layer.
-    exterior = common | {MANIFEST, "/local/bake/full-037.bin"}
+    exterior = exterior_files(generated, split)
     assert model_requests() == Counter(exterior), model_requests()
     full = chunks(first, "full", 40)
     page.click("label[for=viewLayers]")
     page.click("#all")
     wait_for_preset(page, "all")
-    assert model_requests() == Counter(exterior | full), model_requests()
+    assert model_requests() == Counter(exterior | full | deferred), model_requests()
     assert not any(path.startswith("/local/bake/viewport") for path in gets)
+    # With T02 already visible, both detail changes start from combined data.
+    before = model_requests()
     with page.expect_response("**/local/bake/viewport.json") as second:
         page.select_option("#detail", "viewport")
     ready("viewport", "6,730,790", "13,408,377")
     wait_for_preset(page, "all")
     viewport = chunks(second, "viewport", 28)
+    if split:
+        assert model_requests() - before == Counter(viewport | {EDIT, FAT_14, "/local/bake/viewport.json"})
     assert {p for p in gets if p.startswith("/local/bake/viewport-")} == viewport
     assert viewport and gets["/local/bake/viewport.json"] == 1
     assert all(gets[path] == 1 for path in full | viewport)
+    before = model_requests()
     page.select_option("#detail", "full")
     ready("full", "12,471,853", "24,886,457")
     wait_for_preset(page, "all")
+    if split:
+        assert model_requests() - before == Counter(full | {EDIT, FAT_14, MANIFEST})
     assert {p for p in gets if p.startswith("/local/bake/full-")} == full
     assert gets[EYES] == 1
     assert all(gets[path] <= 2 for path in full)
@@ -183,10 +206,18 @@ def exercise(page, url, generated=False):
                        ("regions", 22), ("strands", 204380), ("points", int(page.text_content("#points").replace(",", "")))):
         assert sum(int(row[key]) for row in rows) == total, key
     check_rig(download("glb").read_bytes())
+    before = model_requests()
     page.reload()
     ready("full", "12,471,853", "24,886,457")
     wait_for_preset(page, "skin")
+    assert model_requests() - before == Counter(exterior)
     assert gets[EYES] == 2
+    if split:
+        for level in (31, 14):
+            before = model_requests()
+            change_fat(page, level)
+            wait_for_preset(page, "skin")
+            assert model_requests() - before == Counter([f"/local/bake/exterior-{level}.bin"])
     with page.expect_navigation():
         page.click("#lock")
     locked = model_requests()
@@ -202,5 +233,8 @@ def exercise(page, url, generated=False):
 if __name__ == "__main__":
     parser = browser_parser(__doc__)
     parser.add_argument("--generated", action="store_true", help="Require generated Foot, Hand, Thorax and beard")
+    parser.add_argument("--split", action="store_true", help="With --generated, verify deferred adipose transfers")
     args = parser.parse_args()
-    run_browser(args, exercise, args.generated)
+    if args.split and not args.generated:
+        parser.error("--split requires --generated")
+    run_browser(args, exercise, args.generated, args.split)

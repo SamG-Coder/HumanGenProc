@@ -3,7 +3,7 @@
 use super::{
     Editor, camera,
     dom::{el, text, window},
-    pack::{ADIPOSE, Prepared, Projection, Upload},
+    pack::{ADIPOSE, File, Prepared, Projection, Upload},
     with_editor,
 };
 use crate::camera::{ALL, View};
@@ -18,14 +18,16 @@ use web_sys::{AbortController, AbortSignal};
 type Download = Shared<LocalBoxFuture<'static, Result<Uint8Array, String>>>;
 
 struct Flight {
-    step: Upload,
+    file: File,
     controller: AbortController,
     data: Download,
 }
 
 impl Drop for Flight {
     fn drop(&mut self) {
-        self.controller.abort();
+        if self.data.peek().is_none() {
+            self.controller.abort();
+        }
     }
 }
 
@@ -75,7 +77,7 @@ impl Layers {
         data: Prepared,
     ) -> Result<(), String> {
         data.upload(renderer)?;
-        self.flights.retain(|f| f.step != step);
+        self.flights.retain(|f| f.file != File::Page(step));
         self.missing.retain(|s| *s != step);
         // Keep the manifest while the optional eye subset is outstanding,
         // even when the full T07 layer was requested first.
@@ -92,18 +94,27 @@ impl Layers {
         }
     }
 
-    fn download(&mut self, step: Upload, detail: &str) -> Download {
-        if let Some(existing) = self.flights.iter().find(|f| f.step == step) {
+    #[cfg(feature = "exterior")]
+    pub(super) fn composition_changed(&mut self, key: &str) {
+        // The rest template remains useful across changes. A stale delta can
+        // be dropped immediately, even while the connection is stalled.
+        let percent = crate::design::fat_percent(key).ok();
+        self.flights
+            .retain(|f| !matches!(f.file, File::Recipe(p) if Some(p) != percent));
+    }
+
+    fn download(&mut self, file: File, detail: &str) -> Download {
+        if let Some(existing) = self.flights.iter().find(|f| f.file == file) {
             return existing.data.clone();
         }
         let controller = AbortController::new().unwrap_throw();
         let signal = controller.signal();
         let detail = detail.to_owned();
-        let data = async move { step.download(&signal, &detail).await }
+        let data = async move { file.download(&signal, &detail).await }
             .boxed_local()
             .shared();
         self.flights.push(Flight {
-            step,
+            file,
             controller,
             data: data.clone(),
         });
@@ -155,17 +166,20 @@ impl Request {
             let controller = AbortController::new().unwrap_throw();
             let signal = controller.signal();
             layers.active = Some(controller);
-            layers.flights.retain(|f| f.step.needed(mask));
+            layers.flights.retain(|f| f.file.needed(mask));
             let mut steps = layers.required();
             // Drain reused transfers first to maintain the two-read limit.
             if !layers.flights.is_empty() {
-                steps.sort_by_key(|s| !layers.flights.iter().any(|f| f.step == *s));
+                steps.sort_by_key(|s| !layers.flights.iter().any(|f| f.file == File::Page(*s)));
             }
             camera::checks(mask);
-            if steps.is_empty() {
-                status(false, "");
-            } else {
+            let busy = !steps.is_empty();
+            #[cfg(feature = "exterior")]
+            let busy = busy || (mask & ADIPOSE != 0 && !e.body.adipose_ready());
+            if busy {
                 status(true, "Loading layers…");
+            } else {
+                status(false, "");
             }
             Some(Self {
                 signal,
@@ -180,7 +194,7 @@ impl Request {
     /// digest is pending. No editor borrow spans a fetch, decode or hash.
     async fn prepare(&self, step: Upload, rest: &[Upload]) -> Result<Prepared, String> {
         let (current, mut next) = with_editor(|e| {
-            let mut get = |s| e.stream.download(s, &e.detail);
+            let mut get = |s| e.stream.download(File::Page(s), &e.detail);
             (
                 step.network().then(|| get(step)),
                 rest.iter().copied().find(|s| s.network()).map(get),
@@ -209,16 +223,83 @@ impl Request {
         .await
     }
 
-    async fn load(&self, revoked: &impl Fn() -> bool) -> Result<(), String> {
-        for (i, &step) in self.steps.iter().enumerate() {
-            if revoked() || self.signal.aborted() {
-                return Err("Load cancelled".into());
+    fn check(&self, revoked: &impl Fn() -> bool) -> Result<(), String> {
+        if revoked() || self.signal.aborted() {
+            return Err("Load cancelled".into());
+        }
+        Ok(())
+    }
+
+    #[cfg(feature = "exterior")]
+    async fn adipose(&self, revoked: &impl Fn() -> bool) -> Result<(), String> {
+        async fn read(data: Option<Download>) -> Result<Option<Uint8Array>, String> {
+            match data {
+                Some(bytes) => bytes.await.map(Some),
+                None => Ok(None),
             }
+        }
+
+        loop {
+            self.check(revoked)?;
+            let pending = with_editor(|e| {
+                if e.stream.mask & ADIPOSE == 0 || e.body.adipose_ready() {
+                    return Ok(None);
+                }
+                let percent = crate::design::fat_percent(&e.key)?;
+                let rest = (!e.body.adipose_rest_ready())
+                    .then(|| e.stream.download(File::Adipose, &e.detail));
+                let delta = (!e.key.is_empty())
+                    .then(|| e.stream.download(File::Recipe(percent), &e.detail));
+                Ok::<_, String>(Some((e.key.clone(), rest, delta)))
+            })
+            .ok_or("Studio locked")??;
+            let Some((key, rest, delta)) = pending else {
+                return Ok(());
+            };
+            text("layerStatus", "Loading adipose…");
+            let loaded = futures_util::future::try_join(read(rest), read(delta)).await;
+            self.check(revoked)?;
+            // A hidden edit cancels the previous recipe. Ignore that result
+            // and reuse the same rest read with the latest committed shape.
+            if with_editor(|e| e.key != key) == Some(true) {
+                continue;
+            }
+            let (rest, delta) = loaded?;
+            let (rest, delta) = super::pack::adipose(rest, delta)?;
+            self.check(revoked)?;
+            let restored = with_editor(|e| {
+                if e.key != key {
+                    return Ok(false);
+                }
+                e.body.restore_adipose(&key, rest, delta)?;
+                e.stream.flights.retain(|f| matches!(f.file, File::Page(_)));
+                Ok::<_, String>(true)
+            })
+            .ok_or("Studio locked")??;
+            if restored {
+                return Ok(());
+            }
+        }
+    }
+
+    async fn load(&self, revoked: &impl Fn() -> bool) -> Result<(), String> {
+        #[cfg(feature = "exterior")]
+        if !self.steps.is_empty()
+            && with_editor(|e| {
+                e.stream
+                    .flights
+                    .iter()
+                    .any(|f| !matches!(f.file, File::Page(_)))
+            }) == Some(true)
+        {
+            // Drain a shared adipose transfer before scheduling more pages.
+            self.adipose(revoked).await?;
+        }
+        for (i, &step) in self.steps.iter().enumerate() {
+            self.check(revoked)?;
             let remaining = &self.steps[i + 1..];
             let data = self.prepare(step, remaining).await?;
-            if revoked() || self.signal.aborted() {
-                return Err("Load cancelled".into());
-            }
+            self.check(revoked)?;
             with_editor(|e| e.stream.upload(&mut e.body.renderer, step, data))
                 .ok_or("Studio locked")??;
             if !remaining.is_empty() {
@@ -238,6 +319,10 @@ impl Request {
                 .await;
             }
         }
+        // Recheck just before committing, as a composition can change during
+        // any of the preceding asynchronous page reads.
+        #[cfg(feature = "exterior")]
+        self.adipose(revoked).await?;
         Ok(())
     }
 
