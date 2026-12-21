@@ -7,12 +7,14 @@ use serde::Serialize;
 pub struct Identity {
     /// Eight signed percentages in the same order as the portrait uniforms.
     pub face: [i8; 8],
+    pub detail: [i8; 8],
     pub regions: [i8; 32],
     pub tone: i8,
     pub warmth: i8,
     pub freckles: u8,
     pub iris: u8,
     pub haircut: u8,
+    pub scalp_profile: u8,
     pub pigment: u8,
     pub knit: u8,
     pub dye: u8,
@@ -46,11 +48,13 @@ impl Identity {
         let pick = |k: u32, choices: usize| (sample(n, k) % choices as u32) as u8;
         Self {
             face: Self::portrait(n),
+            detail: [0; 8],
             regions: Self::regions(n),
             tone: pick(9, 111) as i8 - 55,
             warmth: pick(10, 121) as i8 - 60,
             freckles: pick(11, 75),
             iris: pick(12, IRIS.len()),
+            scalp_profile: 0,
             haircut: pick(13, CUTS.len()),
             pigment: pick(14, HAIR.len()),
             knit: pick(15, PATTERNS.len()),

@@ -51,7 +51,7 @@ def exercise(page, url, split):
     page.click("#inspectFace")
     original = frame()
     for field in ("faceWidth", "jawWidth", "chinLength", "cheekbones",
-                  "noseWidth", "noseDepth", "browHeight", "eyeSpacing", *(f"region{i}" for i in range(32))):
+                  "noseWidth", "noseDepth", "browHeight", "eyeSpacing", *(f"region{i}" for i in range(40))):
         old = page.input_value("#" + field)
         edit(field, 100 if int(old) <= 0 else -100)
         changed(original, frame(), field)
@@ -125,6 +125,16 @@ def exercise(page, url, split):
     wait_for_design(page, "fat/14")
     assert settings() == seed
     verify_replay(original, frame())
+    profiles = set()
+    for index in range(1, 11):
+        page.select_option("#englishPreset", index=index)
+        page.wait_for_function("h => location.hash === h", arg=f"#english-1300s={index:02}")
+        wait_for_design(page)
+        appearance = settings()
+        assert len(appearance["detail"]) == 8
+        assert any(appearance["detail"][4:])
+        profiles.add(appearance["scalpProfile"])
+    assert profiles == {0, 2, 3, 4, 5, 6}
     assert page.evaluate("() => originalCanvas === document.querySelector('#viewport')")
     assert not errors, errors
     print("Appearance controls, three motion clips, body edit and seed replay passed.")

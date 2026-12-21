@@ -161,7 +161,16 @@ pub(crate) fn extract(skin: &Mesh, fit: Option<&Fit>) -> Result<Scalp, String> {
     Ok(Scalp { roots })
 }
 
-pub(super) fn build(batch: &mut Batch, scalp: &Scalp, cut: u8, seed: u32) -> Result<(), String> {
+pub(super) fn build(
+    batch: &mut Batch,
+    scalp: &Scalp,
+    cut: u8,
+    seed: u32,
+    profile: u8,
+) -> Result<(), String> {
+    if profile > 6 {
+        return Err("Unknown scalp profile".into());
+    }
     let (cut, points) = match cut {
         0 => return Ok(()),
         1 => (Cut::Buzz, 3),
@@ -177,6 +186,7 @@ pub(super) fn build(batch: &mut Batch, scalp: &Scalp, cut: u8, seed: u32) -> Res
         11 => (Cut::Hawk, 6),
         _ => return Err("Unknown scalp haircut".into()),
     };
+    let points = if profile >= 3 { 8 } else { points };
     let count = scalp.roots.len();
     batch.vertices.reserve(2 * points * count);
     batch.indices.reserve(6 * (points - 1) * count);
@@ -185,8 +195,18 @@ pub(super) fn build(batch: &mut Batch, scalp: &Scalp, cut: u8, seed: u32) -> Res
     let seed = seed.wrapping_mul(0x9e37_79b9);
     for root in &scalp.roots {
         let mut rng = Random(root.key.wrapping_add(seed).max(1));
-        if rng.next() < smooth(-2.5, 3.5, root.edge) {
-            grow(batch, root, cut, &mut rng, &mut layers);
+        let coverage = if profile == 2 {
+            let p = root.p;
+            smooth(
+                0.,
+                13.,
+                p.x.abs().max(-p.z * 0.78) - 45. - (p.y - 1650.) * 0.37,
+            )
+        } else {
+            1.
+        };
+        if rng.next() < coverage * smooth(-2.5, 3.5, root.edge) {
+            grow(batch, root, cut, profile, &mut rng, &mut layers);
         }
     }
     // Inner segments first. The depth-writing ribbons then composite
@@ -204,7 +224,14 @@ pub(super) fn build(batch: &mut Batch, scalp: &Scalp, cut: u8, seed: u32) -> Res
     Ok(())
 }
 
-fn grow(batch: &mut Batch, root: &Root, cut: Cut, rng: &mut Random, layers: &mut Layers) {
+fn grow(
+    batch: &mut Batch,
+    root: &Root,
+    cut: Cut,
+    profile: u8,
+    rng: &mut Random,
+    layers: &mut Layers,
+) {
     let p = root.p;
     let top = smooth(1650., 1694., p.y + 0.30 * p.z - 0.16 * p.x.abs())
         * (1. - smooth(52., 79., p.x.abs()));
@@ -298,6 +325,42 @@ fn grow(batch: &mut Batch, root: &Root, cut: Cut, rng: &mut Random, layers: &mut
             )
         }
     };
+    // Grow longer locks down the temples and nape from the existing scalp.
+    let extra = if profile == 0 {
+        0.
+    } else {
+        (1. - top) * smooth(72., 31., p.z)
+    };
+    // Shape coherent locks from crown through temple. The nape can drop
+    // farther than the fringe without crossing the eye line. Keep the
+    // existing root distribution across the full-coverage profiles.
+    let falloff = smooth(64., 20., p.z);
+    let split = 2. * smooth(-3., 3., p.x + 1.5 * curl) - 1.;
+    let (span, lift, comb) = match profile {
+        // Keep the receding fringe close to the head at the parietal ridge.
+        2 => (13. + 9. * falloff + 3. * wave, 0.16 + 0.03 * grain, comb),
+        3 => (
+            30. + 29. * falloff + 12. * top + 6. * wave,
+            0.14 + 0.03 * grain,
+            Vec3::new(split, -0.62, -0.36).lerp(comb, 0.35),
+        ),
+        4 => (
+            24. + 17. * falloff + 9. * top + 4. * grain,
+            0.29 + 0.04 * wave,
+            Vec3::new(0.62 * lock, -0.78, 0.62).lerp(comb, 0.4),
+        ),
+        5 => (
+            14. + 9. * falloff + 21. * top + 6. * lock,
+            0.24 + 0.055 * grain,
+            Vec3::new(0.25 * curl, -0.95, 1.).lerp(comb, 0.3),
+        ),
+        6 => (
+            55. + 21. * falloff + 17. * top + 6. * wave,
+            0.125 + 0.025 * grain,
+            Vec3::new(split, -0.48, -0.15 + 0.17 * wave),
+        ),
+        _ => (span + extra * (29. + 6. * wave), lift + extra * 0.08, comb),
+    };
     let span = span * (0.47 + 0.53 * edge) * (1. + 0.10 * grain + 0.105 * rng.signed());
     let lift = lift * (0.87 + 0.13 * rng.signed());
     let flow = side.lerp(comb, top);
@@ -310,7 +373,11 @@ fn grow(batch: &mut Batch, root: &Root, cut: Cut, rng: &mut Random, layers: &mut
     let radius = (if cut == Cut::Buzz { 0.000125 } else { 0.000093 })
         * (0.67 + 0.33 * edge)
         * (1. + 0.21 * rng.signed());
-    let count = if cut == Cut::Buzz || span < 8.5 {
+    let count = if profile >= 3 {
+        8
+    } else if profile != 0 {
+        6
+    } else if cut == Cut::Buzz || span < 8.5 {
         3
     } else if cut == Cut::Curls {
         if span < 20. { 7 } else { 10 }
@@ -329,13 +396,25 @@ fn grow(batch: &mut Batch, root: &Root, cut: Cut, rng: &mut Random, layers: &mut
     } else {
         (0.44, 0.76)
     };
+    let roll = match profile {
+        3 => (0.066, 6.4),
+        4 => (0.17, 9.2),
+        5 => (0.065, 5.6),
+        6 => (0.053, 6.8),
+        _ => (0., 0.),
+    };
     let mut previous_height = 0.;
     for i in 0..count {
         let t = i as f32 / (count - 1) as f32;
         let arch = t * (1. - t);
         // Lock-coherent coils in the lateral/normal plane. A smooth
         // envelope at the root preserves the initial emergence direction.
-        let (twist, rise) = if cut == Cut::Curls {
+        let (twist, rise) = if profile >= 3 {
+            let phase = (roll.1 + 0.85 * wave) * t + 1.8 * curl + 0.4 * lock;
+            let (s, c) = phase.sin_cos();
+            let amplitude = span * roll.0 * smooth(0., 0.38, t);
+            (amplitude * s, amplitude * (1. - c))
+        } else if cut == Cut::Curls && profile != 2 {
             let phase = (5.2 + 2.6 * smooth(12., 24., span) + 1.3 * wave) * t + 2. * curl;
             let amplitude = 0.21 * span * smooth(0., 0.42, t);
             let (sin, cos) = phase.sin_cos();
@@ -352,9 +431,27 @@ fn grow(batch: &mut Batch, root: &Root, cut: Cut, rng: &mut Random, layers: &mut
         let reach = span * t * (1. - 0.3 * lift);
         // Second-order curvature around a nominal 94 mm cranial radius.
         // Both the bend and fall vanish at the skin.
-        let fall = reach * reach * 0.0053;
-        let turn = twist + span * bend * (4. * arch * (2. * t - 1.) + 0.3 * t);
-        points[i] = ((p + d * reach + n * (height - fall) + lateral * turn) * 0.001).to_array();
+        // On the sides the free ends hang past the skull surface.
+        // Gradually release the curvature term instead of folding the
+        // strand through the ear or into the neck.
+        let release = if profile >= 3 {
+            extra * smooth(0., 50., reach)
+        } else {
+            0.
+        };
+        let fall = reach * reach * 0.0053 * (1. - 0.91 * release);
+        let turn = twist
+            + extra * 3. * (5. * t + wave * 2.).sin() * t
+            + span * bend * (4. * arch * (2. * t - 1.) + 0.3 * t);
+        // Loose ends at the temples hang down instead of extending
+        // along the initial tangent into a horizontal fan.
+        let travel = if matches!(profile, 3 | 6) {
+            d.lerp(Vec3::NEG_Y, 0.52 * release * t)
+        } else {
+            d
+        };
+        points[i] =
+            ((p + travel * reach + n * (height - fall) + lateral * turn) * 0.001).to_array();
         radii[i] = radius * (1. - 0.16 * t - taper * t.powi(4));
     }
     fibres::strand(

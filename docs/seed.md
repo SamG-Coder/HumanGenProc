@@ -26,3 +26,11 @@ Walk and gaze are archived recipe values only. They have no effect on the browse
 | 999999 | 25% | 26.5 mm, 3 days | 176.7 cm | 90 / 250 / 70 × 6 | 35 | Right |
 
 Run `cargo test -p human-life recipe` to check these vectors, selected hair lengths, input bounds, paired trims and coverage of Original across all banks.
+
+## White English / 1300s
+
+Choose a study in the Character panel or open #english-1300s=01 through #english-1300s=10. The [ten studies](../crates/host/src/english.rs) each start from a seed and apply editable settings. Applying the numeric seed alone restores its original recipe. Use the numbered link for the study and export the character JSON to record subsequent edits.
+
+The visual brief for each generated sheet starts with "White English adult male living in England in the 1300s (1300-1399)." These are fictional portraits. Their slider values describe the requested designs and carry no population or archaeological estimates.
+
+The first four entries of controls.appearance.detail adjust eye line, lower face length, jaw angle width and chin height from -100 to 100. The remaining four adjust lip colour, cheek flush, crease contrast and forehead lines from 0 to 100. Geometry follows the common rest-space deformation. Pigment stays registered to the original surface. The independent scalpProfile selects original, fuller sides, receding crown, ear-length waves, loose curls, hand-cut crop or long part in order from 0 to 6. A bare scalp remains bare.

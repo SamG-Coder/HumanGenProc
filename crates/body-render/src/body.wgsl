@@ -17,6 +17,8 @@ struct Scene {
     regions: array<vec4f, 8>,
     stature: vec4f,
     composition: vec4f,
+    proportion: vec4f,
+    complexion_detail: vec4f,
 }
 @group(0) @binding(0) var<uniform> camera: Scene;
 @group(0) @binding(1) var resolved: texture_2d<f32>;
@@ -27,7 +29,19 @@ struct Scene {
 // captured section bounds and radial fat slopes. The reference exits exactly.
 // Displacement is shared by skin, fibre roots, T02 and garment rest anchors.
 // T04 receives only area gain, leaving the skeleton and joint centres alone.
+// The reference hand starts above 645 mm. Use the same depth-dependent
+// gap as the rig for height and composition so the thumb never borrows
+// the torso transform. See docs/arm-boundary.md.
+fn arm_membership(rest:vec3f)->f32 {
+    if rest.y<0.64 || rest.y>=1.47 { return 0.; }
+    return arm_weight(rest);
+}
+
 fn composition_point(position: vec3f, muscle: bool) -> vec3f {
+    return tissue_point(position,muscle,true);
+}
+
+fn tissue_point(position:vec3f,muscle:bool,garment:bool)->vec3f {
     let c = camera.composition.xy;
     if !any(c > vec2f(0.)) || position.y <= 0.12 || position.y >= 1.49 { return position; }
     let p = position*1000.;
@@ -52,10 +66,12 @@ fn composition_point(position: vec3f, muscle: bool) -> vec3f {
     // Blend over a wider interval at the shoulder where deltoid and chest
     // meet. A hard switch here folds the lateral chest at maximum gain.
     let shoulder = smoothstep(1120.,1250.,y);
-    // At 1118 mm the medial elbow reaches x=172 mm, separated
-    // from the trunk at x=151 mm. Keep it out of the abdominal field.
-    let arm = mix(smoothstep(153.,171.,x),smoothstep(130.,201.,x),shoulder)
-        *smoothstep(560.,630.,y);
+    var arm = mix(smoothstep(153.,171.,x),smoothstep(130.,201.,x),shoulder);
+    // Keep panels on the pelvic field. Only the separated
+    // lower arm needs the depth-aware boundary.
+    if garment { arm=0.; } else if y<1205. {
+        arm=mix(arm_membership(position),arm,smoothstep(1110.,1205.,y));
+    }
     let upper = portrait_band(y,1110.,1240.,1375.,1490.).x;
     let fore = portrait_band(y,870.,995.,1025.,1110.).x;
     let arm_axis = vec2f(225.-0.086*(y-1000.),mix(-9.,-20.,smoothstep(1000.,1350.,y)));
@@ -92,7 +108,7 @@ fn stature_ramp(y:f32, a:f32, b:f32) -> vec2f {
     let f=select(u-0.05,5.*u*u,u<0.1)/0.9;
     return vec2f(select(f,1.-f,t>0.5),min(10.*u,1.)/(0.9*(b-a)));
 }
-fn stature_vertex(v:PosedVertex, rest:vec3f)->PosedVertex {
+fn stature_vertex(v:PosedVertex, rest:vec3f, material:u32)->PosedVertex {
     let d=camera.stature;
     let y=v.position.y;
     var shift=d.x*stature_ramp(y,0.060,0.478)
@@ -102,8 +118,10 @@ fn stature_vertex(v:PosedVertex, rest:vec3f)->PosedVertex {
     // Classify by bind position so a passing hand never becomes thigh.
     // Shoulder to elbow 65 mm and shoulder to grip 110 mm per 230 mm
     // of stature spread. Translate the whole hand below the wrist.
-    let edge=mix(0.190,0.149,smoothstep(0.85,1.10,rest.y));
-    let arm=smoothstep(edge,edge+0.025,abs(rest.x))*smoothstep(0.56,0.64,rest.y);
+    var arm=smoothstep(0.149,0.174,abs(rest.x));
+    if material==10u { arm=0.; } else if rest.y<1.205 {
+        arm=mix(arm_membership(rest),arm,smoothstep(1.110,1.205,rest.y));
+    }
     if arm>0. && y<1.409 {
         let reach=vec2f(d.z,0.)-d.w/230.*(
             65.*stature_ramp(-y,-1.409,-1.111)+45.*stature_ramp(-y,-1.111,-0.854))*vec2f(1.,-1.);
@@ -126,7 +144,7 @@ fn stature_vertex(v:PosedVertex, rest:vec3f)->PosedVertex {
     }
     let muscle = (binding_id & 0x30000000u) != 0u;
     if muscle || out.material == 1u || out.material == 7u || out.material == 8u || out.material == 10u {
-        shaped.position = composition_point(shaped.position,muscle);
+        shaped.position = tissue_point(shaped.position,muscle,out.material==10u);
     }
     var posed: PosedVertex;
     if camera.motion.x == 2. && binding_id == 2u {
@@ -141,7 +159,7 @@ fn stature_vertex(v:PosedVertex, rest:vec3f)->PosedVertex {
     } else {
         posed = pose_vertex(shaped.position, shaped.normal, out.material, select(0.,normal.w,out.material == 10u));
     }
-    if camera.stature.w != 0. { posed = stature_vertex(posed, position); }
+    if camera.stature.w != 0. { posed = stature_vertex(posed, position,out.material); }
     let p = (posed.position - camera.origin.xyz) * view;
     out.normal = posed.normal * view;
     out.colour = colour.rgb;

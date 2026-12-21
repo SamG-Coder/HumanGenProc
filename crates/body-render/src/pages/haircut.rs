@@ -5,7 +5,7 @@ use human_assembly::Assembly;
 
 pub(crate) struct Haircut {
     scalp: Option<head_hair::Scalp>,
-    active: (u8, u32),
+    active: (u8, u32, u8),
     page: Option<Page>,
     strands: usize,
 }
@@ -20,7 +20,7 @@ impl Haircut {
             .transpose()?;
         Ok(Self {
             scalp,
-            active: (0, 0),
+            active: (0, 0, 0),
             page: None,
             strands: 0,
         })
@@ -34,17 +34,24 @@ impl Haircut {
 impl crate::Renderer {
     /// Returns the number of scalp strands separate from the original groom.
     pub fn haircut(&mut self, cut: u8, seed: u32) -> Result<usize, String> {
+        self.haircut_profile(cut, seed, 0)
+    }
+
+    pub fn haircut_profile(&mut self, cut: u8, seed: u32, profile: u8) -> Result<usize, String> {
+        if profile > 6 {
+            return Err("Unknown scalp profile".into());
+        }
         let state = &mut self.haircut;
-        if state.active != (cut, seed) {
+        if state.active != (cut, seed, profile) {
             let mut batch = Batch::default();
             if cut != 0 {
                 let scalp = state.scalp.as_ref().ok_or("Missing scalp reference")?;
-                head_hair::build(&mut batch, scalp, cut, seed)?;
+                head_hair::build(&mut batch, scalp, cut, seed, profile)?;
             }
             state.strands = batch.vertices.len() / 2 - batch.indices.len() / 6;
             state.page =
                 (!batch.indices.is_empty()).then(|| batch.upload(&self.device, HAIR, false));
-            state.active = (cut, seed);
+            state.active = (cut, seed, profile);
         }
         Ok(state.strands)
     }

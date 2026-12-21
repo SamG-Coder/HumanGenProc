@@ -93,7 +93,7 @@ def wait_for_design(page, key=None):
     if key is not None:
         assert state == key, (state, key, page.text_content("#notice"))
     fat = page.input_value("#fatValue")
-    assert state == ("" if fat == "12" else "fat/" + fat)
+    assert state == ("" if int(fat) <= 12 else "fat/" + fat)
     return state
 
 
@@ -120,7 +120,7 @@ def wait_for_preset(page, name):
 def change_fat(page, level):
     page.fill("#fatValue", str(level))
     page.press("#fatValue", "Tab")
-    wait_for_design(page, "" if level == 12 else f"fat/{level}")
+    wait_for_design(page, "" if level <= 12 else f"fat/{level}")
 
 
 def frame_difference(before, after):

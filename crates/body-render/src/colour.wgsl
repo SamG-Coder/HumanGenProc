@@ -16,7 +16,8 @@ fn skin_hash(p: vec3f) -> vec3f {
 
 fn complexion(v: Vertex, pixel: f32) -> vec3f {
     let controls = camera.skin;
-    if all(controls.xyz==vec3f(0.)) { return v.colour; }
+    let pigment = camera.complexion_detail;
+    if all(controls.xyz==vec3f(0.)) && all(pigment==vec4f(0.)) { return v.colour; }
     let tint = vec3f(0.10,-0.04,-0.19)*controls.y;
     var c = v.colour * exp2(controls.x*vec3f(0.52,0.70,0.85)+tint);
     if controls.z>0. && pixel<0.002 {
@@ -35,6 +36,26 @@ fn complexion(v: Vertex, pixel: f32) -> vec3f {
         let weight = mix(0.23,0.9,face*smoothstep(0.045,0.086,v.rest.z));
         let amount = smoothstep(chance.y,chance.y+0.08,controls.z*weight);
         c *= 1.-vec3f(0.27,0.41,0.47)*spot*amount*(1.-smoothstep(0.0007,0.002,pixel));
+    }
+    // Registered to the undistorted lip seam and alae in the rest scan.
+    // Apply pigment before lighting, fading fine lines with pixel footprint.
+    if v.rest.y>1.46 && v.rest.z>0.055 && any(pigment>vec4f(0.)) {
+        let p = v.rest*1000.;
+        let x = abs(p.x);
+        let anterior = smoothstep(55.,96.,p.z);
+        let fine = 1.-smoothstep(0.00045,0.002,pixel);
+        let dy = p.y-1538.+0.65*cos(x*0.38);
+        let width = 1.-smoothstep(13.,24.,x);
+        let lip = width*(1.-smoothstep(3.,9.,abs(dy)+0.01*x*x));
+        let cheek = (vec2f(x,p.y)-vec2f(44.,1573.))/vec2f(23.,20.);
+        let ala = (vec2f(x,p.y)-vec2f(10.,1556.))/vec2f(5.,2.3);
+        let folds = width*exp(-dy*dy*0.7)+exp(-dot(ala,ala));
+        let line = p.y-1648.+1.3*cos(x*0.123)+0.12*p.x;
+        let fold = sin(line*0.41);
+        let brow = (1.-smoothstep(2.,17.,abs(line)))*(1.-smoothstep(24.,53.,x));
+        c *= exp2(anterior*(pigment.x*lip*vec3f(0.03,-0.67,-0.44)
+            + pigment.y*exp(-dot(cheek,cheek))*vec3f(0.14,-0.22,-0.18)
+            - vec3f(fine*(pigment.z*folds*1.55+pigment.w*brow*exp(-fold*fold*9.)*0.23))));
     }
     return c;
 }

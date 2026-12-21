@@ -42,6 +42,7 @@ struct Editor {
     inventory: Value,
     view: View,
     seed: Option<u32>,
+    english: Option<usize>,
     key: String,
     detail: String,
     modified: bool,
@@ -85,12 +86,18 @@ impl Editor {
     }
 
     fn status(&self) {
-        let label = match (self.seed, self.modified) {
-            (Some(seed), true) => format!("Edited seed {seed}"),
-            (Some(_), false) => "Seed applied".to_owned(),
-            (None, true) => "Custom settings".to_owned(),
-            (None, false) if self.key.is_empty() => "Original model".to_owned(),
-            _ => "Body preset".to_owned(),
+        let selected = self.english.filter(|_| !self.modified).map(|i| ENGLISH[i]);
+        select("englishPreset").set_value(&selected.map(|n| n.to_string()).unwrap_or_default());
+        let label = if let Some(i) = self.english.filter(|_| !self.modified) {
+            format!("English {:02} / 1300s", i + 1)
+        } else {
+            match (self.seed, self.modified) {
+                (Some(seed), true) => format!("Edited seed {seed}"),
+                (Some(_), false) => "Seed applied".to_owned(),
+                (None, true) => "Custom settings".to_owned(),
+                (None, false) if self.key.is_empty() => "Original model".to_owned(),
+                _ => "Body preset".to_owned(),
+            }
         };
         text("seedStatus", &label);
     }
@@ -269,6 +276,7 @@ fn lock(message: &str) {
 
 struct Start {
     seed: Option<u32>,
+    english: Option<usize>,
     recipe: Option<recipe::Recipe>,
     key: String,
 }
@@ -277,6 +285,7 @@ impl Start {
         match seed {
             None => Self {
                 seed,
+                english: None,
                 recipe: None,
                 key: String::new(),
             },
@@ -289,13 +298,32 @@ impl Start {
                 Self {
                     seed,
                     key: key.to_owned(),
+                    english: None,
                     recipe: Some(v),
                 }
             }
         }
     }
+    fn historical(index: usize) -> Self {
+        let mut start = Self::from_seed(Some(ENGLISH[index]));
+        start.english = Some(index);
+        start.recipe = Some(crate::english::design(index).1);
+        start
+    }
+    fn look(&self) -> Identity {
+        self.english
+            .map(|i| crate::english::design(i).0)
+            .unwrap_or_else(|| Identity::seeded(self.seed))
+    }
     fn initial() -> Self {
         let hash = window().location().hash().unwrap_or_default();
+        if let Some(n) = hash
+            .strip_prefix("#english-1300s=")
+            .and_then(|s| s.parse::<usize>().ok())
+            && (1..=ENGLISH.len()).contains(&n)
+        {
+            return Self::historical(n - 1);
+        }
         if hash == "#reference" || hash == "#assembly" {
             return Self::from_seed(None);
         }
@@ -307,6 +335,7 @@ impl Start {
             return Self {
                 seed: None,
                 key: sample.key.to_owned(),
+                english: None,
                 recipe: None,
             };
         }
@@ -324,10 +353,14 @@ impl Start {
         {
             return;
         }
-        let hash = match self.seed {
-            Some(seed) => format!("#seed={seed}"),
-            None if self.key.is_empty() => "#reference".to_owned(),
-            None => format!("#preset={}", &self.key[4..]),
+        let hash = if let Some(i) = self.english {
+            format!("#english-1300s={:02}", i + 1)
+        } else {
+            match self.seed {
+                Some(seed) => format!("#seed={seed}"),
+                None if self.key.is_empty() => "#reference".to_owned(),
+                None => format!("#preset={}", &self.key[4..]),
+            }
         };
         if let Ok(history) = window().history() {
             let _ = history.replace_state_with_url(&JsValue::NULL, "", Some(&hash));
@@ -405,7 +438,8 @@ fn open(start: Option<Start>) {
                         ..View::default()
                     },
                     stream,
-                    look: Identity::seeded(s.seed),
+                    look: s.look(),
+                    english: s.english,
                     playback: playback::Playback::default(),
                     #[cfg(feature = "exterior")]
                     walk: playback::WalkRequest::default(),
@@ -464,6 +498,37 @@ fn change_fat(key: String, percent: u32) {
     }
     change(key, None, Some(percent));
 }
+use crate::english::SEEDS as ENGLISH;
+
+fn bind_presets() {
+    let menu = select("englishPreset");
+    let prompt = dom::create("option");
+    prompt.set_text_content(Some("White English / 1300s"));
+    prompt.set_attribute("value", "").unwrap_throw();
+    prompt.set_attribute("disabled", "").unwrap_throw();
+    menu.append_child(&prompt).unwrap_throw();
+    for (index, seed) in ENGLISH.iter().copied().enumerate() {
+        let (look, recipe) = crate::english::design(index);
+        let cut = crate::identity::CUTS[look.haircut as usize];
+        let row = dom::create("option");
+        row.set_attribute("value", &seed.to_string()).unwrap_throw();
+        row.set_text_content(Some(&format!(
+            "1300s English {:02} / {cut} / {:.1} cm",
+            index + 1,
+            recipe.height_mm / 10.
+        )));
+        menu.append_child(&row).unwrap_throw();
+    }
+    on(&el("englishPreset"), "change", |_| {
+        if let Ok(seed) = select("englishPreset").value().parse::<u32>()
+            && let Some(index) = ENGLISH.iter().position(|&n| n == seed)
+        {
+            let start = Start::historical(index);
+            change(start.key.clone(), Some(start), None);
+        }
+    });
+}
+
 fn regenerate(seed: Option<u32>) {
     let start = Start::from_seed(seed);
     change(start.key.clone(), Some(start), None);
@@ -505,7 +570,8 @@ fn change(key: String, start: Option<Start>, percent: Option<u32>) {
             if let Some(s) = &start {
                 e.seed = s.seed;
                 e.thigh_fit = s.seed.is_some();
-                e.look = Identity::seeded(s.seed);
+                e.look = s.look();
+                e.english = s.english;
                 e.modified = false;
             } else {
                 if let Some(percent) = percent {
@@ -582,6 +648,7 @@ pub fn start_studio() {
     });
     design::bind();
     style::bind();
+    bind_presets();
     playback::bind();
     export::bind();
     on(&el("age"), "change", |_| {

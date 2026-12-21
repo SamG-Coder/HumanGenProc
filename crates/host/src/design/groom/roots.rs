@@ -29,7 +29,9 @@ fn coverage([x, y, z]: [f32; 3]) -> (usize, f32) {
     let cheek = fade(a, 23., 34.) * fade(high - y, 0., 13.) * fade(z, 30., 54.);
     let chin = fade(1528. - y, 0., 9.) * (0.4 + 0.6 * fade(1519. - y, 0., 13.));
     let soul = fade(12. - a, 0., 7.) * fade(1531. - y, 0., 6.);
-    let low = 1478. + 0.006 * a * a;
+    // Taper back from the submental fold onto the neck. The forward
+    // surface at y=1490 ends around z=75, before the chin projects.
+    let low = 1478. + 0.006 * a * a + 13. * fade(87. - z, 0., 23.);
     let mask = fade(y - low, 0., 16.) * fade(z, 34., 50.);
     let density = 1.42 * mask * cheek.max(chin.max(soul) * fade(z, 50., 86.));
     (usize::from(y < 1527. || a < 25.), density)

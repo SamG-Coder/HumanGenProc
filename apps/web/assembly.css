@@ -117,6 +117,7 @@ dd { text-align: right }
 #inspector:not(:has(#viewMotion:checked)) #motionPanel,
 #inspector:not(:has(#viewLayers:checked)) #layerPanel { display: none }
 #inspector :is(input, button, select, summary) { scroll-margin-block: 56px 14px }
+#englishPreset { width:100%; margin-bottom:10px; font-weight:600 }
 .seedPanel { padding: 15px var(--pad) 12px }
 .seedRow, .seedAction, .result { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 10px }
 .seedRow label { background: var(--field); color: var(--muted); border-radius: 7px; padding-left: 11px; border: 1px solid var(--line) }

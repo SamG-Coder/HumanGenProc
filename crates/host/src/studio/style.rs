@@ -50,6 +50,9 @@ impl Identity {
         let [a, b1, c, d, e, f, g1, h] = self.face.map(|n| f32::from(n) / 100.);
         Appearance {
             shape: [a, b1, c, d],
+            detail: std::array::from_fn(|i| {
+                std::array::from_fn(|j| f32::from(self.detail[i * 4 + j]) / 100.)
+            }),
             regions: std::array::from_fn(|i| {
                 std::array::from_fn(|j| f32::from(self.regions[i * 4 + j]) / 100.)
             }),
@@ -76,7 +79,7 @@ impl Identity {
 pub(super) fn apply(editor: &mut Editor, look: Identity) -> Result<(), String> {
     let seed = editor.seed.unwrap_or(511);
     let renderer = &mut editor.body.renderer;
-    let strands = renderer.haircut(look.haircut, seed)?;
+    let strands = renderer.haircut_profile(look.haircut, seed, look.scalp_profile)?;
     renderer.set_appearance(look.appearance(seed));
     editor.look = look;
     text("scalpStrands", &count(strands as u64));
@@ -90,7 +93,7 @@ pub(super) fn apply(editor: &mut Editor, look: Identity) -> Result<(), String> {
 fn summary(a: &Identity) {
     text(
         "faceSummary",
-        if a.face == [0; 8] && a.regions == [0; 32] {
+        if a.face == [0; 8] && a.regions == [0; 32] && a.detail[..4] == [0; 4] {
             "Original"
         } else {
             "Custom"
@@ -103,7 +106,8 @@ fn summary(a: &Identity) {
 
 pub(super) fn sync(a: &Identity) {
     summary(a);
-    for (i, n) in a.regions.iter().enumerate() {
+    super::dom::select("scalpProfile").set_selected_index(i32::from(a.scalp_profile));
+    for (i, n) in a.regions.iter().chain(&a.detail).enumerate() {
         let id = format!("region{i}");
         input(&id).set_value_as_number(f64::from(*n));
         text(&format!("{id}Out"), &n.to_string());
@@ -179,14 +183,16 @@ fn choices(group: &'static str, labels: &[&str], assign: fn(&mut Identity, u8), 
 }
 
 pub(super) fn bind() {
-    for i in 0..32 {
+    for i in 0..40 {
         let id = format!("region{i}");
         let label = el(&format!("{id}Label"));
+        label.set_attribute("for", &id).unwrap_throw();
+        label.set_class_name("morph");
         let slider = create("input");
         slider.set_id(&id);
         for (key, value) in [
             ("type", "range"),
-            ("min", "-100"),
+            ("min", if i >= 36 { "0" } else { "-100" }),
             ("max", "100"),
             ("value", "0"),
         ] {
@@ -198,7 +204,7 @@ pub(super) fn bind() {
         label.append_child(&slider).unwrap_throw();
         label.append_child(&output).unwrap_throw();
     }
-    for i in 0..FIELDS.len() + 32 {
+    for i in 0..FIELDS.len() + 40 {
         let id = FIELDS.get(i).map_or_else(
             || format!("region{}", i - FIELDS.len()),
             |id| id.to_string(),
@@ -212,7 +218,8 @@ pub(super) fn bind() {
                     8 => look.tone = value,
                     9 => look.warmth = value,
                     10 => look.freckles = value as u8,
-                    _ => look.regions[i - FIELDS.len()] = value,
+                    _ if i < FIELDS.len() + 32 => look.regions[i - FIELDS.len()] = value,
+                    _ => look.detail[i - FIELDS.len() - 32] = value,
                 }
                 editor
                     .body
@@ -226,6 +233,23 @@ pub(super) fn bind() {
         });
     }
     choices("iris", &IRIS, |a, v| a.iris = v, true);
+    let profile = super::dom::select("scalpProfile");
+    for name in [
+        "Original sides",
+        "Fuller sides and nape",
+        "Receding crown",
+        "Ear-length waves",
+        "Loose curls",
+        "Hand-cut crop",
+        "Long part",
+    ] {
+        let row = create("option");
+        row.set_text_content(Some(name));
+        profile.append_child(&row).unwrap_throw();
+    }
+    on(&profile, "change", |_| {
+        commit(|a| a.scalp_profile = super::dom::select("scalpProfile").selected_index() as u8)
+    });
     choices("cut", &CUTS, |a, v| a.haircut = v, false);
     choices("pigment", &HAIR, |a, v| a.pigment = v, true);
     choices("knit", &PATTERNS, |a, v| a.knit = v, false);
@@ -234,26 +258,35 @@ pub(super) fn bind() {
         let n = random();
         commit(|a| {
             a.face = Identity::portrait(n);
+            a.detail[..4].fill(0);
             a.regions = Identity::regions(n)
         })
     });
     on(&el("resetFace"), "click", |_| {
         commit(|a| {
             a.face = [0; 8];
-            a.regions = [0; 32]
+            a.detail[..4].fill(0);
+            a.regions = [0; 32];
         })
     });
     on(&el("classicFace"), "click", |_| {
         let seed = with_editor(|e| e.seed).flatten();
         commit(|a| {
             a.face = seed.map(Identity::portrait).unwrap_or_default();
-            a.regions = [0; 32]
+            a.detail[..4].fill(0);
+            a.regions = [0; 32];
         })
     });
     on(&el("seedFace"), "click", |_| {
-        let look = Identity::seeded(with_editor(|e| e.seed).flatten());
+        let look = with_editor(|e| {
+            e.english
+                .map(|i| crate::english::design(i).0)
+                .unwrap_or_else(|| Identity::seeded(e.seed))
+        })
+        .unwrap_or_default();
         commit(|a| {
             a.face = look.face;
+            a.detail[..4].copy_from_slice(&look.detail[..4]);
             a.regions = look.regions
         })
     });
@@ -261,6 +294,7 @@ pub(super) fn bind() {
         commit(|a| {
             a.tone = 0;
             a.warmth = 0;
+            a.detail[4..].fill(0);
             a.freckles = 0;
             a.iris = 0;
         })

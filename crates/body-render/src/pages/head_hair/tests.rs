@@ -18,7 +18,7 @@ fn patch() -> Mesh {
 
 fn style(scalp: &Scalp, cut: u8, seed: u32) -> Batch {
     let mut batch = Batch::default();
-    build(&mut batch, scalp, cut, seed).unwrap();
+    build(&mut batch, scalp, cut, seed, 0).unwrap();
     batch
 }
 
@@ -29,6 +29,17 @@ fn roots(batch: &Batch) -> Vec<[u32; 3]> {
         .filter(|p| p[0][5].to_ne_bytes()[2] == 0)
         .map(|p| [p[0][0], p[0][1], p[0][2]])
         .collect()
+}
+
+#[test]
+fn crown_profile_preserves_follicles_or_removes_the_crown() {
+    let scalp = extract(&patch(), None).unwrap();
+    let mut full = Batch::default();
+    build(&mut full, &scalp, 2, 511, 1).unwrap();
+    assert_eq!(roots(&full), roots(&style(&scalp, 2, 511)));
+    let mut bare = Batch::default();
+    build(&mut bare, &scalp, 2, 511, 2).unwrap();
+    assert!(bare.vertices.is_empty());
 }
 
 #[test]
@@ -67,6 +78,26 @@ fn every_cut_has_distinct_replayable_geometry_on_the_same_roots() {
         let positions: Vec<_> = batch.vertices.iter().map(|v| [v[0], v[1], v[2]]).collect();
         assert!(shapes.insert(positions));
     }
+}
+
+#[test]
+fn historical_profiles_change_the_locks_without_moving_roots() {
+    let scalp = extract(&patch(), None).unwrap();
+    let starts = roots(&style(&scalp, 2, 511));
+    let mut shapes = std::collections::HashSet::new();
+    for profile in 3..=6 {
+        let render = || {
+            let mut batch = Batch::default();
+            build(&mut batch, &scalp, 2, 511, profile).unwrap();
+            batch
+        };
+        let batch = render();
+        assert_eq!(roots(&batch), starts);
+        assert_eq!(batch.vertices, render().vertices);
+        let positions: Vec<_> = batch.vertices.iter().map(|v| [v[0], v[1], v[2]]).collect();
+        assert!(shapes.insert(positions));
+    }
+    assert!(build(&mut Batch::default(), &scalp, 2, 511, 7).is_err());
 }
 
 #[test]
@@ -129,8 +160,8 @@ fn reference_and_rejected_cuts_leave_existing_ribbons_untouched() {
     let scalp = extract(&skin, None).unwrap();
     let mut batch = style(&scalp, 2, 0);
     let before = (batch.vertices.clone(), batch.indices.clone());
-    build(&mut batch, &scalp, 0, 511).unwrap();
-    assert!(build(&mut batch, &scalp, 12, 511).is_err());
+    build(&mut batch, &scalp, 0, 511, 0).unwrap();
+    assert!(build(&mut batch, &scalp, 12, 511, 0).is_err());
     assert_eq!(before, (batch.vertices, batch.indices));
     skin.triangles[0][0] = 3;
     assert!(extract(&skin, None).is_err());
@@ -158,6 +189,32 @@ fn registered_and_raw_scalps_keep_all_cuts_clear_of_face_and_ears() {
     .unwrap();
     let check = |skin: &Mesh, registration| {
         let scalp = extract(skin, registration).unwrap();
+        for (cut, profile) in [(3, 3), (10, 4), (2, 5), (6, 6)] {
+            let mut batch = Batch::default();
+            build(&mut batch, &scalp, cut, 511, profile).unwrap();
+            assert!(
+                batch.size() < super::super::LIMIT,
+                "profile {profile} {} bytes",
+                batch.size()
+            );
+            eprintln!("profile {profile} {} bytes", batch.size());
+            assert_eq!(roots(&batch), roots(&style(&scalp, 1, 511)));
+            for strand in batch.vertices.chunks_exact(16) {
+                let mut previous = None;
+                for p in strand.iter().step_by(2) {
+                    let position = Vec3::new(
+                        f32::from_bits(p[0]),
+                        f32::from_bits(p[1]),
+                        f32::from_bits(p[2]),
+                    );
+                    assert!(position.is_finite());
+                    if let Some(last) = previous {
+                        assert!(position.distance(last) < 0.05);
+                    }
+                    previous = Some(position);
+                }
+            }
+        }
         let mut last = 0;
         for cut in 1..=11 {
             let batch = style(&scalp, cut, 511);

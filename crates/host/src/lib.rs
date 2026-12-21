@@ -10,6 +10,8 @@ mod body;
 mod camera;
 #[cfg(any(target_arch = "wasm32", test))]
 mod design;
+#[cfg(any(target_arch = "wasm32", test))]
+mod english;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 #[path = "studio/export.rs"]
 mod export;

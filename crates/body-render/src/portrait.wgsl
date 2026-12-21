@@ -130,6 +130,12 @@ fn portrait(position: vec3f, normal: vec3f, material: u32,
         let mouth = camera.regions[6];
         let ear = camera.regions[7];
         let front = portrait_ramp(z,5.,89.);
+        // Broad transitions keep the eye and lid on the same plateau.
+        let proportion = camera.proportion;
+        dy += 7.*proportion.x*portrait_field(one,portrait_band(y,1558.,1583.,1624.,1680.),portrait_ramp(z,20.,77.));
+        dy -= 9.*proportion.y*portrait_field(one,portrait_band(y,1440.,1487.,1538.,1586.),front);
+        dx += 6.*proportion.z*portrait_field(portrait_ramp(x,14.,57.),portrait_band(y,1450.,1505.,1522.,1576.),portrait_band(z,-15.,26.,68.,114.));
+        dy -= 5.*proportion.w*portrait_field(portrait_ramp(x,56.,20.),portrait_band(y,1440.,1485.,1498.,1532.),front);
         let skull = portrait_ramp(y,1490.,1590.);
         let vault = portrait_ramp(y,1590.,1720.);
         dx += 10.*head.z*portrait_field(portrait_ramp(x,0.,115.),skull,portrait_ramp(z,115.,62.));

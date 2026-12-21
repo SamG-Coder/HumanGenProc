@@ -173,7 +173,8 @@ fn grow(curve: &mut [[f32; 3]], i: usize, bank: usize, shape: u8, grain: u8, mm:
             - 0.23 * fade(x.abs(), 54., 72.)
             - 0.28 * fade(90. - z, 0., 52.) * (1. - cheek)
     };
-    let step = length * taper * variation * 0.001 / (curve.len() - 1) as f32;
+    let neckline = 1. - 0.72 * fade(88. - z, 0., 24.) * fade(1512. - y, 0., 22.);
+    let step = length * neckline * taper * variation * 0.001 / (curve.len() - 1) as f32;
     let normal = std::array::from_fn::<_, 3, _>(|j| (curve[1][j] - root[j]) * 1000.);
     let (wave, frequency) = match grain {
         1 => (0.06, 190.),
