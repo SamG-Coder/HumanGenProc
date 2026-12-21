@@ -1,5 +1,6 @@
 //! Optical regions of the pinned Groom scene. Their shapes (including the
 //! iris aperture) come exclusively from the imported Blender meshes.
+pub(super) mod lid;
 use human_assembly::Mesh;
 
 type Sample = ([u8; 4], u8);
