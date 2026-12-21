@@ -30,6 +30,7 @@ pub mod sampling;
 pub mod scalp;
 pub mod scapula;
 pub mod sternum;
+pub mod sweep;
 pub mod tarsals;
 pub mod tibia;
 mod transverse;
