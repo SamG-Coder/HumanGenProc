@@ -108,7 +108,14 @@ impl Fabric {
                 .map(|(input, out)| {
                     self.relax.bind(
                         device,
-                        &[(3, table), (5, body), (10, pattern), (11, input), (12, out)],
+                        &[
+                            (0, camera),
+                            (3, table),
+                            (5, body),
+                            (10, pattern),
+                            (11, input),
+                            (12, out),
+                        ],
                     )
                 })
                 .to_vec();

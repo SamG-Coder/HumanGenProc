@@ -306,6 +306,7 @@ fn pack_chunk(
         }
         slices.push(Slice {
             chunk: index,
+            full: false,
             first_index: 0,
             start: start as u64,
             indices: indices as u64,

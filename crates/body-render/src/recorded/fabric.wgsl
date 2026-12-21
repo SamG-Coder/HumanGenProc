@@ -7,7 +7,11 @@
 
 fn fabric_rest(i: u32) -> vec3f {
     let k=6u*i;
-    return bitcast<vec3f>(vec3u(pattern[k],pattern[k+1u],pattern[k+2u]));
+    let p = bitcast<vec3f>(vec3u(pattern[k],pattern[k+1u],pattern[k+2u]));
+    if camera.viewport.z > 0. {
+        return thigh_fit(p,vec3f(0.,1.,0.),10u).position;
+    }
+    return p;
 }
 
 fn turn_vector(pose: RigidPose, v: vec3f) -> vec3f {

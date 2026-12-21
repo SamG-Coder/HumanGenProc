@@ -429,6 +429,7 @@ pub struct PreparedBake {
 pub(crate) struct Slice {
     chunk: usize,
     pub first_index: u32,
+    pub full: bool,
     pub start: u64,
     pub indices: u64,
     pub end: u64,
@@ -581,6 +582,7 @@ impl Renderer {
                 baked: Some(Slice {
                     chunk: i,
                     first_index: stream.manifest.layer_index(i, page),
+                    full: stream.manifest.0.lod == "full",
                     start,
                     indices: start + (p.vertices * 24) as u64,
                     end,

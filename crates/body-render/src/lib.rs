@@ -590,7 +590,7 @@ impl Renderer {
                 Vec3::from(self.bounds[1]).extend(0.).to_array(),
             ],
         );
-        let fitted = self.thigh_registration && matches!(self.pose, Pose::Rest);
+        let fitted = self.thigh_registration;
         let margin = self
             .appearance
             .margin(self.pose)
@@ -675,7 +675,10 @@ impl Renderer {
                         continue;
                     }
                     let id = if captured {
-                        recorded::draw_id(page, &mut next_root)
+                        self.recorded
+                            .muscles
+                            .binding(page)
+                            .unwrap_or_else(|| recorded::draw_id(page, &mut next_root))
                     } else {
                         0
                     };

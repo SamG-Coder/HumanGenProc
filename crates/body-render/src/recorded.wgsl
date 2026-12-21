@@ -97,9 +97,41 @@ fn follicle_pose(position: vec3f, base: u32, point: u32) -> RigidPose {
     return result;
 }
 
+// Runs are sorted by first page vertex. The original per-structure
+// weights, including small additional influences, travel with the vertex.
+fn muscle_pose(page:u32,index:u32,position:vec3f) -> RigidPose {
+    var lo=0u;
+    var hi=recording.data[page];
+    while lo<hi {
+        let mid=(lo+hi)/2u;
+        let run=page+1u+4u*mid;
+        let start=recording.data[run];
+        if index<start { hi=mid; continue; }
+        if index>=start+recording.data[run+1u] { lo=mid+1u; continue; }
+        let width=recording.data[run+2u];
+        let base=recording.data[12]+recording.data[run+3u];
+        var pose=RigidPose(vec4f(0.),vec4f(0.));
+        for(var k=0u;k<width;k++){
+            let i=(index-start)*width+k;
+            let pair=recording.data[base+(i>>1u)]>>((i&1u)*16u);
+            let w=(pair>>8u)&255u;
+            if w==0u {continue;}
+            let q=recording.bones[pair&255u];
+            pose.real+=q.real*f32(w);
+            pose.dual+=q.dual*f32(w);
+        }
+        let inv=inverseSqrt(dot(pose.real,pose.real));
+        return RigidPose(pose.real*inv,pose.dual*inv);
+    }
+    return field_pose(position);
+}
+
 fn recorded_vertex(position: vec3f, normal: vec3f, binding_id: u32, index: u32) -> PosedVertex {
     if (binding_id & 0x40000000u) != 0u {
         return apply_recorded(position, normal, recording.bones[binding_id & 255u]);
+    }
+    if (binding_id & 0x20000000u) != 0u {
+        return apply_recorded(position,normal,muscle_pose(binding_id & 0x1fffffffu,index,position));
     }
     var pose: RigidPose;
     switch binding_id {

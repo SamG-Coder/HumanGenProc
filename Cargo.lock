@@ -975,6 +975,7 @@ dependencies = [
  "human-assembly",
  "human-procedural",
  "human-skin",
+ "miniz_oxide 0.8.9",
  "pollster 1.0.3",
  "serde",
  "serde_json",

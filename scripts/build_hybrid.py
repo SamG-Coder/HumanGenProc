@@ -41,8 +41,8 @@ EYE_BYTES = 71_718
 EYE_STREAM = "fb54c6ab77c96bc83866cbc4edb1f1230f901056f1b07057a6204dc9a347b90a"
 # The source walk is a separate private Blender capture, independent of
 # the fitted bake and its compressed streams. It is served byte for byte.
-WALK_BYTES = 8_497_604
-WALK_STREAM = "dcd13d31749413c89ad42b9f7a616d766b4aa31d56d7d4ab893400b9143c9604"
+WALK_BYTES = 13_473_725
+WALK_STREAM = "9954e29aeb9234024285f4c69a0c48b3a9206bbd4bde91034bb687d3b8e75801"
 FITTED_LEG_STREAM = "eedbc840e1a896e980a9951e6be0bcb277d527c7c474c2951167268b6f1741c0"
 LEG_STREAM = "c1feb1c879ac18dfeaff30752e39eef1e258c74e43b91d40f64e71dee9c1f107"
 # Decoded sizes for the rest template and each of the 20 composition recipes.
@@ -246,7 +246,7 @@ def build(output, *, from_bake=None, controls=None, fields=None, walk=None, leg_
     require(not combined or walk is None, "--walk cannot be combined with --combined")
     require(not combined or leg_depth is None, "--leg-depth needs a split studio")
     if not combined:
-        walk = Path(os.path.abspath(walk or LOCAL / "skeleton-original/walk.bin"))
+        walk = Path(os.path.abspath(walk or LOCAL / "skeleton-original/walk-muscles.bin"))
         check_walk(walk)
         if leg_depth is None:
             candidates = ([from_bake / "bake"] if from_bake else []) + [LOCAL / "leg-audit/maps"]
@@ -283,7 +283,7 @@ def main():
     parser.add_argument("output", type=Path, help="New private package directory")
     parser.add_argument("--from-bake", type=Path, help="Reuse a fitted generated studio's private files")
     parser.add_argument("--combined", action="store_true", help="Load exterior and adipose data together")
-    parser.add_argument("--walk", type=Path, help="Private Blender walk (default .local/skeleton-original/walk.bin)")
+    parser.add_argument("--walk", type=Path, help="Private Blender walk (default .local/skeleton-original/walk-muscles.bin)")
     parser.add_argument("--leg-depth", type=Path, help="Private leg depth fields (auto-detected in a split bake)")
     parser.add_argument("--controls", type=Path, help="Material archive (default .local/material-controls.hgp)")
     parser.add_argument("--fields", type=Path, help="Calibrated .local/reference.hgf or .local/surf-calibrated.hgf")

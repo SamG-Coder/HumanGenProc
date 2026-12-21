@@ -16,6 +16,7 @@ const PALETTE: usize = WORDS * 4;
 const ARM: usize = 60;
 const CLIP: usize = FRAMES * PALETTE + 4 * (BONES * 3 + ARM + 21 + FRAMES * ARM * 8);
 mod fabric;
+mod muscles;
 mod rigid;
 use fabric::Fabric;
 const ROWS: u32 = 134_709 + 12_484;
@@ -98,7 +99,8 @@ pub(super) struct Walk {
     output: gpu::Buffer,
     shader: gpu::ShaderModule,
     compute: Option<(gpu::ComputePipeline, gpu::BindGroup)>,
-    applied: Option<(f32, u32)>,
+    applied: Option<(f32, u32, bool)>,
+    pub(super) muscles: muscles::Muscles,
     clip: Option<Clip>,
     anchors: Vec<Arc<[u32]>>,
     pub composition: u32,
@@ -158,6 +160,7 @@ impl Walk {
             shader: shader.clone(),
             compute: None,
             applied: None,
+            muscles: Default::default(),
             clip: None,
             anchors: vec![],
             composition: 12,
@@ -214,10 +217,13 @@ impl Renderer {
     /// Install one authenticated recording. The browser requests it only
     /// on the first Walk. A rejected recording never replaces a valid one.
     pub fn install_walk(&mut self, bytes: &[u8]) -> Result<(), String> {
-        let clip = Clip::decode(bytes)?;
-        let data = &bytes[..bytes.len() - CLIP];
+        const BASE: usize = 8_497_604;
+        let original = bytes.get(..BASE).ok_or("Truncated walk")?;
+        let clip = Clip::decode(original)?;
+        let mut data = original[..BASE - CLIP].to_vec();
+        let muscles = muscles::Muscles::unpack(bytes, &mut data)?;
         let table = reserved(&self.device, PALETTE + data.len());
-        self.queue.write_buffer(&table, PALETTE as u64, data);
+        self.queue.write_buffer(&table, PALETTE as u64, &data);
         let output = reserved(&self.device, ROWS as usize * 32);
         let pipeline = self
             .device
@@ -253,6 +259,7 @@ impl Renderer {
         self.recorded.compute = Some((pipeline, group));
         self.recorded.output = output;
         self.recorded.applied = None;
+        self.recorded.muscles = muscles;
         self.recorded.table = table;
         self.recorded.clip = Some(clip);
         self.recorded.sync_roots(&self.device, &self.pages);
@@ -293,7 +300,7 @@ impl Renderer {
         } else {
             0.
         };
-        let state = (phase, self.recorded.composition);
+        let state = (phase, self.recorded.composition, self.thigh_registration);
         if self.recorded.applied != Some(state) {
             let pose = clip.sample(phase, self.recorded.composition);
             self.queue

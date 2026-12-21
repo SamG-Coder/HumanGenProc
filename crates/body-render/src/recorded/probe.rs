@@ -148,6 +148,7 @@ impl Probe {
                 layout: &pipeline.get_bind_group_layout(0),
                 entries: &[
                     binding(3, &walk.table),
+                    binding(0, &r.camera),
                     binding(4, &walk.roots),
                     binding(5, poses),
                     binding(7, &points),
@@ -326,7 +327,7 @@ fn replay_skin_against_blender() {
     body.skin_attributes = Some(fs::read(local.join("skin/attributes.bin")).unwrap().into());
     body.tissue_attributes = Some(fs::read(local.join("tissue/attributes.bin")).unwrap());
     let mut r = pollster::block_on(Renderer::native(32, 32, &body)).unwrap();
-    r.install_walk(&fs::read(work.join("walk.bin")).unwrap())
+    r.install_walk(&fs::read(work.join("walk-muscles.bin")).unwrap())
         .unwrap();
     assert_eq!(r.recorded.composition, 14);
     let mut scene = Appearance::default().scene(Pose::Rest, [[0.; 4]; 7]);

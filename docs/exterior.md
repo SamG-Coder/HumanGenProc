@@ -6,7 +6,7 @@ The hybrid studio opens with the same mesh detail selected in the toolbar. Four 
 
 **Layers** streams the required anatomy on first selection. A pending change preserves the last complete view and its camera. Verified static pages stay on the device for immediate reuse until the user changes detail or locks the editor. Changing the detail level replaces the device and reloads the committed selection. The loader limits concurrent compressed page reads to two, verifies each page, rejects duplicate deliveries and retains the original draw order. Source-generated Foot, Hand and Thorax pages are computed only on request. These generators run synchronously per group, so a first skeleton request may still pause briefly.
 
-The first Walk request loads a separate [8,497,604-byte recording](recorded-walk.md). The original skeleton controls drive both the body and the anatomy views. In a bones-only view the renderer skips the body, its rest-space clipping volume and the fabric solve. Loading the walk does not force a download of any internal meshes.
+The first Walk request loads a separate [13,473,725-byte recording](recorded-walk.md). The original skeleton controls drive both the body and the anatomy views. In a bones-only view the renderer skips the body, its rest-space clipping volume and the fabric solve. Loading the walk does not force a download of any internal meshes.
 
 ## Local measurement
 

@@ -39,7 +39,7 @@ class HybridTests(unittest.TestCase):
             for n in range(13, 33):
                 pack.writestr(f"fat/{n}.bin", b"recipe")
         self.eyes = b"HGPMES02" + (242_496).to_bytes(4, "little") + b"compressed eye data"
-        self.walk = self.root / "skeleton-original/walk.bin"
+        self.walk = self.root / "skeleton-original/walk-muscles.bin"
         self.walk.parent.mkdir()
         self.walk.write_bytes(b"private walk fixture")
         self.split = {}

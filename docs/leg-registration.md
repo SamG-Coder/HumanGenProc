@@ -1,6 +1,6 @@
 # Blender registration and depth study
 
-In **Layers**, toggle **Thigh registration** to compare the two rest shapes. Seeded designs start with the correction. Reference mode keeps the original leg shape. The control is a local preview setting. The recorded walk, other motion and rig exports keep their original inputs.
+In **Layers**, toggle **Thigh registration** to compare the two shapes at rest or in motion. Seeded designs start with the correction. Reference mode keeps the original leg shape. The control is a local preview setting. The renderer fits the rest coordinates before applying the recorded walk or other motion. The original action and rig exports remain unchanged.
 
 **Leg depth & heat maps** opens an independent rest study in private builds with both sets installed. Pick front, back or either side. Hover to read a point across five panels, click to pin and use the arrow keys to move. Switch the fit or composition to compare the same ray. Match design resets those two controls. Closing the study leaves the body settings alone.
 
