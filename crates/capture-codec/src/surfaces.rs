@@ -12,6 +12,27 @@ pub(super) const MAGIC: &[u8; 8] = b"HGPMES02";
 // source triangles, while tissue ramps can accompany either geometry.
 const BONE: u8 = 0x80;
 const MATERIAL: u8 = 0x40;
+const COMPACT: u8 = 0x20;
+
+// Fully generated pages carry only colour coordinate, hue correction
+// and profile. Four other channels are invariant across such pages.
+fn implicit(lane: usize) -> Option<u8> {
+    match lane {
+        19 => Some(255),
+        21..=23 => Some(0),
+        _ => None,
+    }
+}
+fn vertex_planes(src: &mut &[u8], scratch: &mut [u8], compact: bool) -> Result<(), String> {
+    for (i, part) in scratch.chunks_exact_mut(scratch.len() / 24).enumerate() {
+        if compact && let Some(value) = implicit(i) {
+            part.fill(value);
+        } else {
+            plane(src, part)?;
+        }
+    }
+    Ok(())
+}
 mod adjacency;
 const SUBDIVIDE: u8 = 1;
 const ADJOIN: u8 = 3;
@@ -108,17 +129,21 @@ pub(super) fn decode(mut src: &[u8], size: usize, legacy: bool) -> Result<Vec<u8
             scratch.resize(nv.max(ni), 0);
         }
         let tag = take(&mut src, 1)?[0];
-        let mode = tag & !(BONE | MATERIAL);
+        let mode = tag & !(BONE | MATERIAL | COMPACT);
+        let compact = tag & COMPACT != 0;
         let rigid = tag & BONE != 0;
         let material = tag & MATERIAL != 0;
-        if (legacy && (mode != tag || mode == ADJOIN)) || (rigid && mode == SUBDIVIDE) {
+        if (compact && !material)
+            || (legacy && (mode != tag || mode == ADJOIN))
+            || (rigid && mode == SUBDIVIDE)
+        {
             return Err("Invalid surface program flags".into());
         }
         match mode {
             SUBDIVIDE => {
                 let faces = patches::decode(&mut src, indices, count)?;
                 let predicted = decode_controls(&mut src, &mut scratch, &faces, count)?;
-                planes(&mut src, &mut scratch[..nv], 24)?;
+                vertex_planes(&mut src, &mut scratch[..nv], compact)?;
                 unpack_vertex::<0, true>(&scratch[..nv], vertices, material);
                 correct(vertices, &predicted, false);
             }
@@ -133,7 +158,7 @@ pub(super) fn decode(mut src: &[u8], size: usize, legacy: bool) -> Result<Vec<u8
                         unpack_indices(&scratch[..ni], indices);
                     }
                 }
-                planes(&mut src, &mut scratch[..nv], 24)?;
+                vertex_planes(&mut src, &mut scratch[..nv], compact)?;
                 if rigid {
                     unpack_vertex::<0, true>(&scratch[..nv], vertices, material);
                     bones::transform(vertices, indices, false)?;
@@ -144,7 +169,7 @@ pub(super) fn decode(mut src: &[u8], size: usize, legacy: bool) -> Result<Vec<u8
             _ => return Err("Invalid surface representation".into()),
         }
         if material {
-            materials::transform(vertices, indices, false)?;
+            materials::transform(vertices, false)?;
         }
         normals::transform(vertices, indices, false)?;
         if output.is_empty() {

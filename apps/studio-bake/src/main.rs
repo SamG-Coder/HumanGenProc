@@ -90,6 +90,7 @@ fn fixed(
         stats.normal_bytes += part.normal_bytes;
         stats.bone_vertices += part.bone_vertices;
         stats.ramp_vertices += part.ramp_vertices;
+        stats.optical_vertices += part.optical_vertices;
         stats.position_bytes += part.position_bytes;
         stats.index_bytes += part.index_bytes;
         stats.adjacency_pages += part.adjacency_pages;
@@ -106,7 +107,10 @@ fn fixed(
     } else {
         6_737_676
     };
-    if stats.bone_vertices != 4_472_559 || stats.ramp_vertices != ramps {
+    if stats.bone_vertices != 4_472_559
+        || stats.ramp_vertices != ramps
+        || stats.optical_vertices != 42_018
+    {
         return Err(format!("Unexpected generated surface coverage: {stats:?}").into());
     }
     if lod == Lod::Full {

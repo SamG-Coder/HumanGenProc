@@ -114,9 +114,38 @@ pub(super) fn supports(vertices: &[u8]) -> bool {
         && rows.iter().all(|v| v[19] != 255 || v[21] != 0)
 }
 
+// The high bit distinguishes optical classes from opaque ramps. The
+// equations are evaluated in GPU first-use order. The initial two rings
+// alternate corners of the first strip. Later rings are already ordered.
+const OPTICAL: u8 = 128;
+fn optic(class: u8, i: usize) -> Option<[u8; 8]> {
+    let value = match class {
+        2 => [255, 255, 255, 2, 14, 255, 0, 0],
+        3 => [18, 37, 34, 3, 97, 255, 0, 0],
+        4 => [166, 148, 130, 4, 74, 255, 0, 0],
+        5 => {
+            let ring = match i {
+                0 => 0,
+                1 => 1,
+                2..512 => usize::from(i.is_multiple_of(2)),
+                _ => i / 256,
+            };
+            let opacity = [0, 37, 58, 79, 100, 118, 132, 139]
+                .get(ring)
+                .copied()
+                .unwrap_or(140);
+            [161, 130, 115, 5, 54, 255, 0, opacity]
+        }
+        6 => [2, 1, 0, 6, 102, 255, 0, 0],
+        9 => [255, 255, 255, 9, 3, 255, 0, 0],
+        _ => return None,
+    };
+    Some(value)
+}
+
 /// Return the centred ramp coordinate and replace material bytes with
 /// [low, corrections, high, 255, profile, 0, 0, 0]. Unrecognised samples
-/// (including optical materials) pass through in their original form.
+/// pass through in their original form.
 fn encode_row(s: &mut [u8; 8]) -> Option<i32> {
     if *s == IVORY {
         *s = IVORY_CODE;
@@ -198,7 +227,7 @@ fn predict(profile: u8, previous: i32) -> i32 {
 /// Transform only the final eight bytes of each vertex. Ramp coordinates
 /// use a signed low byte, so small negative residuals also have zero high
 /// bytes. State resets at each draw and never depends on geometry.
-pub(super) fn transform(vertices: &mut [u8], _indices: &[u8], encode: bool) -> Result<(), String> {
+pub(super) fn transform(vertices: &mut [u8], encode: bool) -> Result<(), String> {
     if encode && !supports(vertices) {
         return Err("Unsupported tissue page".into());
     }
@@ -208,15 +237,31 @@ pub(super) fn transform(vertices: &mut [u8], _indices: &[u8], encode: bool) -> R
     }
     let mut previous = 0;
     let mut profile = 0;
-    for row in rows {
+    for (i, row) in rows.iter_mut().enumerate() {
         let sample = &mut row.as_chunks_mut::<8>().0[2];
         let coord = if encode {
             let Some(q) = encode_row(sample) else {
+                if let Some(prediction) = optic(sample[3], i)
+                    && sample[..7] == prediction[..7]
+                {
+                    let delta = sample[7].wrapping_sub(prediction[7]);
+                    *sample = [delta, 0, 0, 255, OPTICAL | sample[3], 0, 0, 0];
+                }
                 continue;
             };
             q
         } else {
             if sample[3] != 255 || sample[5] != 0 {
+                continue;
+            }
+            if sample[4] & OPTICAL != 0 {
+                if sample[1..3] != [0; 2] || sample[6..] != [0; 2] {
+                    return Err("Invalid optical material".into());
+                }
+                let mut predicted =
+                    optic(sample[4] & !OPTICAL, i).ok_or("Unknown optical class")?;
+                predicted[7] = predicted[7].wrapping_add(sample[0]);
+                *sample = predicted;
                 continue;
             }
             // Constant Ivory is roughly two thirds of the viewport.
@@ -262,6 +307,35 @@ mod tests {
     }
 
     #[test]
+    fn optical_classes_and_limbal_order_preserve_local_variations() {
+        let mut samples = Vec::new();
+        for i in 0..49 * 256 {
+            let ring = match i {
+                0 => 0,
+                1 => 1,
+                2..512 => 1 - i % 2,
+                _ => i / 256,
+            };
+            let opacity = [0, 37, 58, 79, 100, 118, 132, 139, 140][ring.min(8)];
+            samples.push([161, 130, 115, 5, 54, 255, 0, opacity]);
+        }
+        samples[365][7] = 19;
+        for class in [2, 3, 4, 6, 9] {
+            samples.push(optic(class, 0).unwrap());
+        }
+        let original = page(&samples);
+        let mut data = original.clone();
+        transform(&mut data, true).unwrap();
+        for (i, row) in data.as_chunks::<24>().0.iter().enumerate() {
+            assert_eq!(row[20], OPTICAL | samples[i][3]);
+            assert_eq!(row[16], if i == 365 { 19 } else { 0 });
+        }
+        transform(&mut data, false).unwrap();
+        assert!(data == original);
+        assert!(transform(&mut page(&[[0, 0, 0, 255, OPTICAL | 8, 0, 0, 0]]), false).is_err());
+    }
+
+    #[test]
     fn capture_samples_fix_the_wire_format() {
         // Leading samples from the full-detail Cord, Muscle, Insertion
         // and Brain draws. Includes signed fine grain in both channels.
@@ -288,9 +362,9 @@ mod tests {
             [9, 241, 0, 255, 12, 0, 0, 0],
         ]);
         let mut draw = source.clone();
-        transform(&mut draw, &[], true).unwrap();
+        transform(&mut draw, true).unwrap();
         assert_eq!(draw, packed);
-        transform(&mut draw, &[], false).unwrap();
+        transform(&mut draw, false).unwrap();
         assert_eq!(draw, source);
     }
 
@@ -309,9 +383,9 @@ mod tests {
         }
         let source = page(&samples);
         let mut draw = source.clone();
-        transform(&mut draw, &[], true).unwrap();
+        transform(&mut draw, true).unwrap();
         assert!(draw.chunks_exact(24).all(|v| v[17] == 0 && v[21] == 0));
-        transform(&mut draw, &[], false).unwrap();
+        transform(&mut draw, false).unwrap();
         assert_eq!(draw, source);
     }
 
@@ -341,14 +415,14 @@ mod tests {
         }
         let source = page(&samples);
         let mut draw = source.clone();
-        transform(&mut draw, &[], true).unwrap();
+        transform(&mut draw, true).unwrap();
         let rows = draw.as_chunks::<24>().0;
         assert!(rows.iter().all(|r| r[20] == 2 && r[21] == 0));
         assert_eq!(rows[0][17], 0x88);
         assert_eq!(rows[255][17], 0x77);
         assert_eq!(rows[257][18], 255);
         assert_eq!(rows[258][18], 1);
-        transform(&mut draw, &[], false).unwrap();
+        transform(&mut draw, false).unwrap();
         assert_eq!(draw, source);
     }
 
@@ -363,15 +437,15 @@ mod tests {
         ]);
         let mut draw = source.clone();
         assert!(supports(&source));
-        transform(&mut draw, &[], true).unwrap();
+        transform(&mut draw, true).unwrap();
         assert_eq!(draw, source);
-        transform(&mut draw, &[], false).unwrap();
+        transform(&mut draw, false).unwrap();
         assert_eq!(draw, source);
 
         let reserved = page(&[IVORY, [4, 2, 1, 255, 99, 0, 0, 0]]);
         let mut draw = reserved.clone();
         assert!(!supports(&draw));
-        assert!(transform(&mut draw, &[], true).is_err());
+        assert!(transform(&mut draw, true).is_err());
         assert_eq!(draw, reserved);
     }
 
@@ -380,7 +454,7 @@ mod tests {
         for n in [0, 23, 24 * 65_537] {
             let mut bytes = vec![0; n];
             assert!(!supports(&bytes));
-            assert!(transform(&mut bytes, &[], false).is_err());
+            assert!(transform(&mut bytes, false).is_err());
         }
         for sample in [
             [0, 0, 0, 255, 1, 0, 1, 0],     // reserved parameter
@@ -390,7 +464,7 @@ mod tests {
             [0, 0, 127, 255, 3, 0, 0, 0],   // blue overflow
             [0, 0x80, 0, 255, 15, 0, 0, 0], // negative green
         ] {
-            assert!(transform(&mut page(&[sample]), &[], false).is_err());
+            assert!(transform(&mut page(&[sample]), false).is_err());
         }
     }
 }

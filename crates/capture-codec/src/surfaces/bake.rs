@@ -18,6 +18,7 @@ pub struct PageStats {
     pub normal_bytes: usize,
     pub bone_vertices: usize,
     pub ramp_vertices: usize,
+    pub optical_vertices: usize,
     pub material_bytes: usize,
     pub index_bytes: usize,
     pub adjacency_pages: usize,
@@ -93,16 +94,24 @@ fn page(
         }
     }
     let material = materials::supports(&rows);
+    let mut flags = 0;
     if material {
-        materials::transform(&mut rows, indices, true)?;
-        stats.ramp_vertices += rows
-            .as_chunks::<24>()
-            .0
-            .iter()
-            .filter(|r| r[19] == 255 && r[21] == 0)
-            .count();
+        flags = MATERIAL;
+        materials::transform(&mut rows, true)?;
+        let mut complete = true;
+        for r in rows.as_chunks::<24>().0 {
+            if r[19] != 255 || r[21] != 0 {
+                complete = false;
+            } else if r[20] & 128 != 0 {
+                stats.optical_vertices += 1;
+            } else {
+                stats.ramp_vertices += 1;
+            }
+        }
+        if complete {
+            flags |= COMPACT;
+        }
     }
-    let flags = if material { MATERIAL } else { 0 };
     if let Some((program, faces)) = patches {
         frame.push(SUBDIVIDE | flags);
         stats.index_bytes += program.len();
@@ -140,6 +149,9 @@ fn page(
         }
     }
     for (i, lane) in lanes.chunks_exact(n).enumerate() {
+        if flags & COMPACT != 0 && implicit(i).is_some() {
+            continue;
+        }
         let start = frame.len();
         write_plane(lane, frame);
         let bytes = frame.len() - start;
