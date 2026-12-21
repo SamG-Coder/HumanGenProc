@@ -73,6 +73,27 @@ class DetailTests(unittest.TestCase):
         self.assertTrue((stored.sum(axis=1) == 16383).all())
         self.assertLessEqual(np.max(np.abs(stored / 16383 - weights)), 1 / 16383)
 
+    def test_measured_clearance_embeds_class_and_clamps_to_micrometres(self):
+        for metres, microns in [(0., 0), (0.0000005, 1), (0.0034567, 3456), (0.08, 65535)]:
+            source = self.source(clearance=np.array([metres], "<f4"), classes=np.array([8], "u1"))
+            raw = detail.pack(self.rest, [source])
+            self.assertEqual(struct.unpack_from("<I", raw, 32)[0], (microns << 16) | 8)
+
+    def test_opposed_surfaces_bound_thickness_without_moving_skin(self):
+        # Two opposite faces 6 mm apart across a spatial cell boundary.
+        lower = np.array([[0., 0.104, 0.], [0.004, 0.104, 0.], [0., 0.104, 0.004]], "<f4")
+        points = np.vstack((lower, lower + [0., 0.006, 0.])).astype("<f4")
+        faces = np.array([[0, 1, 2], [3, 5, 4]], "<u4") + detail.VERTICES
+        clearance = np.full(6, 0.0044, "<f4")
+        clearance[0] = 0.0012
+        measured = detail.thickness_limit(self.skin, points, faces, clearance)
+        np.testing.assert_allclose(measured, [0.0012] + [0.0021] * 5, atol=1e-8)
+        np.testing.assert_array_equal(points[:3], lower)
+        np.testing.assert_array_equal(clearance[1:], np.full(5, 0.0044, "<f4"))
+        np.testing.assert_array_equal(
+            detail.thickness_limit(self.skin, points, faces[:, ::-1], clearance), clearance
+        )
+
     def test_disallows_overlap_unknown_fields_and_bad_arrays(self):
         path = self.source()
         with self.assertRaisesRegex(ValueError, "Overlapping"):
@@ -91,6 +112,9 @@ class DetailTests(unittest.TestCase):
             {"classes": np.array([9], "u1")},
             {"classes": np.array([1], "u1")},
             {"classes": np.array([1, 2], "u1")},
+            {"clearance": np.array([-0.001], "<f4")},
+            {"clearance": np.array([np.nan], "<f4")},
+            {"clearance": np.array([0., 0.], "<f4")},
             {"points": np.array([[0, np.nan, 0]], "<f4")},
             {"points": np.array([[0, 1212, 0]], "<f4")},
             {"points": np.array([[0.15, 0.10, 0]], "<f4")},

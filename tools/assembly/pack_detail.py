@@ -10,10 +10,14 @@ the first new vertex is 134709. Optional classes are 0 for skin, 1/2 for upper
 and lower lips, 3/4 for their lining, 7 for nail plates and 8 for the
 perionyx. Classes 5/6 are reserved for teeth.
 A single anchor ID per point or three IDs and matching weights can be supplied.
+Optional clearance is the distance to the nearest bone in metres, or zero
+where the source has no nearby bone measurement. On the fingers and toes
+the packed value also limits the inward thickness near opposing skin.
 """
 
 import argparse
 import hashlib
+from itertools import product
 import json
 from pathlib import Path
 import struct
@@ -95,15 +99,62 @@ def in_region(points, classes):
     return ((foot | hand) & ((classes == 0) | (classes >= 7))) | (mouth & (classes <= 4))
 
 
+def thickness_limit(rest, points, faces, clearance):
+    """Bound measured T02 insets on opposite sides of a thin finger or toe.
+
+    For each skin point p, grow a ball tangent at p along its inward normal
+    until it meets another skin sample q. The radius is |p-q|² / (2 n·(p-q))
+    for the outward unit normal n. Keep a margin for triangle interiors and
+    changes in body composition. This changes neither skin nor motion data.
+    """
+    active = np.flatnonzero((points[:, 1] < 1.46) & (clearance > 0))
+    if not len(active):
+        return clearance
+    vertices = np.vstack((rest, points)).astype("float64")
+    a, b, c = vertices[faces].transpose(1, 0, 2)
+    areas = np.cross(b - a, c - a)
+    normals = np.zeros_like(vertices)
+    for ids in faces.T:
+        np.add.at(normals, ids, areas)
+    normals = normals[VERTICES:]
+    length = np.linalg.norm(normals, axis=1, keepdims=True)
+    np.divide(normals, length, out=normals, where=length > 0)
+    # A 12 mm neighbourhood spans the largest measured T02 inset. Limit
+    # only local folds, preserving the donor on broad palm and foot surfaces.
+    reach = 0.012
+    xyz = vertices[VERTICES:]
+    cells = {}
+    for i, cell in zip(active, np.floor(xyz[active] / reach).astype(int)):
+        cells.setdefault(tuple(cell), []).append(i)
+    limit = clearance.copy()
+    for (x, y, z), ids in cells.items():
+        nearby = [i for a, b, c in product((-1, 0, 1), repeat=3)
+                  for i in cells.get((x + a, y + b, z + c), ())]
+        # Bound temporary memory independently of the local point density.
+        chunk = max(1, 262144 // len(nearby))
+        neighbours = xyz[nearby]
+        for start in range(0, len(ids), chunk):
+            rows = ids[start:start + chunk]
+            delta = xyz[rows, None] - neighbours
+            squared = np.einsum("ijk,ijk->ij", delta, delta)
+            projection = np.einsum("ijk,ik->ij", delta, normals[rows])
+            radius = np.full_like(squared, np.inf)
+            np.divide(squared, 2 * projection, out=radius,
+                      where=(projection > 0) & (squared <= reach * reach))
+            limit[rows] = np.minimum(limit[rows], 0.70 * radius.min(axis=1))
+    return limit
+
+
 def read_patch(path, rest, base, available):
     # Reject oversized archives before inflating individual arrays. Three
-    # source bindings and a class use 37 input bytes per 28-byte record.
+    # source bindings, class and clearance use 41 input bytes per 28-byte record.
     with zipfile.ZipFile(path) as archive:
         members = archive.namelist()
         fields = {"remove.npy", "anchors.npy", "points.npy", "triangles.npy"}
-        require(len(set(members)) == len(members) and
-                fields <= set(members) <= fields | {"classes.npy", "weights.npy"}, "Invalid patch fields")
-        require(sum(z.file_size for z in archive.infolist()) <= MAX_BYTES * 37 // POINT.itemsize + 8192,
+        optional = {"classes.npy", "weights.npy", "clearance.npy"}
+        require(len(set(members)) == len(members) and fields <= set(members) <= fields | optional,
+                "Invalid patch fields")
+        require(sum(z.file_size for z in archive.infolist()) <= MAX_BYTES * 41 // POINT.itemsize + 8192,
                 "Patch archive exceeds size limit")
     with np.load(path, allow_pickle=False) as data:
         remove = checked(data["remove"], "remove", "uint32", (None,))
@@ -119,6 +170,8 @@ def read_patch(path, rest, base, available):
         triangles = checked(data["triangles"], "triangles", "uint32", (None, 3))
         classes = (checked(data["classes"], "classes", "uint8", (len(points),))
                    if "classes" in data else np.zeros(len(points), dtype="u1"))
+        clearance = (checked(data["clearance"], "clearance", "float32", (len(points),))
+                     if "clearance" in data else np.zeros(len(points), dtype="float32"))
     require(len(triangles) > 0, "Missing replacement triangles")
     size = remove.nbytes + len(points) * POINT.itemsize + triangles.nbytes
     require(size <= available, "Combined detail exceeds 8 MiB")
@@ -129,6 +182,7 @@ def read_patch(path, rest, base, available):
     require(((triangles >= 8) & (triangles < VERTICES + len(points))).all(),
             "Invalid triangle vertex")
     require(((classes <= 4) | (classes == 7) | (classes == 8)).all(), "Unknown or reserved surface class")
+    require(((clearance >= 0) & (clearance <= 1)).all(), "Invalid clearance in metres")
     require(np.isfinite(points).all() and in_region(points, classes).all(),
             "Replacement outside the registered hand, foot or mouth in engine metres")
     added = triangles >= VERTICES
@@ -140,7 +194,11 @@ def read_patch(path, rest, base, available):
     origin = (rest[anchors] * (quantized.astype("float32") / WEIGHT_MAX)[:, :, None]).sum(axis=1)
     records["delta"] = points - origin
     require((np.linalg.norm(records["delta"], axis=1) <= 0.10).all(), "Offset exceeds 100 mm")
-    records["class"] = classes
+    # Round down to whole micrometres. A nonzero measurement must never be
+    # confused with an unavailable one, even below the stored resolution.
+    clearance = thickness_limit(rest, points, triangles, clearance)
+    microns = np.clip(clearance * 1_000_000, clearance > 0, 65535).astype("uint32")
+    records["class"] = (microns << 16) | classes
     records["binding"] = anchors | (quantized << 18)
     triangles[added] += base
     return remove, records, triangles, size
