@@ -514,6 +514,17 @@ impl Design {
         }
     }
 
+    pub(super) fn styled(&self, index: usize) -> Result<Groom, String> {
+        self.next_groom(Edit::Preset(index))
+    }
+
+    pub(super) fn brows(&self, index: u8) -> Groom {
+        Groom {
+            brow_style: index,
+            ..self.settings.groom
+        }
+    }
+
     fn next_groom(&self, edit: Edit) -> Result<Groom, String> {
         let mut next = self.settings.groom;
         match edit {
@@ -542,6 +553,16 @@ impl Design {
                 for (i, id) in DENSITIES.iter().enumerate() {
                     next.beard_density[i] = number(id)? as u8;
                 }
+            }
+            Edit::Preset(index) => {
+                let (_, recipe) = crate::english::design(index);
+                next.enabled = recipe.beard && self.beard_max > 0.;
+                next.trim = f64::from(recipe.beard_step) / 2.;
+                next.days = recipe.beard_days;
+                next.beard_style = recipe.beard_style;
+                next.grain = recipe.beard_grain;
+                next.pattern = recipe.beard_pattern;
+                next.restrict_beard(self.beard_max);
             }
             Edit::Style => {
                 let style = select("beardStyle").selected_index() as u8;
@@ -578,6 +599,7 @@ enum Edit {
     Brows,
     ShaveBody,
     BeardProfile,
+    Preset(usize),
     Style,
     Hair,
     RestoreHair,
@@ -586,6 +608,15 @@ enum Edit {
     Days,
     RestoreBeard,
     RestoreBoth,
+}
+
+pub(super) fn brow_preset(index: u8) {
+    select("browStyle").set_selected_index(i32::from(index));
+    commit_groom(Edit::Brows);
+}
+
+pub(super) fn beard_preset(index: usize) {
+    commit_groom(Edit::Preset(index));
 }
 
 fn commit_groom(edit: Edit) {

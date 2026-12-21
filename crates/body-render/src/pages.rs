@@ -38,6 +38,8 @@ pub fn layer_names(body: &Assembly) -> Vec<String> {
 
 #[derive(Clone)]
 pub struct Page {
+    pub(super) head_visible: bool,
+    pub(super) head_indices: Option<gpu::Buffer>,
     fibre: Option<(usize, usize)>,
     pub(super) walk_roots: Option<std::sync::Arc<[u32]>>,
     pub baked: Option<bake::Slice>,
@@ -92,7 +94,37 @@ struct Batch {
     vertices: Vec<[u32; 6]>,
     indices: Vec<u32>,
 }
+// The widest portrait is centred at 1.598 m with a 168 mm half-height.
+// Keep a guard band for vertical face and neck deformation. Test all three
+// corners so triangles crossing the lower edge remain in the portrait.
+const HEAD_MIN: f32 = 1.40;
+
 impl Batch {
+    fn portrait_indices(&self, device: &gpu::Device, bit: u32) -> (bool, Option<gpu::Buffer>) {
+        if !cfg!(target_arch = "wasm32") || bit & ((1 << 19) | (3 << 21)) == 0 {
+            return (bit != 0, None);
+        }
+        let above = |i: u32| f32::from_bits(self.vertices[i as usize][1]) >= HEAD_MIN;
+        let indices: Vec<_> = self
+            .indices
+            .chunks_exact(3)
+            .filter(|tri| tri.iter().copied().any(above))
+            .flatten()
+            .copied()
+            .collect();
+        if indices.is_empty() || indices.len() == self.indices.len() {
+            return (!indices.is_empty(), None);
+        }
+        (
+            true,
+            Some(device.create_buffer_init(&gpu::util::BufferInitDescriptor {
+                label: Some("Portrait triangles"),
+                usage: gpu::BufferUsages::INDEX,
+                contents: bytemuck::cast_slice(&indices),
+            })),
+        )
+    }
+
     fn flush(&mut self, device: &gpu::Device, out: &mut Vec<Page>, bit: u32) {
         if self.indices.is_empty() {
             return;
@@ -131,7 +163,10 @@ impl Batch {
                 gpu::IndexFormat::Uint32,
             )
         };
+        let (head_visible, head_indices) = self.portrait_indices(device, bit);
         Page {
+            head_visible,
+            head_indices,
             fibre: None,
             walk_roots: None,
             baked: None,

@@ -32,6 +32,24 @@ fn roots(batch: &Batch) -> Vec<[u32; 3]> {
 }
 
 #[test]
+fn card_samples_follow_full_cut_guides() {
+    let scalp = extract(&patch(), None).unwrap();
+    let full = style(&scalp, 10, 511);
+    let mut card = Batch::default();
+    build_sampled(&mut card, &scalp, 10, 511, 0, true).unwrap();
+    assert!(!card.indices.is_empty() && card.indices.len() < full.indices.len());
+    let mut original = full.vertices.iter();
+    for v in card.vertices {
+        let mut expected = v;
+        let mut params = v[5].to_ne_bytes();
+        assert_eq!(params[1], 253);
+        params[1] = 254;
+        expected[5] = u32::from_ne_bytes(params);
+        assert!(original.any(|p| *p == expected));
+    }
+}
+
+#[test]
 fn adjacent_follicles_share_a_seeded_lock_target() {
     let p = Vec3::new(0., 13. * 132., 0.);
     let q = p + Vec3::new(2., 0., 1.);

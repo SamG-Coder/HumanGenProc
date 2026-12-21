@@ -54,3 +54,17 @@ Open Design, Face and skin, Head comparison. Select a local PNG, JPEG or WebP po
 Overlay blends the reference over the model. Colour difference reports mean absolute RGB channel error relative to 255. Dark areas match more closely and yellow to white highlights larger differences. Shape difference compares image edges at 440 by 480 pixels with one pixel of tolerance. Cyan marks reference edges, orange marks model edges and grey marks common edges. The percentage counts unmatched edge samples across both images. Both scores ignore fully transparent reference pixels. Opacity affects the display only.
 
 Use the maps as visual guides. Camera angle, expression, grooming, lighting and background affect both comparisons. Model only hides the reference without discarding alignment. Only the two difference modes read pixels from the rendered viewport.
+
+## Studio portraits
+
+The left library selects a whole character. To include its optional local portrait strip, run
+`python scripts/character_previews.py 01.png 02.png 03.png 04.png 05.png 06.png 07.png 08.png 09.png 10.png`
+with the ten front-facing Studio head exports in preset order before building the hybrid bundle.
+Keep the resulting `.local/portraits.webp` private. Without it, the character cards still work by name.
+
+Design > Hairstyles, beards and brows renders the current character on demand.
+The detached portrait surface reuses the active skin vertices, a head-only triangle selection,
+eyes and facial fibres. A new edit or zoom invalidates its cached face colour and depth.
+Hairstyle cards sample every other scalp root and combine the opacity of two strands.
+Buzz cuts retain every root. The main view and exports always use the full cut.
+Opening the grid leaves the live viewport, camera and exported settings intact.

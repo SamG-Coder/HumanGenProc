@@ -83,6 +83,15 @@ def exercise(page, url, split):
     edit("freckles", 100)
     changed(clean, frame(), "freckles")
     page.click("#scalpSection > summary")
+    def previews():
+        page.wait_for_function("() => document.querySelectorAll('.looks canvas[data-ready]').length === 32")
+        return page.locator("#cut0 canvas").evaluate("canvas => canvas.toDataURL()")
+
+    before_grid, before_settings = frame(), settings()
+    page.click("#groomLibrary > summary")
+    previews()
+    verify_replay(before_grid, frame())
+    assert before_settings == settings()
     page.click("#cut0")
     assert page.text_content("#scalpStrands") == "0"
     previous = frame()
@@ -140,9 +149,18 @@ def exercise(page, url, split):
     wait_for_design(page, "fat/14")
     assert settings() == seed
     verify_replay(original, frame())
+    page.fill("#findPreset", "silver")
+    assert page.locator("#characters button:visible").count() == 1
+    page.click("#layout")
+    assert page.locator("#characters.compact").count() == 1
+    page.fill("#findPreset", "")
+    page.click("#layout")
+    page.click("#toggleLibrary")
+    assert page.is_hidden("#library")
+    page.click("#toggleLibrary")
     profiles = set()
     for index in range(1, 11):
-        page.select_option("#englishPreset", index=index)
+        page.click(f"#preset{index - 1}")
         page.wait_for_function("h => location.hash === h", arg=f"#english-1300s={index:02}")
         wait_for_design(page)
         appearance = settings()
@@ -152,6 +170,20 @@ def exercise(page, url, split):
         assert any(appearance["detail"][4:])
         profiles.add(appearance["scalpProfile"])
     assert profiles == {0, 2, 3, 4, 5, 6}
+    page.click("#hairLooks0")
+    restyled = settings()
+    assert restyled["scalpProfile"] == 2
+    assert {**appearance, "haircut": 3, "scalpProfile": 2} == restyled
+    page.click("#beardLooks5")
+    assert page.is_checked("#beardEnable") and page.input_value("#beardStyle") == "3"
+    assert page.input_value("#beardMm") == "18.5"
+    assert settings() == restyled
+    beard_preview = previews()
+    page.click("#beardLooks1")
+    assert previews() != beard_preview
+    page.click("#browLooks2")
+    assert page.locator("#browStyle").evaluate("el => el.selectedIndex") == 2
+    assert not page.is_checked("#beardEnable")
     assert page.evaluate("() => originalCanvas === document.querySelector('#viewport')")
     assert not errors, errors
     print("Appearance controls, three motion clips, body edit and seed replay passed.")

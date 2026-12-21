@@ -40,6 +40,7 @@
   <main id="studio" hidden>
     <header>
       <div class="brand"><svg><use href="#mark"/></svg>HumanGenProc <em>Studio</em></div>
+      <button id="toggleLibrary" aria-controls="library" aria-expanded="true">Presets</button>
       <span class="workspace"><svg aria-hidden="true"><use href="#edit"/></svg>Character design</span>
       <button id="reference" title="Restore the original body, hair and measurements"><svg aria-hidden="true"><use href="#restore"/></svg>Original model</button>
       <div id="exportMenu">
@@ -58,6 +59,12 @@
         </div>
       </div>
     </header>
+    <aside id="library" aria-label="Character presets">
+      <h2>Presets <small id="matches"></small></h2>
+      <div id="tools"><input id="findPreset" type="search" placeholder="Search presets" aria-label="Search presets"><button id="layout" aria-label="List view" aria-pressed="false"></button></div>
+      <h3>White English / 1300s</h3>
+      <div id="characters"></div>
+    </aside>
     <div id="stage">
       <div class="bar">
         <div class="row" id="angles">
@@ -98,7 +105,6 @@
       </div>
       <div id="simulation">
         <div class="seedPanel">
-          <select id="englishPreset" aria-label="White English male presets, 1300s"></select>
           <div class="seedRow">
             <label for="seed"><span aria-hidden="true">Seed</span><input type="number" id="seed" placeholder="0 - 999999" aria-label="Seed" min="0" max="999999" step="1" value="511"></label>
             <button id="randomSeed" type="button"><svg aria-hidden="true"><use href="#shuffle"/></svg>Randomise</button>
@@ -112,11 +118,11 @@
         <details open>
           <summary><svg aria-hidden="true"><use href="#profile"/></svg>Body fat <span id="fatSummary"></span></summary>
           <div class="fields">
-            <div class="adjust">
+        <div class="adjust">
               <input id="fatPercent" aria-label="Body fat (%)" type="range" min="5" max="32" step="1" value="12">
               <input id="fatValue" type="number" aria-label="Body fat (%)" min="5" max="32" step="1" value="12">
               <button type="button" class="revert" data-reset="fat" aria-label="Reset fat" title="Reset fat"><svg aria-hidden="true"><use href="#restore"/></svg></button>
-            </div>
+        </div>
             <output id="fatResult" for="fatPercent"></output>
             <p>12-32% uses the Blender captures. Lower settings estimate fat loss from the 12% shape.</p>
             <details class="metrics" id="fatMeasurements">
@@ -125,35 +131,35 @@
               <dl id="shifts"></dl>
               <p>Estimated volume gain in the earlier skin study</p>
               <dl id="gains"></dl>
-            </details>
+        </details>
           </div>
         </details>
         <details open>
           <summary><svg aria-hidden="true"><use href="#profile"/></svg>Muscle gain <span id="muscleSummary"></span></summary>
           <div class="fields">
-            <div class="adjust">
+        <div class="adjust">
               <input id="musclePercent" aria-label="Muscle area gain (%)" type="range" min="0" max="40" step="1" value="0">
               <input id="muscleValue" aria-label="Muscle area gain (%)" type="number" min="0" max="40" step="1" value="0">
               <button type="button" class="revert" data-reset="muscle" aria-label="Reset muscle gain" title="Reset muscle gain"><svg aria-hidden="true"><use href="#restore"/></svg></button>
-            </div>
+        </div>
             <p>Estimated increase in muscle cross-section at the fullest part of each limb. Tapers towards joints.</p>
           </div>
         </details>
         <details open>
           <summary><svg aria-hidden="true"><use href="#measure"/></svg>Height <span id="heightSummary"></span></summary>
           <div class="fields">
-            <div class="adjust">
+        <div class="adjust">
               <input type="range" id="heightRange" aria-label="Height (cm)" min="140" max="200" step="0.01">
               <input type="number" id="heightCm" aria-label="Height (cm)" min="140" max="200" step="any">
               <button type="button" class="revert" data-reset="height" aria-label="Reset height" title="Reset height"><svg aria-hidden="true"><use href="#restore"/></svg></button>
-            </div>
+        </div>
             <details class="metrics">
               <summary>Height and leg measurements</summary>
               <p>Estimated segment lengths from the original rig and British adult proportions. Beyond 162.5–185.5 cm the estimates extrapolate.</p>
               <output id="heightResult" for="heightCm"></output>
               <button id="compareHeight" type="button">Use England male mean (2024)</button>
               <dl id="legLengths"></dl>
-            </details>
+        </details>
           </div>
         </details>
         <h3>Face and skin</h3>
@@ -170,11 +176,11 @@
         <details id="faceSection">
           <summary><svg aria-hidden="true"><use href="#faceIcon"/></svg>Skull and face <span id="faceSummary"></span></summary>
           <div class="fields">
-            <div class="actions">
+        <div class="actions">
               <button id="inspectFace" type="button">View face</button>
               <button id="inspectSkull" type="button">View skull</button>
               <button id="randomFace" type="button"><svg aria-hidden="true"><use href="#shuffle"/></svg>New face</button>
-            </div>
+        </div>
             <div class="actions"><button id="seedFace" type="button">Seed face</button><button id="classicFace" type="button">Classic seed</button></div>
             <details class="faceRegion" name="faceRegion" open><summary>Head and proportions</summary>
               <label class="morph" for="faceWidth">Face width<input id="faceWidth" type="range" min="-100" max="100" value="0"><output id="faceWidthOut" for="faceWidth">0</output></label>
@@ -186,7 +192,7 @@
     <label id="region33Label">Lower face length</label>
     <label id="region34Label">Jaw angle width</label>
     <label id="region35Label">Chin height</label>
-            </details>
+        </details>
             <details class="faceRegion" name="faceRegion"><summary>Forehead and brows</summary>
     <label id="region4Label">Crown height</label>
     <label id="region5Label">Forehead slope</label>
@@ -194,14 +200,14 @@
               <label class="morph" for="browHeight">Brow height<input id="browHeight" type="range" min="-100" max="100" value="0"><output id="browHeightOut" for="browHeight">0</output></label>
     <label id="region7Label">Brow ridge</label>
     <label id="region11Label">Brow tilt</label>
-            </details>
+        </details>
             <details class="faceRegion" name="faceRegion"><summary>Eyes</summary>
               <label class="morph" for="eyeSpacing">Eye spacing<input id="eyeSpacing" type="range" min="-100" max="100" value="0"><output id="eyeSpacingOut" for="eyeSpacing">0</output></label>
     <label id="region8Label">Eye height</label>
     <label id="region9Label">Eye depth</label>
     <label id="region40Label">Orbital scale</label>
     <label id="region10Label">Eye tilt</label>
-            </details>
+        </details>
             <details class="faceRegion" name="faceRegion"><summary>Nose</summary>
               <label class="morph" for="noseWidth">Nose width<input id="noseWidth" type="range" min="-100" max="100" value="0"><output id="noseWidthOut" for="noseWidth">0</output></label>
               <label class="morph" for="noseDepth">Nose depth<input id="noseDepth" type="range" min="-100" max="100" value="0"><output id="noseDepthOut" for="noseDepth">0</output></label>
@@ -210,12 +216,12 @@
     <label id="region13Label">Bridge depth</label>
     <label id="region14Label">Nose length</label>
     <label id="region15Label">Tip lift</label>
-            </details>
+        </details>
             <details class="faceRegion" name="faceRegion"><summary>Cheeks</summary>
               <label class="morph" for="cheekbones">Cheekbones<input id="cheekbones" type="range" min="-100" max="100" value="0"><output id="cheekbonesOut" for="cheekbones">0</output></label>
     <label id="region16Label">Fullness</label>
     <label id="region17Label">Cheek height</label>
-            </details>
+        </details>
             <details class="faceRegion" name="faceRegion"><summary>Jaw and chin</summary>
               <label class="morph" for="jawWidth">Jaw width<input id="jawWidth" type="range" min="-100" max="100" value="0"><output id="jawWidthOut" for="jawWidth">0</output></label>
     <label id="region18Label">Jaw angle</label>
@@ -224,7 +230,7 @@
     <label id="region20Label">Chin width</label>
     <label id="region43Label">Jaw taper</label>
     <label id="region21Label">Chin depth</label>
-            </details>
+        </details>
             <details class="faceRegion" name="faceRegion"><summary>Mouth and lips</summary>
     <label id="region22Label">Mouth width</label>
     <label id="region42Label">Lip height</label>
@@ -233,13 +239,13 @@
     <label id="region25Label">Lower lip</label>
     <label id="region26Label">Corner lift</label>
     <label id="region27Label">Mouth depth</label>
-            </details>
+        </details>
             <details class="faceRegion" name="faceRegion"><summary>Ears</summary>
     <label id="region28Label">Ear flare</label>
     <label id="region29Label">Ear length</label>
     <label id="region30Label">Ear height</label>
     <label id="region31Label">Ear position</label>
-            </details>
+        </details>
             <button id="resetFace" type="button" class="quiet">Restore original face</button>
           </div>
         </details>
@@ -259,23 +265,19 @@
           </div>
         </details>
         <h3>Styling</h3>
+        <details id="groomLibrary">
+          <summary>Hairstyles, beards and brows</summary>
+          <div class="fields">
+            <canvas hidden id="lookSurface" width="220" height="225"></canvas>
+            <span role="status" id="lookStatus"></span>
+            <b>Hairstyles</b><div class="looks" id="hairLooks"></div>
+            <b>Beards</b><div class="looks" id="beardLooks"></div>
+            <b>Eyebrows</b><div class="looks" id="browLooks"></div>
+          </div>
+        </details>
         <details id="scalpSection">
           <summary><svg aria-hidden="true"><use href="#cut"/></svg>Haircut and colour <span id="cutSummary"></span></summary>
           <div class="fields">
-            <div class="variants cuts" role="group" aria-label="Haircut">
-              <button id="cut0"><svg viewBox="0 0 48 48"><use href="#portraitBase"/></svg>Bare</button>
-              <button id="cut1"><svg viewBox="0 0 48 48"><use href="#portraitBase"/><path fill="currentColor" d="M13 20Q11 6 24 6T35 20l-3-7q-8-2-16 0Z"/></svg>Buzz</button>
-              <button id="cut2"><svg viewBox="0 0 48 48"><use href="#portraitBase"/><path fill="currentColor" d="M13 20 10 9l6 1-1-5 6 2 1-5 5 4 6-2-1 4 6 1-3 11-4-6-4 2-6-3-4 2-1-2Z"/></svg>Crop</button>
-              <button id="cut3"><svg viewBox="0 0 48 48"><use href="#portraitBase"/><path fill="currentColor" d="M13 20Q5 8 18 5 33 0 36 10l-1 10-6-10Q24 15 16 14Z"/><path stroke="white" d="M15 11Q21 10 26 7"/></svg>Swept</button>
-              <button id="cut4"><svg viewBox="0 0 48 48"><use href="#portraitBase"/><path fill="currentColor" d="M13 19 12 8Q23 2 36 8L35 19 32 12H16Z"/></svg>Crew</button>
-              <button id="cut5"><svg viewBox="0 0 48 48"><use href="#portraitBase"/><path fill="currentColor" d="M14 15 13 9Q14 4 25 5T35 10L34 15 32 11H16Z"/></svg>Fade</button>
-              <button id="cut6"><svg viewBox="0 0 48 48"><use href="#portraitBase"/><path fill="currentColor" d="M13 24Q6 5 22 5L24 9 26 5Q42 5 35 24L31 16 24 11 17 16Z"/></svg>Curtains</button>
-              <button id="cut7"><svg viewBox="0 0 48 48"><use href="#portraitBase"/><path fill="currentColor" d="M13 21Q5 2 24 4T35 21L31 13Q24 9 17 13Z"/></svg>Slick</button>
-              <button id="cut8"><svg viewBox="0 0 48 48"><use href="#portraitBase"/><path fill="currentColor" d="M13 19Q4 7 18 3T36 7L35 19 31 12Q18 14 16 10Z"/></svg>Quiff</button>
-              <button id="cut9"><svg viewBox="0 0 48 48"><use href="#portraitBase"/><path fill="currentColor" d="M13 21Q6 6 24 5T35 21L32 15 28 18 26 14 22 18 21 15 16 18 16 14Z"/></svg>Fringe</button>
-              <button id="cut10"><svg viewBox="0 0 48 48"><use href="#portraitBase"/><path fill="currentColor" d="M13 20Q6 16 11 12 8 6 16 7 18 1 23 5 29 0 32 6 41 6 37 13 41 16 35 20L32 14Q28 17 25 13 21 17 18 14Z"/></svg>Curls</button>
-              <button id="cut11"><svg viewBox="0 0 48 48"><use href="#portraitBase"/><path fill="currentColor" d="M14 14 19 6 21 8 24 1 26 7 29 5 34 14 24 10Z"/></svg>Hawk</button>
-            </div>
             <select id="scalpProfile" aria-label="Scalp profile"></select>
             <div class="swatchName">Hair and beard colour<span id="pigmentName"></span></div>
             <div class="swatches" role="group" id="pigment" aria-label="Hair and beard colour"></div>
@@ -289,7 +291,7 @@
               <button id="knit0"><svg viewBox="0 0 48 48"><use href="#briefBase"/></svg>Classic</button>
               <button id="knit1"><svg viewBox="0 0 48 48"><use href="#briefBase"/><path stroke="white" stroke-width="3" d="m12 16-3 18m27-18 3 18M6 13h36"/></svg>Sport</button>
               <button id="knit2"><svg viewBox="0 0 48 48"><use href="#briefBase"/><path stroke="white" stroke-width="1" d="M10 16v18m5-18v18m5-18v18m4-18v11m4-11v18m5-18v18m5-18v18"/></svg>Stripe</button>
-            </div>
+        </div>
             <div class="swatchName">Fabric colour<span id="dyeName"></span></div>
             <div class="swatches" role="group" id="dye" aria-label="Fabric colour"></div>
             <button id="showBody" type="button">View full body</button>

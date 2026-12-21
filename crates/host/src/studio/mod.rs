@@ -6,6 +6,7 @@ mod design;
 mod dom;
 mod export;
 mod legs;
+mod looks;
 mod overlay;
 mod pack;
 mod playback;
@@ -85,8 +86,12 @@ impl Editor {
     }
 
     fn status(&self) {
-        let selected = self.english.filter(|_| !self.modified).map(|i| ENGLISH[i]);
-        select("englishPreset").set_value(&selected.map(|n| n.to_string()).unwrap_or_default());
+        for i in 0..ENGLISH.len() {
+            let selected = self.english == Some(i) && !self.modified;
+            el(&format!("preset{i}"))
+                .set_attribute("aria-pressed", if selected { "true" } else { "false" })
+                .unwrap_throw();
+        }
         let label = if let Some(i) = self.english.filter(|_| !self.modified) {
             format!("English {:02} / 1300s", i + 1)
         } else {
@@ -133,6 +138,7 @@ impl Editor {
             .unwrap_throw();
         input("seed").set_value(&self.seed.map(|s| s.to_string()).unwrap_or_default());
         self.status();
+        looks::changed();
         text("notice", "");
         Ok(())
     }
@@ -143,6 +149,7 @@ fn with_editor<T>(f: impl FnOnce(&mut Editor) -> T) -> Option<T> {
 }
 
 fn edited() {
+    looks::changed();
     with_editor(|e| {
         if !e.modified {
             e.modified = true;
@@ -472,32 +479,144 @@ fn change_fat(key: String, percent: u32) {
 }
 use crate::english::SEEDS as ENGLISH;
 
-fn bind_presets() {
-    let menu = select("englishPreset");
-    let prompt = dom::create("option");
-    prompt.set_text_content(Some("White English / 1300s"));
-    prompt.set_attribute("value", "").unwrap_throw();
-    prompt.set_attribute("disabled", "").unwrap_throw();
-    menu.append_child(&prompt).unwrap_throw();
-    for (index, seed) in ENGLISH.iter().copied().enumerate() {
-        let (look, recipe) = crate::english::design(index);
-        let cut = crate::identity::CUTS[look.haircut as usize];
-        let row = dom::create("option");
-        row.set_attribute("value", &seed.to_string()).unwrap_throw();
-        row.set_text_content(Some(&format!(
-            "1300s English {:02} / {cut} / {:.1} cm",
-            index + 1,
-            recipe.height_mm / 10.
-        )));
-        menu.append_child(&row).unwrap_throw();
+fn filter_presets() {
+    let query = input("findPreset").value().to_lowercase();
+    let mut visible = 0;
+    for i in 0..ENGLISH.len() {
+        let card = el(&format!("preset{i}"));
+        let title = card.title().to_lowercase();
+        let matches = query.split_whitespace().all(|word| title.contains(word));
+        card.set_hidden(!matches);
+        visible += usize::from(matches);
     }
-    on(&el("englishPreset"), "change", |_| {
-        if let Ok(seed) = select("englishPreset").value().parse::<u32>()
-            && let Some(index) = ENGLISH.iter().position(|&n| n == seed)
-        {
+    text("matches", &format!("{visible} / {}", ENGLISH.len()));
+    el("noMatches").set_hidden(visible != 0);
+}
+
+fn preview(index: usize) -> web_sys::HtmlElement {
+    let portrait = dom::create("span");
+    portrait.set_class_name("preview");
+    portrait
+        .style()
+        .set_property(
+            "background-position",
+            &format!(
+                "{}% center",
+                100. * index as f64 / (ENGLISH.len() - 1) as f64
+            ),
+        )
+        .unwrap_throw();
+    portrait
+}
+
+fn bind_presets() {
+    let list = el("characters");
+    let mut cuts = Vec::new();
+    let mut beards = Vec::new();
+    for index in 0..ENGLISH.len() {
+        let (look, recipe) = crate::english::design(index);
+        let name = format!("English {:02}", index + 1);
+        let cut = [
+            "Receding",
+            "Fringe",
+            "Crop",
+            "Side waves",
+            "Hand crop",
+            "Loose curls",
+            "Long part",
+            "Loose curls",
+            "Fringe",
+            "Loose curls",
+        ][index];
+        let beard = [
+            "Boxed",
+            "Shaven",
+            "Shaven",
+            "Full beard",
+            "Stubble",
+            "Goatee",
+            "Shaven",
+            "Tapered",
+            "Moustache",
+            "Light stubble",
+        ][index];
+        // One card per distinct recipe, retaining the current character's dye.
+        let haircut = (look.haircut, look.scalp_profile);
+        if look.scalp_profile != 0 && !cuts.contains(&haircut) {
+            cuts.push(haircut);
+            looks::add(
+                "hairLooks",
+                format!("hairLooks{index}"),
+                if index == 1 { "Cut fringe" } else { cut },
+                looks::Look::Hair(look.haircut, look.scalp_profile),
+            );
+        }
+        let trim = (
+            recipe.beard,
+            recipe.beard_style,
+            recipe.beard_step,
+            recipe.beard_pattern,
+            recipe.beard_grain,
+        );
+        if !beards.contains(&trim) {
+            beards.push(trim);
+            looks::add(
+                "beardLooks",
+                format!("beardLooks{index}"),
+                beard,
+                looks::Look::Beard(index),
+            );
+        }
+        let colour = crate::identity::HAIR[look.pigment as usize];
+        let height = format!("{:.1} cm", recipe.height_mm / 10.);
+        let card = dom::create("button");
+        card.set_id(&format!("preset{index}"));
+        card.set_title(&format!(
+            "{name} / 1300s / {colour} {cut} / {beard} / {height}"
+        ));
+        let portrait = preview(index);
+        let label = dom::create("b");
+        label.set_text_content(Some(&name));
+        let meta = dom::create("small");
+        meta.set_text_content(Some(&format!("{cut} Â· {beard}\n{height}")));
+        for child in [portrait, label, meta] {
+            card.append_child(&child).unwrap_throw();
+        }
+        list.append_child(&card).unwrap_throw();
+        on(&card, "click", move |_| {
+            if with_editor(|e| e.english == Some(index) && !e.modified) == Some(true) {
+                return;
+            }
             let start = Start::historical(index);
             change(start.key.clone(), Some(start), None);
-        }
+        });
+    }
+    let empty = dom::create("p");
+    empty.set_id("noMatches");
+    empty.set_text_content(Some(
+        "No matching presets. Try a number, haircut or colour.",
+    ));
+    list.append_child(&empty).unwrap_throw();
+    filter_presets();
+    on(&el("findPreset"), "input", |_| filter_presets());
+    on(&el("layout"), "click", |_| {
+        let compact = el("characters")
+            .class_list()
+            .toggle("compact")
+            .unwrap_throw();
+        el("layout")
+            .set_attribute("aria-pressed", if compact { "true" } else { "false" })
+            .unwrap_throw();
+    });
+    on(&el("toggleLibrary"), "click", |_| {
+        let panel = el("library");
+        panel.set_hidden(!panel.hidden());
+        el("toggleLibrary")
+            .set_attribute(
+                "aria-expanded",
+                if panel.hidden() { "false" } else { "true" },
+            )
+            .unwrap_throw();
     });
 }
 
@@ -511,7 +630,7 @@ fn regenerate(seed: Option<u32>) {
 fn change(key: String, start: Option<Start>, percent: Option<u32>) {
     let signal = begin();
     if start.is_some() {
-        text("seedStatus", "Applying seed…");
+        text("seedStatus", "Applying seedÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦");
     }
     spawn_local(async move {
         let Some(mask) = with_editor(|e| e.view.mask) else {
@@ -601,6 +720,7 @@ pub fn start_studio() {
     });
     design::bind();
     style::bind();
+    looks::bind();
     bind_presets();
     playback::bind();
     export::bind();

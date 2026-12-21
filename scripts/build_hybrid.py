@@ -263,12 +263,20 @@ def build(output, *, from_bake=None, controls=None, fields=None, walk=None, leg_
                            cwd=work, check=True)
         if leg_depth is not None:
             install_leg_depth(leg_depth.resolve(strict=True), package / "bake", work / WEB / "index.html")
+        portraits = LOCAL / "portraits.webp"
+        if portraits.is_file():
+            inspect_file("/portraits.webp", portraits.read_bytes())
+            html = work / WEB / "index.html"
+            html.write_bytes(html.read_bytes().replace(b'<main id="studio"', b'<main data-portraits id="studio"')
+                             .replace(b"</head>", b'<link rel="preload" as="image" href="./portraits.webp"></head>'))
         install = [baker, "--web-only", package, "--generated"]
         if not combined:
             install.append("--split-adipose")
         subprocess.run(install, cwd=work, check=True)
         if not combined:
             shutil.copyfile(walk, package / "bake/walk.bin")
+        if portraits.is_file():
+            shutil.copyfile(portraits, package / WEB / "portraits.webp")
         private_files(package, reused=from_bake is not None)
         check_install(work, package, baker, combined=combined)
         if os.name == "posix":

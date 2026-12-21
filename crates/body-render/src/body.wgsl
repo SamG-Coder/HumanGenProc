@@ -25,6 +25,7 @@ struct Scene {
 @group(0) @binding(0) var<uniform> camera: Scene;
 @group(0) @binding(1) var resolved: texture_2d<f32>;
 
+@group(0) @binding(10) var groom: texture_2d<f32>;
 @group(0) @binding(2) var depths: texture_depth_multisampled_2d;
 
 // Rest-space soft-tissue estimate. See docs/composition-preview.md for the
@@ -218,7 +219,11 @@ fn stature_vertex(v:PosedVertex, rest:vec3f, material:u32)->PosedVertex {
         let shade = 0.62+0.38*sqrt(max(0.,1.-v.fibre.x*v.fibre.x));
         let floorAlpha = select(0.,0.36*(1.-0.78*smoothstep(0.63,1.,v.params.b)),v.params.g < 0.998);
         let coverage = clamp(v.fibre.y*1.58,floorAlpha,1.) * (1.-smoothstep(0.76,1.20,abs(v.fibre.x)));
-        return vec4f((strand_colour(v) + 0.047*glint)*shade,coverage);
+        // Portrait scalp samples represent two subpixel strands. Compose
+        // their transmittance without expanding the visible silhouette.
+        let through = 1.-coverage;
+        let alpha = select(coverage,1.-through*through,v.params.g < 0.994);
+        return vec4f((strand_colour(v) + 0.047*glint)*shade,alpha);
     }
     if v.material == 2u || v.material == 5u {
         // The eye behind a clear cornea remains visible. Approximate softbox
@@ -348,6 +353,9 @@ fn backdrop(pixel:vec2f) -> vec3f {
     // partially covered hair and silhouette pixels, too.
     let bg=backdrop(pixel.xy);
     c+=(1.-rgba.a)*bg;
+    // Only body depth participated in the contact pass. Both resolves are premultiplied.
+    let strands=textureLoad(groom,p,0);
+    c=strands.rgb+(1.-strands.a)*c;
     if camera.origin.w > 0.5 {
         c = select(1.055 * pow(c,vec3f(1./2.4))-0.055, c*12.92, c <= vec3f(0.0031308));
     }

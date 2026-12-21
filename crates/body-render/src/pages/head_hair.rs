@@ -168,6 +168,17 @@ pub(super) fn build(
     seed: u32,
     profile: u8,
 ) -> Result<(), String> {
+    build_sampled(batch, scalp, cut, seed, profile, false)
+}
+
+pub(super) fn build_sampled(
+    batch: &mut Batch,
+    scalp: &Scalp,
+    cut: u8,
+    seed: u32,
+    profile: u8,
+    portrait: bool,
+) -> Result<(), String> {
     if profile > 6 {
         return Err("Unknown scalp profile".into());
     }
@@ -187,13 +198,18 @@ pub(super) fn build(
         _ => return Err("Unknown scalp haircut".into()),
     };
     let points = if profile >= 3 { 8 } else { points };
-    let count = scalp.roots.len();
+    // Roots carry independent RNG keys. A fixed subset follows exactly the
+    // same guides as the full cut, including across changes of style.
+    // A short buzz exposes the scalp between guides even at card size.
+    let portrait = portrait && cut != Cut::Buzz;
+    let stride = if portrait { 2 } else { 1 };
+    let count = scalp.roots.len().div_ceil(stride);
     batch.vertices.reserve(2 * points * count);
     batch.indices.reserve(6 * (points - 1) * count);
     let start = batch.vertices.len();
     let mut layers: Layers = std::array::from_fn(|_| Vec::new());
     let seed = seed.wrapping_mul(0x9e37_79b9);
-    for root in &scalp.roots {
+    for root in scalp.roots.iter().step_by(stride) {
         let mut rng = Random(root.key.wrapping_add(seed).max(1));
         let coverage = if profile == 2 {
             let p = root.p;
@@ -209,7 +225,7 @@ pub(super) fn build(
             grow(batch, root, cut, profile, seed, &mut rng, &mut layers);
         }
     }
-    // Inner segments first. The depth-writing ribbons then composite
+    // Inner segments first. The depth-tested ribbons then composite
     // each successive layer over the root coverage.
     for base in layers.into_iter().flatten() {
         batch
@@ -219,7 +235,7 @@ pub(super) fn build(
     // Distinguish optional scalp fibres from measured fibres while preserving
     // the ribbon's radius, roughness, signed side and root-to-tip progression.
     for vertex in &mut batch.vertices[start..] {
-        vertex[5] &= !u32::from_ne_bytes([0, 1, 0, 0]);
+        vertex[5] &= !u32::from_ne_bytes([0, if portrait { 2 } else { 1 }, 0, 0]);
     }
     Ok(())
 }

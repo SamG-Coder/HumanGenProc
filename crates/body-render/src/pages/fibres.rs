@@ -231,6 +231,9 @@ fn build(
             }
             if let Some(page) = pages.get_mut(before) {
                 page.fibre = key;
+                page.head_visible = h.positions[start * h.points..end * h.points]
+                    .iter()
+                    .any(|p| p[1] >= super::HEAD_MIN);
                 // Keep the original logical u32 page breaks. Counting the new
                 // u16 buffer size here would reorder blended primitives.
                 used += page.vertex.size() as usize + page.count as usize * size_of::<u32>();

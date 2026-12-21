@@ -355,6 +355,8 @@ impl Renderer {
             for (page, (draw, mut slice)) in chunk.pages.iter().zip(slices).enumerate().rev() {
                 slice.first_index = stream.manifest.layer_index(index, page);
                 pending.push(Page {
+                    head_visible: draw.bounds[1][1] >= super::super::HEAD_MIN,
+                    head_indices: None,
                     fibre: None,
                     walk_roots: None,
                     vertex: buffer.clone(),

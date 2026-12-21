@@ -571,6 +571,8 @@ impl Renderer {
             let end = start + p.size() as u64;
             let [lo, hi] = p.bounds.map(Vec3::from);
             self.pages.push(Page {
+                head_visible: hi.y >= super::HEAD_MIN,
+                head_indices: None,
                 fibre: None,
                 walk_roots: None,
                 vertex: buffer.clone(),

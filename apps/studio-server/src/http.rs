@@ -109,6 +109,7 @@ fn parse(bytes: &[u8], port: u16) -> Result<Option<Route<'_>>, &'static str> {
         "/" => Route::Web("index.html"),
         "/index.html"
         | "/assembly.css"
+        | "/portraits.webp"
         | "/export.css"
         | "/assembly.js"
         | "/pkg/human_host.js"
@@ -138,6 +139,7 @@ fn parse(bytes: &[u8], port: u16) -> Result<Option<Route<'_>>, &'static str> {
 fn content_type(name: &str) -> &'static str {
     match name.rsplit_once('.').map(|(_, ext)| ext) {
         Some("html") => "text/html; charset=utf-8",
+        Some("webp") => "image/webp",
         Some("css") => "text/css; charset=utf-8",
         Some("js") => "text/javascript; charset=utf-8",
         Some("wasm") => "application/wasm",

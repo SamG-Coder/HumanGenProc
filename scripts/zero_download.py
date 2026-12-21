@@ -62,7 +62,7 @@ def allowed(base, url, method, phase, measure, split=False):
     if method != "GET" or url != base.rstrip("/") + path:
         return False
     if phase == "shell":
-        return path in SHELL
+        return path in SHELL or path == "/portraits.webp"
     if split:
         if not measure:
             return False
@@ -115,6 +115,13 @@ def wasm_sections(data):
 
 
 def inspect_file(path, body):
+    if path == "/portraits.webp":
+        require(30 < len(body) <= 65536 and body[:4] == b"RIFF" and body[8:16] == b"WEBPVP8 "
+                and int.from_bytes(body[4:8], "little") == len(body)-8
+                and body[23:26] == b"\x9d\x01\x2a"
+                and int.from_bytes(body[26:28], "little") == 1680
+                and int.from_bytes(body[28:30], "little") == 150, "Invalid preset preview strip")
+        return {}
     require(0 < len(body) <= SHELL[path][1], "Unexpected decoded file size")
     if path == WASM:
         # Flag large, incompressible spans even when they lack a known file signature.
@@ -245,13 +252,14 @@ class Traffic:
 
     def shell(self, report):
         files = {}
+        allowed_shell = {**SHELL, "/portraits.webp": ("image/webp", 65536)}
         for phase, request in self.requests:
             path = urlsplit(request.url).path
-            require(phase == "shell" and path in SHELL and path not in files, f"Unexpected shell request {path}")
+            require(phase == "shell" and path in allowed_shell and path not in files, f"Unexpected shell request {path}")
             response = request.response()
             require(response and response.ok and not response.from_service_worker, f"Failed shell request {path}")
             mime = response.headers["content-type"].split(";")[0]
-            require(mime == SHELL[path][0], f"Unexpected content type {path}")
+            require(mime == allowed_shell[path][0], f"Unexpected content type {path}")
             data = response.body()
             files[path] = {"bytes": body_size(request), "decodedBytes": len(data),
                            "sha256": hashlib.sha256(data).hexdigest()}
@@ -261,7 +269,7 @@ class Traffic:
                 if not self.measure:
                     self.errors.append(f"Embedded source tables in {path} {list(tables)}")
             files[path].update(inspect_file(path, data))
-        require(files.keys() == SHELL.keys(), "Incomplete application shell")
+        require(files.keys() >= SHELL.keys(), "Incomplete application shell")
         report["appFiles"] = files
         report["appBytes"] = sum(file["bytes"] for file in files.values())
         report["embeddedTableBytesWithinApp"] = sum(sum(file.get("embeddedTables", {}).values())

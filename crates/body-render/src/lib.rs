@@ -5,6 +5,8 @@ pub mod leg_depth;
 pub mod motion;
 mod pages;
 mod recorded;
+#[cfg(target_arch = "wasm32")]
+mod thumbnail;
 pub use appearance::{Appearance, Pose};
 use glam::Vec3;
 use gpu::{BufferUsages as Usage, TextureFormat as Format};
@@ -87,6 +89,7 @@ impl Lod {
 struct Targets {
     color: gpu::TextureView,
     resolved: gpu::TextureView,
+    groom: gpu::TextureView,
     depth: gpu::TextureView,
     #[cfg(not(target_arch = "wasm32"))]
     output: gpu::Texture,
@@ -126,6 +129,8 @@ impl Targets {
             color: make(LINEAR, SAMPLES, render).create_view(&Default::default()),
             resolved: make(LINEAR, 1, render | gpu::TextureUsages::TEXTURE_BINDING)
                 .create_view(&Default::default()),
+            groom: make(LINEAR, 1, render | gpu::TextureUsages::TEXTURE_BINDING)
+                .create_view(&Default::default()),
             depth: make(DEPTH, SAMPLES, render | gpu::TextureUsages::TEXTURE_BINDING)
                 .create_view(&Default::default()),
             #[cfg(not(target_arch = "wasm32"))]
@@ -134,16 +139,56 @@ impl Targets {
     }
 }
 
+// A ribbon wider than the projected strand represents fractional coverage.
+// It must pass the opaque depth test without occluding later ribbons or
+// depositing the expanded silhouette in the screen-space shadow map.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum DrawLayer {
+    Solid,
+    Optical,
+    Fibre,
+}
+
+impl DrawLayer {
+    fn for_page(bit: u32, transparent: bool) -> Self {
+        if bit == HAIR {
+            Self::Fibre
+        } else if transparent {
+            Self::Optical
+        } else {
+            Self::Solid
+        }
+    }
+
+    fn writes_depth(self) -> bool {
+        self != Self::Fibre
+    }
+}
+
 struct Pipeline {
     pipeline: gpu::RenderPipeline,
     group: gpu::BindGroup,
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum PortraitPass {
+    Viewport,
+    #[cfg(target_arch = "wasm32")]
+    Head,
+    CachedHead,
+}
+
 pub struct Renderer {
+    portrait: PortraitPass,
+    #[cfg(target_arch = "wasm32")]
+    instance: gpu::Instance,
+    #[cfg(target_arch = "wasm32")]
+    thumbnail: Option<thumbnail::Thumbnail>,
     device: gpu::Device,
     queue: gpu::Queue,
     surfaces: Pipeline,
     transparent: Pipeline,
+    fibres: Pipeline,
     finish: gpu::RenderPipeline,
     bounds: [[f32; 3]; 2],
     pages: Vec<pages::Page>,
@@ -345,7 +390,7 @@ impl Renderer {
         });
         let mut recorded = recorded::Walk::new(&device, &shader);
         recorded.set_state(body.state_key());
-        let make = |blended: bool| -> Pipeline {
+        let make = |layer: DrawLayer| -> Pipeline {
             let descriptor = gpu::RenderPipelineDescriptor {
                 label: Some("body"),
                 layout: None,
@@ -365,7 +410,7 @@ impl Renderer {
                 },
                 depth_stencil: Some(gpu::DepthStencilState {
                     format: DEPTH,
-                    depth_write_enabled: Some(true),
+                    depth_write_enabled: Some(layer.writes_depth()),
                     depth_compare: Some(gpu::CompareFunction::Less),
                     stencil: Default::default(),
                     bias: Default::default(),
@@ -380,7 +425,8 @@ impl Renderer {
                     compilation_options: Default::default(),
                     targets: &[Some(gpu::ColorTargetState {
                         format: LINEAR,
-                        blend: blended.then_some(gpu::BlendState::ALPHA_BLENDING),
+                        blend: (layer != DrawLayer::Solid)
+                            .then_some(gpu::BlendState::ALPHA_BLENDING),
                         write_mask: gpu::ColorWrites::ALL,
                     })],
                 }),
@@ -391,8 +437,9 @@ impl Renderer {
             let group = recorded::group(&device, &pipeline, &camera, &recorded);
             Pipeline { pipeline, group }
         };
-        let surfaces = make(false);
-        let transparent = make(true);
+        let surfaces = make(DrawLayer::Solid);
+        let transparent = make(DrawLayer::Optical);
+        let fibres = make(DrawLayer::Fibre);
         let screen_pipeline = |entry, target: Format| {
             device.create_render_pipeline(&gpu::RenderPipelineDescriptor {
                 label: Some("Depth contact shading"),
@@ -430,6 +477,7 @@ impl Renderer {
             queue,
             surfaces,
             transparent,
+            fibres,
             finish,
             bounds,
             pages,
@@ -441,6 +489,11 @@ impl Renderer {
             thigh_registration: false,
             recorded,
             haircut,
+            #[cfg(target_arch = "wasm32")]
+            instance,
+            #[cfg(target_arch = "wasm32")]
+            thumbnail: None,
+            portrait: PortraitPass::Viewport,
             optics: Vec::new(),
             targets,
             format,
@@ -479,7 +532,11 @@ impl Renderer {
             .iter()
             .chain(&self.optics)
             .chain(self.haircut.page())
-            .flat_map(|p| [&p.vertex, &p.index])
+            .flat_map(|p| {
+                [&p.vertex, &p.index]
+                    .into_iter()
+                    .chain(p.head_indices.as_ref())
+            })
             .collect();
         buffers.sort_unstable();
         buffers.dedup();
@@ -619,12 +676,25 @@ impl Renderer {
                 self.prepare_walk(time, &mut encoder);
             }
         }
-        {
+        // Reuse the multisample attachment. Resolve the groom independently
+        // so the contact filter never projects the skull onto foreground hair.
+        let layers = [
+            (&self.surfaces, DrawLayer::Solid),
+            (&self.transparent, DrawLayer::Optical),
+            (&self.fibres, DrawLayer::Fibre),
+        ];
+        for (target, group, depth_load) in [
+            (&self.targets.resolved, &layers[..2], gpu::LoadOp::Clear(1.)),
+            (&self.targets.groom, &layers[2..], gpu::LoadOp::Load),
+        ] {
+            if self.portrait == PortraitPass::CachedHead && group[0].1 == DrawLayer::Solid {
+                continue;
+            }
             let mut pass = encoder.begin_render_pass(&gpu::RenderPassDescriptor {
                 label: Some("body preview"),
                 color_attachments: &[Some(gpu::RenderPassColorAttachment {
                     view: &self.targets.color,
-                    resolve_target: Some(&self.targets.resolved),
+                    resolve_target: Some(target),
                     depth_slice: None,
                     ops: gpu::Operations {
                         load: gpu::LoadOp::Clear(gpu::Color::TRANSPARENT),
@@ -634,7 +704,7 @@ impl Renderer {
                 depth_stencil_attachment: Some(gpu::RenderPassDepthStencilAttachment {
                     view: &self.targets.depth,
                     depth_ops: Some(gpu::Operations {
-                        load: gpu::LoadOp::Clear(1.),
+                        load: depth_load,
                         store: gpu::StoreOp::Store,
                     }),
                     stencil_ops: None,
@@ -643,7 +713,7 @@ impl Renderer {
             });
             // Cover first. Draw surfaces and fibres only after the depth
             // buffer has the opaque guard. No independent toggle exists.
-            for (pipeline, blended) in [(&self.surfaces, false), (&self.transparent, true)] {
+            for &(pipeline, layer) in group {
                 pass.set_pipeline(&pipeline.pipeline);
                 pass.set_bind_group(0, &pipeline.group, &[]);
                 // The full neural layer already contains the exact same optical surfaces.
@@ -657,10 +727,21 @@ impl Renderer {
                     .chain(self.haircut.page())
                 {
                     if (page.bit == 0 && isolated)
-                        || (page.bit == HAIR || page.transparent) != blended
+                        || DrawLayer::for_page(page.bit, page.transparent) != layer
                         || (page.bit != 0 && mask & page.bit == 0)
                     {
                         continue;
+                    }
+                    if self.portrait != PortraitPass::Viewport {
+                        if page.bit == 0 || !page.head_visible {
+                            continue;
+                        }
+                        if let Some(index) = &page.head_indices {
+                            pass.set_vertex_buffer(0, page.vertex.slice(..));
+                            pass.set_index_buffer(index.slice(..), gpu::IndexFormat::Uint32);
+                            pass.draw_indexed(0..(index.size() / 4) as u32, 0, 0..1);
+                            continue;
+                        }
                     }
                     if let Some(slice) = &page.baked {
                         if !slice.visible_with_margin(&camera, margin) {
@@ -709,6 +790,10 @@ impl Renderer {
                     gpu::BindGroupEntry {
                         binding: 1,
                         resource: gpu::BindingResource::TextureView(&self.targets.resolved),
+                    },
+                    gpu::BindGroupEntry {
+                        binding: 10,
+                        resource: gpu::BindingResource::TextureView(&self.targets.groom),
                     },
                     gpu::BindGroupEntry {
                         binding: 2,
@@ -847,6 +932,17 @@ mod tests {
             assert_eq!(locomotor_only(muscles | bit), bit & muscles != 0);
             assert_eq!(locomotor_only(bit), bit & muscles != 0);
         }
+    }
+
+    #[test]
+    fn fractional_ribbons_never_occlude_the_rest_of_the_groom() {
+        for transparent in [false, true] {
+            let layer = DrawLayer::for_page(HAIR, transparent);
+            assert_eq!(layer, DrawLayer::Fibre);
+            assert!(!layer.writes_depth());
+        }
+        assert!(DrawLayer::for_page(0, false).writes_depth());
+        assert!(DrawLayer::for_page(1 << 17, true).writes_depth());
     }
 
     #[test]

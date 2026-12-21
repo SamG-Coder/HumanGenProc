@@ -10,7 +10,19 @@ pub(crate) struct Haircut {
     strands: usize,
 }
 
+#[cfg(target_arch = "wasm32")]
+pub(crate) struct SavedCut((u8, u32, u8), Option<Page>, usize);
+
 impl Haircut {
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn snapshot(&self) -> SavedCut {
+        SavedCut(self.active, self.page.clone(), self.strands)
+    }
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn restore(&mut self, saved: SavedCut) {
+        SavedCut(self.active, self.page, self.strands) = saved;
+    }
+
     pub(crate) fn bind(body: &Assembly, display: &Display) -> Result<Self, String> {
         let scalp = body
             .meshes
@@ -46,7 +58,11 @@ impl crate::Renderer {
             let mut batch = Batch::default();
             if cut != 0 {
                 let scalp = state.scalp.as_ref().ok_or("Missing scalp reference")?;
-                head_hair::build(&mut batch, scalp, cut, seed, profile)?;
+                if self.portrait == crate::PortraitPass::Viewport {
+                    head_hair::build(&mut batch, scalp, cut, seed, profile)?;
+                } else {
+                    head_hair::build_sampled(&mut batch, scalp, cut, seed, profile, true)?;
+                }
             }
             state.strands = batch.vertices.len() / 2 - batch.indices.len() / 6;
             state.page =

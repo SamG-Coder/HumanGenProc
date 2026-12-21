@@ -376,6 +376,48 @@ impl Body {
         })
     }
 
+    pub(super) fn thumbnail(
+        &mut self,
+        canvas: web_sys::HtmlCanvasElement,
+        revision: u32,
+        view: &crate::camera::View,
+        cut: Option<(u8, u32, u8)>,
+        groom: Option<Groom>,
+        body: (f64, [f32; 4]),
+    ) -> Result<(), String> {
+        let (cm, composition) = body;
+        let delta = studio_height(cm)?.delta_m;
+        let focus = height::map_height(view.focus_y().ok_or("Missing portrait focus")?, delta);
+        self.renderer.thumbnail(
+            canvas,
+            (revision, (view.zoom as f32).to_bits()),
+            cut,
+            |renderer| {
+                if let Some(style) = groom {
+                    let mut applied = self.applied.clone();
+                    Self::upload_groom(
+                        renderer,
+                        &mut self.guides,
+                        &mut applied,
+                        &style,
+                        None,
+                        &self.layout,
+                    )?;
+                }
+                renderer.draw_scaled(
+                    0.,
+                    0.,
+                    view.zoom as f32,
+                    view.mask,
+                    focus,
+                    [0., 0.],
+                    delta,
+                    composition,
+                )
+            },
+        )
+    }
+
     pub(super) fn draw(
         &mut self,
         view: &crate::camera::View,

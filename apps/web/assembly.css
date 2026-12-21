@@ -110,7 +110,7 @@ dd { text-align: right }
 #inspector:not(:has(#viewMotion:checked)) #motionPanel,
 #inspector:not(:has(#viewLayers:checked)) #layerPanel { display: none }
 #inspector :is(input, button, select, summary) { scroll-margin-block: 56px 14px }
-#englishPreset { width:100%; margin-bottom:10px; font-weight:600 }
+
 .seedPanel { padding: 15px var(--pad) 12px }
 .seedRow, .seedAction, .result { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 10px }
 .seedRow label { background: var(--field); color: var(--muted); border-radius: 7px; padding-left: 11px; border: 1px solid var(--line) }
@@ -369,3 +369,55 @@ details[open] > summary::after { transform: rotate(135deg) }
 
 @media(max-width:1120px) { #viewport, #headMap { grid-row:2 } }
 #compareSection label:not(.morph) { display:grid; min-width:0 }
+
+@media(min-width:881px) {
+  #studio:has(#library:not([hidden])) { grid-template-columns:clamp(236px,19.5vw,326px) minmax(0,1fr) var(--right) }
+}
+#library { min-height:0; display:flex; flex-direction:column }
+#library h2 { display:flex; gap:9px; align-items:center; margin:0; padding:15px; border-bottom:1px solid var(--line); font-size:16px }
+#library h2::before { content:""; width:10px; height:17px; background:radial-gradient(circle,#9aaea4 1.5px,transparent 2px) 0 0/5px 6px }
+#matches { margin-left:auto; font-size:12px; font-weight:500; letter-spacing:0; color:var(--muted) }
+#library h3 { margin:0; padding:9px 14px; background:var(--well) }
+#tools { display:flex; gap:7px; padding:12px }
+#findPreset { flex:1; border-radius:7px; padding:7px 10px; background:var(--field); border:1px solid var(--line); cursor:text }
+#layout::before { content:""; width:15px; height:12px; background:repeating-linear-gradient(currentColor 0 2px,transparent 2px 5px) }
+#toggleLibrary[aria-expanded=true] { background:var(--selected); color:var(--accent) }
+#characters { display:grid; grid-auto-rows:max-content; grid-template-columns:repeat(2,minmax(0,1fr)); align-content:start; overflow:auto; padding:11px; gap:9px }
+#characters button { display:grid; grid-template-columns:minmax(0,1fr); gap:2px; background:var(--field); padding:0 0 9px; min-height:max-content; overflow:hidden; border-radius:9px; text-align:center }
+#characters b { font-size:12px; font-weight:620 }
+#characters small { white-space:pre-line; line-height:1.45; padding:0 3px; font-size:10.5px; color:var(--muted) }
+#characters button:hover { border-color:#76b3a1 }
+#characters button[aria-pressed=true] { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent); background:var(--selected) }
+.preview { display:none }
+#studio[data-portraits] .preview { display:block; width:100%; aspect-ratio:1.12; margin-bottom:5px; background:var(--well) url(./portraits.webp) no-repeat; background-size:1000% 100% }
+#studio:not([data-portraits]) #characters button { padding-top:9px }
+#characters.compact { grid-template-columns:1fr }
+#characters.compact button { text-align:left; grid-template-columns:auto 1fr; padding:4px 8px; column-gap:10px; align-content:center }
+#studio[data-portraits] .compact .preview { width:60px; grid-row:span 2; margin:0; border-radius:6px }
+.compact b { align-self:end }
+.compact small { align-self:start }
+#noMatches { grid-column:1/-1 }
+@media(max-width:880px) {
+  #library { order:0 }
+  #library h2 { padding:8px 12px }
+  #tools { padding:6px 12px }
+  #characters, #characters.compact { display:flex; overflow-x:auto; padding:8px 12px }
+  #characters button { flex:0 0 113px }
+  #characters.compact button { flex-basis:185px }
+  #library h3 { display:none }
+  #studio #library button { scroll-margin:0 }
+}
+
+.looks { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px }
+.looks button { display:flex; flex-direction:column; justify-content:flex-start; gap:0; overflow:hidden; padding:0 0 5px; font-size:11px; white-space:normal }
+#studio[data-portraits] .looks .preview { flex:none }
+#studio:not([data-portraits]) .looks button { justify-content:center; padding:5px }
+#characters.compact .preview { grid-column:1 }
+#characters.compact b, #characters.compact small { grid-column:2 }
+#studio:not([data-portraits]) .compact button { grid-template-columns:0 1fr }
+#layout[aria-pressed=true]::before { background:linear-gradient(90deg,transparent 42%,var(--selected) 42% 58%,transparent 58%),linear-gradient(currentColor 42%,transparent 42% 58%,currentColor 58%) }
+
+.looks canvas { width:100%; height:auto; margin-bottom:5px; background:var(--well) }
+.looks canvas:not([data-ready]) { opacity:0 }
+#lookStatus { color:var(--muted); min-height:17px }
+#studio .looks button { padding:0 0 5px; justify-content:flex-start }

@@ -73,6 +73,8 @@ impl Renderer {
             let (index, remaining) = remaining.split_at(triangles * 6);
             rest = remaining;
             pages.push(Page {
+                head_visible: true,
+                head_indices: None,
                 fibre: None,
                 walk_roots: None,
                 baked: None,

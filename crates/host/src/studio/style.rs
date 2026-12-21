@@ -161,6 +161,13 @@ pub(super) fn sync(a: &Identity) {
     }
 }
 
+pub(super) fn hair_preset(cut: u8, profile: u8) {
+    commit(|look| {
+        look.haircut = cut;
+        look.scalp_profile = profile;
+    })
+}
+
 fn commit(update: impl FnOnce(&mut Identity)) {
     let result = with_editor(|e| {
         let mut next = e.look;
@@ -308,7 +315,7 @@ pub(super) fn bind() {
     on(&profile, "change", |_| {
         commit(|a| a.scalp_profile = super::dom::select("scalpProfile").selected_index() as u8)
     });
-    choices("cut", &CUTS, |a, v| a.haircut = v, false);
+
     choices("pigment", &HAIR, |a, v| a.pigment = v, true);
     choices("knit", &PATTERNS, |a, v| a.knit = v, false);
     choices("dye", &DYE, |a, v| a.dye = v, true);
