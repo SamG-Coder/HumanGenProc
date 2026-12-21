@@ -2,7 +2,8 @@ r"""Pack private T09 replacements for the Studio. All coordinates are in metres.
 
 Example
     python tools/assembly/pack_detail.py --rest .local/assembly \
-        --output .local/detail.bin .local/hands-qa/patch.npz .local/feet-qa/patch.npz
+        --output .local/detail.bin .local/mouth-source/patch.npz \
+        .local/hands-qa/registered.npz .local/feet-qa/registered.npz
 
 Each patch supplies original triangle IDs in remove, absolute replacement points,
 their source vertex IDs in anchors and replacement triangles. In each input file
