@@ -19,6 +19,14 @@ fn paired_lofts_are_closed_and_oriented() {
         );
         assert_eq!(surface.vertices.len(), count, "{name}");
         assert_eq!(surface.triangles.len(), 2 * count - 4, "{name}");
+        let ids = polygon_ids(&name, &surface);
+        assert_eq!(ids.len(), surface.triangles.len(), "{name}");
+        let polygons = if sign > 0.0 { 49_168 } else { 37_136 };
+        let quads = ids.len() - polygons;
+        for (i, &id) in ids.iter().enumerate() {
+            let expected = if i < 2 * quads { i / 2 } else { i - quads };
+            assert_eq!(id as usize, expected, "{name} triangle {i}");
+        }
         let mut edges = HashSet::with_capacity(3 * surface.triangles.len());
         let mut volume = 0.;
         for &[i, j, k] in &surface.triangles {
@@ -69,6 +77,10 @@ fn compare_native_fibulae() {
         let expected = body.meshes.iter().find(|m| m.name == name).unwrap();
         assert_eq!(surface.vertices.len(), expected.vertices.len(), "{name}");
         assert_eq!(surface.triangles.len(), expected.triangles.len(), "{name}");
+        assert!(
+            polygon_ids(&name, &surface) == expected.polygon_indices,
+            "{name} polygon IDs"
+        );
         let mismatches = surface
             .triangles
             .iter()

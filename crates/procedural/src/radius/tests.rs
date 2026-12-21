@@ -11,6 +11,16 @@ fn closed_outward_radii() {
         assert_eq!(name, expected);
         assert_eq!(surface.vertices.len(), count);
         assert_eq!(surface.triangles.len(), 2 * count - 4);
+        let ids = polygon_ids(&name, &surface);
+        assert_eq!(ids.len(), surface.triangles.len());
+        let mut counts = vec![0; if name == LEFT { 52_416 } else { 33_936 }];
+        for id in ids {
+            counts[id as usize] += 1;
+        }
+        for (id, &count) in counts.iter().enumerate() {
+            let fan = name == RIGHT && (id < right::N || id >= counts.len() - right::N);
+            assert_eq!(count, if fan { 1 } else { 2 });
+        }
         let mut edges = Vec::with_capacity(3 * surface.triangles.len());
         let mut volume = 0.;
         for tri in surface.triangles {
@@ -47,6 +57,10 @@ fn compare_native_radii() {
         assert!(
             surface.triangles == target.triangles,
             "triangle indices differ for {name}"
+        );
+        assert!(
+            polygon_ids(&name, &surface) == target.polygon_indices,
+            "polygon IDs differ for {name}"
         );
         let mut worst = 0.;
         let mut sum = 0.;

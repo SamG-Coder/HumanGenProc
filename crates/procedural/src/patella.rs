@@ -9,11 +9,34 @@ mod right;
 use crate::Surface;
 use std::f64::consts::TAU;
 
+const LEFT: &str = "Patella - left";
+const RIGHT: &str = "Patella - right";
+
+/// Generate each kneecap in canonical metres and in the source vertex order.
 pub fn generate() -> Vec<(String, Surface)> {
-    vec![
-        ("Patella - left".into(), left::build()),
-        ("Patella - right".into(), right::build()),
-    ]
+    vec![(LEFT.into(), left::build()), (RIGHT.into(), right::build())]
+}
+
+/// Assign one source polygon to each output triangle. LP emits a quad when
+/// two ring sectors end at the same angle. RP emits separate triangles there.
+pub fn polygon_ids(name: &str, surface: &Surface) -> Vec<u32> {
+    let count = surface.triangles.len();
+    match name {
+        LEFT => left::polygon_ids(count),
+        RIGHT => (0..count as u32).collect(),
+        _ => panic!("unknown patella {name}"),
+    }
+}
+
+/// Build both kneecaps with the source polygon indices used by the assembly.
+pub fn generate_with_polygons() -> Vec<(String, Surface, Vec<u32>)> {
+    generate()
+        .into_iter()
+        .map(|(name, surface)| {
+            let ids = polygon_ids(&name, &surface);
+            (name, surface, ids)
+        })
+        .collect()
 }
 
 fn sq(x: f64) -> f64 {

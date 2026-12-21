@@ -141,11 +141,17 @@ fn mix(a: f32, b: f32, u: f32) -> f32 {
 }
 
 pub(super) fn field(x: f64, y: f64, z: f64) -> f64 {
-    let p = [
-        x as f32 + OFFSET[0] + 10_000.,
-        y as f32 + OFFSET[1] + 10_000.,
-        z as f32 + OFFSET[2] + 10_000.,
-    ];
+    scalar_perlin(
+        x as f32 + OFFSET[0],
+        y as f32 + OFFSET[1],
+        z as f32 + OFFSET[2],
+    )
+}
+
+/// Scalar mathutils.noise uses this same lattice without the seeded
+/// translation used by the first channel of noise_vector.
+pub(crate) fn scalar_perlin(x: f32, y: f32, z: f32) -> f64 {
+    let p = [x + 10_000., y + 10_000., z + 10_000.];
     // Coordinates are quantized at +10000, while the basis is indexed from zero.
     let [ix, iy, iz] = p.map(|v| (v.floor() as usize).wrapping_sub(10_000) & 255);
     let [x, y, z] = p.map(f32::fract);

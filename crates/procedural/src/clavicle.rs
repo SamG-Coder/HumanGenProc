@@ -60,7 +60,7 @@ fn ridge(angle: f64, width: f64) -> f64 {
 // multiples of 4 contains all cardinal points, so we can evaluate these
 // quantities directly. Station X is linear. The remaining columns use
 // monotone cubic Hermite interpolation with endpoint secant slopes.
-fn loft<const D: usize>(keys: &[[f64; D]], step: usize, steps: usize) -> [f64; 5] {
+pub(crate) fn loft<const D: usize>(keys: &[[f64; D]], step: usize, steps: usize) -> [f64; 5] {
     let i = (step / steps).min(keys.len() - 2);
     let p = (step - i * steps) as f64 / steps as f64;
     let width = |i: usize| keys[i + 1][0] - keys[i][0];

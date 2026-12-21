@@ -10,11 +10,37 @@ mod perlin;
 mod right;
 mod stations;
 
+pub(crate) use perlin::scalar_perlin;
+
 pub fn generate() -> Vec<(String, Surface)> {
     vec![
         ("Fibula - left".to_owned(), left::surface()),
         ("Fibula - right".to_owned(), right::surface()),
     ]
+}
+
+/// Map triangles from [generate] to the source polygons. The left caps are
+/// quad grids. On the right, the final two vertices are the poles of the
+/// triangle fans appended after the shaft quads.
+pub fn polygon_ids(name: &str, surface: &Surface) -> Vec<u32> {
+    let fan_triangles = match name {
+        "Fibula - left" => 0,
+        "Fibula - right" => {
+            let first_pole = surface.vertices.len() as u32 - 2;
+            surface
+                .triangles
+                .iter()
+                .rev()
+                .take_while(|face| face.iter().any(|&v| v >= first_pole))
+                .count()
+        }
+        _ => panic!("unknown fibula {name}"),
+    };
+    let quads = ((surface.triangles.len() - fan_triangles) / 2) as u32;
+    (0..quads)
+        .flat_map(|id| [id, id])
+        .chain(quads..quads + fan_triangles as u32)
+        .collect()
 }
 
 fn ramp(t: f64) -> f64 {

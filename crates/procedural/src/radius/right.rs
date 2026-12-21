@@ -2,8 +2,8 @@
 
 use super::{PI, g, peak};
 
+pub(super) const N: usize = 112;
 // Height, absolute transverse centre, AP centre and both section radii.
-const N: usize = 112;
 const STATIONS: [[f64; 5]; 28] = [
     [1094.0, 222.0, 12.0, 10.0, 10.0],
     [1093.0, 222.0, 12.0, 11.0, 10.9],

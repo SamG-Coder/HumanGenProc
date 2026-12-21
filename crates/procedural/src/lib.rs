@@ -11,11 +11,13 @@ pub mod clavicle;
 pub mod cranial;
 pub mod decimate;
 pub mod dermis;
+pub mod femur;
 pub mod fibula;
 pub mod field_math;
 pub mod forefoot;
 pub mod groom;
 pub mod hair;
+pub mod humerus;
 pub mod isosurface;
 pub mod lining;
 pub mod patella;
@@ -23,8 +25,12 @@ pub mod radius;
 pub mod ribs;
 pub mod sampling;
 pub mod scalp;
+pub mod scapula;
 pub mod sternum;
 pub mod tarsals;
+pub mod tibia;
+mod transverse;
+pub mod ulna;
 pub mod voxel;
 
 #[derive(Clone, Debug)]

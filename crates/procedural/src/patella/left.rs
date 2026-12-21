@@ -7,6 +7,42 @@ use crate::sampling::Rng;
 const SPANS: [f64; 2] = [29800. / 589., 27600. / 589.];
 const RINGS: usize = 110;
 
+fn ring(k: usize) -> (f64, usize) {
+    let r = (k as f64 * TAU / (4 * RINGS) as f64).sin();
+    (r, ((r * 510.).round_ties_even() as usize).max(1))
+}
+
+pub(super) fn polygon_ids(count: usize) -> Vec<u32> {
+    let mut ids = Vec::with_capacity(count);
+    let mut next = 0;
+    let mut m = ring(0).1;
+    for k in 1..=2 * RINGS {
+        let n = ring(k).1;
+        if m == 1 || n == 1 {
+            // At either pole the final quad collapses to a triangle.
+            let end = next + m.max(n) as u32;
+            ids.extend(next..end);
+            next = end;
+        } else {
+            // A pair of rings shares gcd(m, n) angular boundaries. Each
+            // interval ends with a quad preceded by m/g + n/g - 2 triangles.
+            let (mut g, mut b) = (m, n);
+            while b != 0 {
+                (g, b) = (b, g % b);
+            }
+            let polygons = ((m + n) / g - 1) as u32;
+            for _ in 0..g {
+                ids.extend(next..next + polygons);
+                next += polygons;
+                ids.push(next - 1);
+            }
+        }
+        m = n;
+    }
+    assert_eq!(ids.len(), count);
+    ids
+}
+
 pub(super) fn build() -> Surface {
     let outer = LEFT.sample(720, u32::MAX);
     let inner = LEFT.sample(720, 5);
@@ -15,8 +51,7 @@ pub(super) fn build() -> Surface {
     let mut last = None;
     let mut rim = 0;
     for k in 0..=2 * RINGS {
-        let r = (k as f64 * TAU / (4 * RINGS) as f64).sin();
-        let count = ((r * 510.).round_ties_even() as usize).max(1);
+        let (r, count) = ring(k);
         if k == RINGS {
             rim = points.len();
         }
