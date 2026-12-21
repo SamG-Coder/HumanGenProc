@@ -471,6 +471,9 @@ fn surfaces(
                     }
                 }
             }
+            if fields.fitted.is_none() {
+                fields.fitted = ocular::lid::fitted(mesh);
+            }
             let eyes = ocular::colours(mesh, fields.opacity);
             let palette = if name.starts_with("T09") {
                 skin
