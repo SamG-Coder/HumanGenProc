@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use wgpu::{self as gpu, util::DeviceExt};
 
+mod shader;
 #[cfg(not(target_arch = "wasm32"))]
 mod writer;
 #[cfg(not(target_arch = "wasm32"))]
@@ -18,6 +19,7 @@ const MAX_CHUNK: usize = 16 * 1024 * 1024;
 const MAX_VERTICES: usize = 1 << 16;
 const VERSION: u32 = 1;
 const SURFACE_VERSION: u32 = 2;
+const PROCEDURAL_VERSION: u32 = 3;
 
 // Exact manifests from the native renderer. They cover per-file hashes,
 // page bounds, draw order, inventory and material pass assignment.
@@ -27,6 +29,13 @@ pub const VIEWPORT_SHA256: &str =
 
 const REFERENCE_FULL: &str = "eef09bc13ea4210d2cd2a5e4c7864b2cdbd46a3ff7adde5f49b22394c813b289";
 const REFERENCE_VIEWPORT: &str = "586d7afde077231f5f0021b95a325579d52fb2c353f40c37b44d69a6374df1e3";
+
+const SHADER_FULL: &str = "bcde4d7d24dc31ac3bd31b11aa196ed10a7a4862fb5ee0f9848dc76991c0ded3";
+const SHADER_VIEWPORT: &str = "8bc346006c590343847e71013f88393a7cd998768d4ae50f0549810edeb78cc1";
+
+const CALIBRATED_FULL: &str = "746776dac8f2b1d19aeb7c2814b2db33e14af258252b819ced03475436e227c0";
+const CALIBRATED_VIEWPORT: &str =
+    "aaa643caed2d27edeeebf07aec576bbbef5dbf5abc6026edcb14d6049440ac64";
 
 fn name(lod: Lod) -> &'static str {
     match lod {
@@ -92,6 +101,8 @@ struct Document {
     chunks: Vec<Chunk>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     editable: Vec<fields::Corrections>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    frames: Vec<shader::Frame>,
 }
 
 /// A checked description of a specific source detail level. Callers pin the
@@ -101,8 +112,13 @@ pub struct BakeManifest(Document);
 impl BakeManifest {
     pub fn verified(raw: &str, lod: Lod) -> Result<Self, String> {
         let allowed = match lod {
-            Lod::Full => [FULL_SHA256, REFERENCE_FULL],
-            Lod::Viewport => [VIEWPORT_SHA256, REFERENCE_VIEWPORT],
+            Lod::Full => [FULL_SHA256, REFERENCE_FULL, SHADER_FULL, CALIBRATED_FULL],
+            Lod::Viewport => [
+                VIEWPORT_SHA256,
+                REFERENCE_VIEWPORT,
+                SHADER_VIEWPORT,
+                CALIBRATED_VIEWPORT,
+            ],
         };
         let digest = format!("{:x}", Sha256::digest(raw.as_bytes()));
         if !allowed.contains(&digest.as_str()) {
@@ -118,10 +134,10 @@ impl BakeManifest {
         let doc: Document = serde_json::from_str(raw).map_err(|e| e.to_string())?;
         let inventory = &doc.inventory;
         let (vertices, triangles, upgraded) = lod.topology();
-        if !matches!(doc.version, VERSION | SURFACE_VERSION)
+        if !matches!(doc.version, VERSION | SURFACE_VERSION | PROCEDURAL_VERSION)
             || doc.lod != name(lod)
             || !inventory.sampled_skin
-            || !inventory.sampled_tissues
+            || inventory.sampled_tissues != (doc.version != PROCEDURAL_VERSION)
             || inventory.upgraded != upgraded
             || inventory.regions != 22
             || inventory.strands != 204_380
@@ -131,7 +147,14 @@ impl BakeManifest {
         {
             return Err("Wrong static geometry revision or inventory".into());
         }
-        if doc.version == SURFACE_VERSION {
+        if doc.version == PROCEDURAL_VERSION {
+            if !shader::validate(&doc.frames) {
+                return Err("Wrong tissue frame inventory".into());
+            }
+        } else if !doc.frames.is_empty() {
+            return Err("Unexpected tissue frames".into());
+        }
+        if doc.version != VERSION {
             fields::validate(&doc.editable)?;
         } else if !doc.editable.is_empty() {
             return Err("Unexpected legacy surface fields".into());
@@ -200,6 +223,10 @@ impl BakeManifest {
         std::mem::take(&mut self.0.editable)
     }
 
+    pub fn procedural(&self) -> bool {
+        self.0.version == PROCEDURAL_VERSION
+    }
+
     pub fn inventory(&self) -> serde_json::Value {
         serde_json::to_value(&self.0.inventory).expect("serializable inventory")
     }
@@ -261,6 +288,7 @@ impl BakeManifest {
         }
         Ok(Stream {
             manifest: self,
+            shader: None,
             next: 0,
         })
     }
@@ -268,6 +296,7 @@ impl BakeManifest {
 
 pub(crate) struct Stream {
     manifest: BakeManifest,
+    shader: Option<shader::Shader>,
     next: usize,
 }
 
@@ -332,13 +361,30 @@ impl Renderer {
         if i != stream.next || bytes.len() != chunk.bytes || digest != chunk.sha256 {
             return Err(format!("Invalid or out-of-order static chunk {i}"));
         }
+        // Dispatch only on tissue chunks. Ocular classes in the mixed
+        // neural layer are passed through without modification.
+        let synthesize = stream.manifest.procedural()
+            && chunk
+                .pages
+                .iter()
+                .any(|p| matches!(p.layer, 11 | 13..=18 | 20));
+        let mut usage = gpu::BufferUsages::VERTEX | gpu::BufferUsages::INDEX;
+        if synthesize {
+            usage |= gpu::BufferUsages::STORAGE;
+        }
         let buffer = self
             .device
             .create_buffer_init(&gpu::util::BufferInitDescriptor {
                 label: Some("Static anatomy"),
-                usage: gpu::BufferUsages::VERTEX | gpu::BufferUsages::INDEX,
+                usage,
                 contents: bytes,
             });
+        if synthesize {
+            let shader = stream.shader.get_or_insert_with(|| {
+                shader::Shader::new(&self.device, &stream.manifest.0.frames)
+            });
+            shader.shade(&self.device, &self.queue, &buffer, chunk);
+        }
         let mut start = 0;
         for p in &chunk.pages {
             let end = start + p.size() as u64;

@@ -14,10 +14,13 @@ struct Scene {
 
 struct Vertex {
     @builtin(position) clip: vec4f,
-    @location(0) world: vec3f,
-    @location(1) normal: vec3f,
-    @location(2) colour: vec3f,
-    @location(3) params: vec4f,
+    // At a sub-pixel triangle the pixel centre can fall well outside
+    // the face. Sample the material at a covered location so interpolation
+    // cannot extrapolate colour or roughness to a negative value.
+    @location(0) @interpolate(perspective, centroid) world: vec3f,
+    @location(1) @interpolate(perspective, centroid) normal: vec3f,
+    @location(2) @interpolate(perspective, centroid) colour: vec3f,
+    @location(3) @interpolate(perspective, centroid) params: vec4f,
     @location(4) @interpolate(flat) material: u32,
     @location(5) @interpolate(linear, centroid) fibre: vec2f,
 }

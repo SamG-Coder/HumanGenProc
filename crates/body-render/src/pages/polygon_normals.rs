@@ -67,7 +67,11 @@ fn accumulate<const N: usize>(normals: &mut [Vec3], ids: [u32; N], p: [Vec3; N])
         prev = current;
     }
     // sum holds Z, X, Y. Transform the result back to renderer axes.
-    let normal = Vec3::new(sum.y, sum.x, -sum.z).normalize_or_zero();
+    // Blender assigns +Z to a zero-area face. Its finite corner weight
+    // still matters at coincident points, particularly on the spinal dura.
+    let normal = Vec3::new(sum.y, sum.x, -sum.z)
+        .try_normalize()
+        .unwrap_or(Vec3::Y);
     for i in 0..N {
         let angle = weight(-edges[i].dot(edges[(i + 1) % N]));
         normals[ids[i] as usize] += normal * angle;
@@ -100,7 +104,7 @@ pub(super) fn smooth(mesh: &Mesh) -> Result<Vec<Vec3>, String> {
         return Err("Unexpected surface polygon size".into());
     }
     for normal in &mut normals {
-        *normal = normal.try_normalize().unwrap_or(Vec3::Z);
+        *normal = normal.normalize_or_zero();
     }
     Ok(normals)
 }
@@ -141,6 +145,17 @@ mod tests {
                 assert!(n.abs_diff_eq(expected, 1e-6));
             }
         }
+    }
+
+    #[test]
+    fn zero_area_face_keeps_its_corner_weight_in_source_axes() {
+        let mut mesh = warped_quad();
+        mesh.triangles.truncate(1);
+        mesh.polygon_indices.truncate(1);
+        mesh.vertices[2] = mesh.vertices[1];
+        let n = smooth(&mesh).unwrap();
+        assert_eq!(n[1], Vec3::Y);
+        assert_eq!(n[2], Vec3::Y);
     }
 
     #[test]

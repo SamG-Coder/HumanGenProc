@@ -11,8 +11,8 @@ OUT = ROOT / ".local" / "design"
 REFERENCE = OUT / "reference"
 
 
-def capture(page, url, reference):
-    directory = REFERENCE if reference else OUT / "current"
+def capture(page, url, reference, *, output=None, inspect_layers=None):
+    directory = output or (REFERENCE if reference else OUT / "current")
     directory.mkdir(parents=True, exist_ok=True)
     page.set_default_timeout(90000)
     errors, requests = [], []
@@ -86,6 +86,8 @@ def capture(page, url, reference):
         wait_for_frame(page)
         assert page.text_content("#visible") == "1 / 26 visible"
         save(f"layer-{index:02d}")
+    if inspect_layers is not None:
+        inspect_layers(page, save, layers)
     page.click("#all")
     save("restored")
     page.click("label[for=viewSimulation]")

@@ -14,7 +14,7 @@ use std::{
 const FIXED: &str = "ecb90d9fe70fa7815a0d6f3df3845380e12f1a92a7667554360d732f7b789575";
 const DYNAMIC: &str = "964b37932517276ed2eefb30154f5da036d8981d51ee742d120e0dd54a7acb6d";
 const LIMBUS: &str = "fc6f3fac317d61159caa1d96d9f6c71e8ff266b1a53a6a20245bee6d01958b39";
-const RECIPE: &str = "76930a57b6320618b542c796b7d928ba3e354b266a4774b55886ebc3f020b862";
+const RECIPE: &str = "7b748e9dc293352682acf71399601c2c3e61bb5ed20fe83ddfc8048e42312a78";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -91,6 +91,56 @@ fn corrections(
 }
 
 impl SurfaceFields {
+    /// Runtime materials use a small per-mesh coordinate transform. Neither
+    /// measured normal fields nor surface colour tables enter this program.
+    pub fn procedural(body: &Assembly) -> Result<Self, String> {
+        Ok(Self {
+            fixed: vec![Vec::new(); body.meshes.len()],
+            editable: vec![Corrections::default(); 21],
+            limbus: limbus(body)?,
+            frames: super::super::grain::frames(body)?,
+            cages: body
+                .meshes
+                .iter()
+                .map(|m| match m.layer.split_once(' ') {
+                    Some(("T04" | "T05" | "T08", _)) => m.vertices.clone(),
+                    _ => Vec::new(),
+                })
+                .collect(),
+        })
+    }
+
+    /// Optionally retain only fixed components more than one SNORM8
+    /// step from the Blender measurement. This protects ill-conditioned
+    /// slivers while leaving the live meshes and eye opacity procedural.
+    pub fn calibrate_normals(&mut self, body: &Assembly, source: &Self) -> Result<(), String> {
+        if self.frames.is_empty()
+            || self.fixed.iter().any(|set| !set.is_empty())
+            || !source.frames.is_empty()
+            || source.fixed.len() != body.meshes.len()
+        {
+            return Err("Expected procedural surfaces and measured calibration".into());
+        }
+        let mut total = 0;
+        for ((out, codes), mesh) in self.fixed.iter_mut().zip(&source.fixed).zip(&body.meshes) {
+            if codes.is_empty() {
+                continue;
+            }
+            let normals = polygon_normals::smooth(mesh)?;
+            check_codes(codes, normals.len() * 3)?;
+            for &code in codes {
+                let i = (code >> 8) as usize;
+                let predicted = super::super::pack_component(normals[i / 3][i % 3]) as i8;
+                if predicted.abs_diff(code as i8) > 1 {
+                    out.push(code);
+                    total += 1;
+                }
+            }
+        }
+        println!("Calibrated {total} fixed shading components above one SNORM8 step");
+        Ok(())
+    }
+
     /// Compile from authenticated measurements. State data must pass the same
     /// geometry, order and attachment checks as the runtime editor.
     pub fn compile(
@@ -179,6 +229,8 @@ impl SurfaceFields {
             fixed,
             editable,
             limbus,
+            frames: Vec::new(),
+            cages: Vec::new(),
         })
     }
 }

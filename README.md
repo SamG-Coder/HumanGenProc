@@ -2,6 +2,10 @@
 
 HumanGenProc is a Rust and WebGPU studio for designing adult male characters. Rust handles the browser editor, model changes, WebMCP commands, export, compression and local server. The web page uses HTML, CSS, a JavaScript loader and generated WebAssembly bindings. The native viewer shares the renderer. Both use fitted opaque shorts.
 
+## Procedural surfaces
+
+The [material pipeline](docs/procedural-materials.md) reconstructs tissue grain in a WebGPU compute pass and skin, fat and eye fields in Rust. It includes an optional calibration for numerically sensitive normals, a [Blender reference](docs/surface-reference.md) and a browser comparison across 79 views. The full-detail geometry, measured parameters and groom still require the private archive.
+
 ## Standalone studio
 
 Start with the original verified private archive at `.local/runtime/model.hgp`. See [the source build](docs/whole-model.md) if you need to capture it. Use a **new output directory** for each bake. From the repository root on Windows, run these commands with Rust installed.

@@ -50,11 +50,19 @@ pub struct SurfaceFields {
     #[cfg(not(target_arch = "wasm32"))]
     pub(super) editable: Vec<Corrections>,
     limbus: Vec<u8>,
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) frames: Vec<[[f32; 4]; 4]>,
+    #[cfg(not(target_arch = "wasm32"))]
+    cages: Vec<Vec<[f32; 3]>>,
 }
 
 #[derive(Default)]
 pub(super) struct Inputs<'a> {
     pub codes: Option<&'a [u32]>,
+    #[cfg(not(target_arch = "wasm32"))]
+    pub frame: Option<u16>,
+    #[cfg(not(target_arch = "wasm32"))]
+    pub cage: Option<&'a [[f32; 3]]>,
     pub opacity: Option<&'a [u8]>,
 }
 
@@ -103,7 +111,7 @@ impl<'a> Shading<'a> {
             }
             return Ok(Inputs {
                 codes: Some(&edits[i]),
-                opacity: None,
+                ..Inputs::default()
             });
         }
         let Some(source) = self.source else {
@@ -129,7 +137,21 @@ impl<'a> Shading<'a> {
         if opacity.is_some_and(|o| o.len() != mesh.vertices.len()) {
             return Err(format!("Misaligned opacity on {}", mesh.name));
         }
-        Ok(Inputs { codes, opacity })
+        Ok(Inputs {
+            codes,
+            opacity,
+            #[cfg(not(target_arch = "wasm32"))]
+            cage: source
+                .cages
+                .get(id)
+                .map(Vec::as_slice)
+                .filter(|_| !mesh.normals.is_empty()),
+            #[cfg(not(target_arch = "wasm32"))]
+            frame: source
+                .frames
+                .get(id)
+                .map(|f| if f[3][0] == 0. { 0 } else { id as u16 }),
+        })
     }
 }
 

@@ -153,8 +153,11 @@ pub fn bake_with_fields(
             }
         })
         .collect();
+    let procedural = source.is_some_and(|s| !s.frames.is_empty());
     let manifest = Document {
-        version: if source.is_some() {
+        version: if procedural {
+            PROCEDURAL_VERSION
+        } else if source.is_some() {
             SURFACE_VERSION
         } else {
             VERSION
@@ -168,9 +171,10 @@ pub fn bake_with_fields(
             geometry_bytes: geometry_bytes as u64,
             upgraded: lod.topology().2,
             sampled_skin: true,
-            sampled_tissues: true,
+            sampled_tissues: !procedural,
         },
         chunks: writer.chunks,
+        frames: source.map(|s| s.frames.clone()).unwrap_or_default(),
         editable: source.map(|s| s.editable.clone()).unwrap_or_default(),
     };
     let json = serde_json::to_string(&manifest).map_err(|e| e.to_string())?;

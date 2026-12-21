@@ -6,7 +6,7 @@ use human_capture_codec::{ControlPoints, Kind, PageStats, Segment, decode, encod
 use sha2::{Digest, Sha256};
 use std::fs::{self, File};
 use std::io::{Read, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use zip::{CompressionMethod, ZipArchive, ZipWriter, write::SimpleFileOptions};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -60,10 +60,21 @@ fn fixed(
     let mut parents = [0usize; 25];
     let mut stats = PageStats::default();
     let mut skeleton = (0, 0, 0);
+    let mut shaded = 0;
     let empty = ControlPoints::new();
     for i in 0..manifest.count() {
         let path = dest.join(format!("{name}-{i:03}.bin"));
         let raw = fs::read(&path)?;
+        if manifest.procedural() {
+            for (vertices, _) in manifest.byte_ranges(i) {
+                shaded += raw[vertices]
+                    .as_chunks::<24>()
+                    .0
+                    .iter()
+                    .filter(|row| (17..=32).contains(&row[19]))
+                    .count();
+            }
+        }
         // Only T04, T05 and T08 include render-only modifiers.
         let points = if manifest.chunk_mask(i) & ((1 << 14) | (1 << 15) | (1 << 18)) != 0 {
             controls
@@ -108,8 +119,12 @@ fn fixed(
     } else {
         6_737_676
     };
+    if manifest.procedural() {
+        println!("{name} WebGPU tissue samples: {shaded}");
+    }
     if stats.bone_vertices != 4_472_559
-        || stats.ramp_vertices != ramps
+        || stats.ramp_vertices + shaded != ramps
+        || (manifest.procedural() && shaded != ramps - 4_472_559)
         || stats.optical_vertices != 42_018
     {
         return Err(format!("Unexpected generated surface coverage: {stats:?}").into());
@@ -169,7 +184,23 @@ fn share_fixed(dest: &Path) -> Result<()> {
     Ok(())
 }
 
-fn bake(source: &mut Source, output: &Path, audit: bool, fields: Option<&Path>) -> Result<()> {
+enum BakeMode {
+    Legacy,
+    Reference(PathBuf),
+    Procedural,
+    Calibrated(PathBuf),
+}
+
+fn measurements(body: &human_assembly::Assembly, path: &Path) -> Result<SurfaceFields> {
+    const SIZE: usize = 547_137;
+    if fs::metadata(path)?.len() > (SIZE + human_capture_codec::OVERHEAD) as u64 {
+        return Err("Oversized surface program".into());
+    }
+    let bytes = decode(&fs::read(path)?, SIZE)?;
+    Ok(SurfaceFields::load(body, &bytes)?)
+}
+
+fn bake(source: &mut Source, output: &Path, audit: bool, mode: BakeMode) -> Result<()> {
     let dest = output.join("bake");
     fs::create_dir(&dest)?;
     let manifest = String::from_utf8(read(source, "manifest.json", 4 << 20)?)?;
@@ -258,15 +289,15 @@ fn bake(source: &mut Source, output: &Path, audit: bool, fields: Option<&Path>) 
     }
     pack.finish()?;
     drop(presets);
-    let fields = if let Some(path) = fields {
-        if fs::metadata(path)?.len() > 784_866 + human_capture_codec::OVERHEAD as u64 {
-            return Err("Oversized surface program".into());
+    let fields = match mode {
+        BakeMode::Reference(path) => Some(measurements(&body, &path)?),
+        BakeMode::Legacy => None,
+        BakeMode::Procedural => Some(SurfaceFields::procedural(&body)?),
+        BakeMode::Calibrated(path) => {
+            let mut program = SurfaceFields::procedural(&body)?;
+            program.calibrate_normals(&body, &measurements(&body, &path)?)?;
+            Some(program)
         }
-        let packed = fs::read(path)?;
-        let bytes = decode(&packed, 784_866)?;
-        Some(SurfaceFields::load(&body, &bytes)?)
-    } else {
-        None
     };
     fixed(
         &body,
@@ -376,7 +407,7 @@ fn install_web(root: &Path) -> Result<()> {
 
 fn main() -> Result<()> {
     let mut args = std::env::args_os().skip(1);
-    let usage = "Usage: human-studio-bake <original-model.hgp> <new-output-directory> [--raw] [--surface-fields FILE]\n       human-studio-bake --compile-fields <original-model.hgp> <measurements-dir> <new-file>";
+    let usage = "Usage: human-studio-bake <original-model.hgp> <new-output-directory> [--raw] [--legacy | --surface-fields FILE | --calibrate-normals FILE]\n       human-studio-bake --compile-fields <original-model.hgp> <measurements-dir> <new-file>";
     let input = args.next().ok_or(usage)?;
     if input == "--compile-fields" {
         let original = args.next().ok_or(usage)?;
@@ -407,12 +438,18 @@ fn main() -> Result<()> {
         return install_web(Path::new(&output));
     }
     let mut audit = false;
-    let mut fields = None;
+    let mut mode = None;
     while let Some(key) = args.next() {
         if key == "--raw" && !audit {
             audit = true;
-        } else if key == "--surface-fields" && fields.is_none() {
-            fields = Some(args.next().ok_or(usage)?);
+        } else if mode.is_some() {
+            return Err(usage.into());
+        } else if key == "--legacy" {
+            mode = Some(BakeMode::Legacy);
+        } else if key == "--surface-fields" {
+            mode = Some(BakeMode::Reference(args.next().ok_or(usage)?.into()));
+        } else if key == "--calibrate-normals" {
+            mode = Some(BakeMode::Calibrated(args.next().ok_or(usage)?.into()));
         } else {
             return Err(usage.into());
         }
@@ -424,7 +461,12 @@ fn main() -> Result<()> {
     }
     // Never overwrite an installed studio or modify the source pack.
     fs::create_dir(output)?;
-    bake(&mut source, output, audit, fields.as_deref().map(Path::new))?;
+    bake(
+        &mut source,
+        output,
+        audit,
+        mode.unwrap_or(BakeMode::Procedural),
+    )?;
     if !audit {
         install_web(output)?;
     }

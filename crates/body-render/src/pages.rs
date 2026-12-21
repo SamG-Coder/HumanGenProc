@@ -1,6 +1,8 @@
 pub(super) mod bake;
 mod fibres;
 pub(super) mod fields;
+#[cfg(not(target_arch = "wasm32"))]
+mod grain;
 mod polygon_normals;
 use fields::{Corrections, Shading};
 #[cfg(not(target_arch = "wasm32"))]
@@ -8,6 +10,8 @@ mod limbus;
 mod ocular;
 mod shorts;
 mod tissue;
+#[cfg(not(target_arch = "wasm32"))]
+mod tissue_program;
 
 use glam::Vec3;
 use human_assembly::{Assembly, Hair, Mesh};
@@ -331,7 +335,7 @@ fn surfaces(
                     .as_deref()
                     .filter(|_| mesh.original_slots == mesh.materials.len())
             };
-            let part = prepare(mesh, palette, attrs, offset, fields.codes)?;
+            let part = prepare(mesh, palette, attrs, offset, fields)?;
             for chunk in partition(part, LIMIT) {
                 if chunk.size() > LIMIT {
                     return Err("Object exceeds a 32 MiB page".into());
@@ -447,12 +451,12 @@ fn prepare(
     palette: Option<&[Sample]>,
     attributes: Option<&[u8]>,
     offset: usize,
-    codes: Option<&[u32]>,
+    fields: fields::Inputs<'_>,
 ) -> Result<Batch, String> {
     if palette.is_some_and(|p| p.len() != mesh.vertices.len()) {
         return Err(format!("Surface count mismatch on {}", mesh.name));
     }
-    let normals = if let Some(codes) = codes {
+    let normals = if let Some(codes) = fields.codes {
         fields::smooth(mesh, codes)?
     } else if mesh.normals.is_empty() {
         smooth_normals(mesh)
@@ -472,6 +476,11 @@ fn prepare(
         .iter()
         .map(|s| s.as_deref().and_then(tissue::surface))
         .collect();
+    #[cfg(not(target_arch = "wasm32"))]
+    let program = fields
+        .frame
+        .map(|frame| tissue_program::Program::new(mesh, frame, fields.cage))
+        .transpose()?;
     // Preserve shared normals while splitting only vertices at material seams.
     // Index by the original polygon's slot, never by triangle order.
     let mut remap = vec![u32::MAX; mesh.vertices.len() * slots.len()];
@@ -495,16 +504,18 @@ fn prepare(
                             (colour, [roughness, 255, 0, 0])
                         }
                     } else if let Some((mut rgba, params)) = material {
-                        if let Some(bytes) = attributes {
-                            rgba[..3].copy_from_slice(&tissue::rgb(
-                                bytes,
-                                offset,
-                                mesh.vertices.len(),
-                                slot,
-                                i,
-                            ));
+                        #[cfg(not(target_arch = "wasm32"))]
+                        let instruction = program.as_ref().and_then(|p| p.code(slot, i, params[0]));
+                        #[cfg(target_arch = "wasm32")]
+                        let instruction = None;
+                        if let Some(code) = instruction {
+                            code
+                        } else {
+                            if let Some(bytes) = attributes {
+                                rgba[..3].copy_from_slice(&tissue::rgb(bytes, offset, mesh.vertices.len(), slot, i));
+                            }
+                            (rgba, params)
                         }
-                        (rgba, params)
                     } else {
                         fallback
                     };
@@ -704,7 +715,7 @@ mod tests {
             normals: vec![],
         };
         let data: Vec<u8> = (0..30).collect();
-        let part = prepare(&mesh, None, Some(&data), 6, None).unwrap();
+        let part = prepare(&mesh, None, Some(&data), 6, fields::Inputs::default()).unwrap();
         assert_eq!(part.vertices.len(), 6);
         for (i, pixel) in part.vertices.iter().enumerate() {
             assert_eq!(pixel[3].to_ne_bytes(), [0, 0, 127, 0]);

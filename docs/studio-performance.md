@@ -2,7 +2,21 @@
 
 The comparison uses seed 838865 at full detail in [the standalone editor](../README.md#standalone-studio). The original browser is commit `c5ce338`. The first compressed Rust build is `4621e8a`. The first procedural build is `12852e9`. The surface and material results use `2b64df2`. All four displayed 12,471,853 mesh vertices, 24,886,457 mesh triangles and 457 render subdivisions at 14% body fat and 175.8 cm. The [layer audit](layer-crosswalk.md) records the original and evaluated counts for every visibility control.
 
-## Measured in Edge
+## Procedural tissue update
+
+The [shader comparison](procedural-materials.md) used the same seed, browser version, detail and profiler. The normal-calibrated build transferred 98,791,558 model bytes, including the selected composition. Initial full-detail model transfer fell by 5,149,242 bytes relative to the 103,940,800-byte build. The local Windows directory was 153,950,613 bytes including 1,413,040 bytes of WASM. The two detail levels still share 23 files.
+
+| Median across three fresh processes | Loopback | 200 Mbit/s limit |
+|---|---:|---:|
+| Continue to ready | 3,282 ms | 5,885 ms |
+| Body composition change | 323 ms | 341 ms |
+| WASM linear memory capacity | 145.03 MB | 145.03 MB |
+| Renderer private after collection | 326.40 MB | 430.67 MB |
+| Peak sampled renderer private | 407.86 MB | 491.03 MB |
+
+The smaller transfer helped the bandwidth-limited opening. Local opening and edits took longer in these runs than in the earlier measurements below. The timings include the browser and local system load. They are descriptive rather than controlled GPU microbenchmarks.
+
+## Earlier measurements in Edge
 
 These are medians from three new headless Edge 159.0.4402.72 processes per version on one Windows workstation. Each ran at 1536 × 980 over loopback. Timings include two animation frames after the editor reports ready. Network latency on a remote connection, monitor presentation and native startup are outside this test. MB means 1,000,000 bytes.
 
@@ -22,7 +36,7 @@ The [profiler](../scripts/profile_studio.py) sums encoded body sizes for request
 ## What changed
 
 * The [baker](../apps/studio-bake/src/main.rs) prepares 2,160 fixed meshes and leaves the skin, adipose and both ocular linings editable. It assigns local 16-bit indices within each GPU page, preserving ordered triangle corners. The browser uploads verified pages in bounded batches and discards the decoded staging data. Only a change of detail level reloads the fixed geometry within an open design.
-* The [codec](../crates/capture-codec/README.md) works on the exact stored bits for vertices, topology, samples and guides. Across both detail levels, the editable pack, beard bank and 20 additional compositions, the 90 binary streams occupied 1,188,606,730 bytes raw, 544,950,856 bytes in the first compressed build and 239,421,391 bytes with the first procedural build and 158,096,425 bytes in the latest package. The latter total counts 23 shared files once and includes 276 bytes of references. The complete private Windows directory fell from 241,284,346 bytes to 159,997,171 bytes, including the server, browser assets, manifests and archive overhead. WASM grew from 1,323,491 to 1,360,254 bytes. Each stream is decoded and compared with its input during the bake. Initial transfer also benefits from loading one detail level and the requested composition.
+* The [codec](../crates/capture-codec/README.md) works on the exact stored bits for vertices, topology, samples and guides. Across both detail levels, the editable pack, beard bank and 20 additional compositions, the 90 binary streams occupied 1,188,606,730 bytes raw, 544,950,856 bytes in the first compressed build and 239,421,391 bytes with the first procedural build and 158,096,425 bytes in the earlier surfaces and materials package. The latter total counts 23 shared files once and includes 276 bytes of references. The complete private Windows directory fell from 241,284,346 bytes to 159,997,171 bytes, including the server, browser assets, manifests and archive overhead. WASM grew from 1,323,491 to 1,360,254 bytes. Each stream is decoded and compared with its input during the bake. Initial transfer also benefits from loading one detail level and the requested composition.
 * The [native GPU test](../crates/body-render/src/pages/bake/tests.rs) measured geometry buffers with the original uncut groom at 12%. Full decreased from 698,185,620 to 551,616,364 bytes and Viewport from 422,148,516 to 341,980,868 bytes. These totals exclude textures, render targets and driver overhead.
 * Rendering runs on demand. Disabled layers and static pages outside the camera frustum are skipped. The full-detail head view skipped 74 of 212 static draw calls. In the seeded browser view, indexed triangles including hair and the garment fell from 27,113,885 in full-body view to 18,829,858 in head view. The original submitted 27,113,885 for either view. Page splitting increases draw calls for a full-body view. All enabled layers load initially and the renderer can still submit covered organs inside the frustum.
 

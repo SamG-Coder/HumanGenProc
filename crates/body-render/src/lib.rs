@@ -238,7 +238,19 @@ impl Renderer {
         };
         #[cfg(not(target_arch = "wasm32"))]
         let format = Format::Rgba8UnormSrgb;
-        let shader = device.create_shader_module(gpu::include_wgsl!("body.wgsl"));
+        // Preserve the pixel-centre sampling of the original unbaked and
+        // revision-1 paths for the frozen browser regression. Both the
+        // calibrated reference and procedural builds use the same centroids.
+        let shader = if edits.is_empty() {
+            let legacy =
+                include_str!("body.wgsl").replace("@interpolate(perspective, centroid) ", "");
+            device.create_shader_module(gpu::ShaderModuleDescriptor {
+                label: Some("Original studio shading"),
+                source: gpu::ShaderSource::Wgsl(legacy.into()),
+            })
+        } else {
+            device.create_shader_module(gpu::include_wgsl!("body.wgsl"))
+        };
         let camera = device.create_buffer(&gpu::BufferDescriptor {
             label: Some("camera"),
             size: 112,
