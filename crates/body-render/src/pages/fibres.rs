@@ -125,8 +125,9 @@ pub(super) fn upload(
     hair: &[Hair],
     pages: &mut Vec<Page>,
     batch: &mut Batch,
+    jaw: &super::detail::Weights,
 ) -> Result<(), String> {
-    build(device, hair, pages, batch, &[], &[])
+    build(device, hair, pages, batch, &[], &[], jaw)
 }
 
 fn build(
@@ -136,6 +137,7 @@ fn build(
     batch: &mut Batch,
     resident: &[Page],
     dirty: &[&str],
+    jaw: &super::detail::Weights,
 ) -> Result<(), String> {
     // Complete, uncut chunks with the same point count have identical local
     // triangles even across regions. Keep the cache local to this device upload.
@@ -191,6 +193,7 @@ fn build(
                 };
                 for i in start..end {
                     let range = i * h.points..(i + 1) * h.points;
+                    let first_vertex = batch.vertices.len();
                     let points = strand(
                         batch,
                         &h.positions[range.clone()],
@@ -201,6 +204,20 @@ fn build(
                     );
                     if points != 0 {
                         roots.push(h.anchors[i], h.weights[i], points)?;
+                        if jaw.enabled()
+                            && matches!(
+                                h.name.as_str(),
+                                "Jaw and chin" | "Upper lip" | "Cheeks" | "Fine facial hair"
+                            )
+                        {
+                            let weight =
+                                jaw.guide(h.anchors[i], h.weights[i], h.positions[i * h.points]);
+                            for v in &mut batch.vertices[first_vertex..] {
+                                let mut p = v[5].to_ne_bytes();
+                                p[1] = weight;
+                                v[5] = u32::from_ne_bytes(p);
+                            }
+                        }
                     }
                 }
                 if let Some(page) = template {
@@ -263,6 +280,7 @@ impl crate::Renderer {
             &mut Batch::default(),
             &self.pages,
             dirty,
+            &self.display.jaw,
         )?;
         self.pages.retain(|page| page.bit != HAIR);
         let guard = self

@@ -82,6 +82,8 @@ pub(super) struct Inputs<'a> {
 
 #[derive(Default, Clone, Copy)]
 pub(super) struct Shading<'a> {
+    pub jaw: Option<&'a super::detail::Weights>,
+    pub detail: Option<&'a super::detail::SkinDetail>,
     pub scalp: Option<&'a Scalp>,
     pub contacts: &'a [super::contact::Contact],
     source: Option<&'a SurfaceFields>,
@@ -89,7 +91,13 @@ pub(super) struct Shading<'a> {
 }
 
 impl<'a> Shading<'a> {
+    pub fn with_jaw(mut self, jaw: &'a super::detail::Weights) -> Self {
+        self.jaw = Some(jaw);
+        self
+    }
     pub fn with_display(mut self, display: &'a super::Display) -> Self {
+        self.detail = display.detail.as_ref();
+        self.jaw = Some(&display.jaw);
         self.contacts = &display.contacts;
         self.scalp = display.scalp.as_ref();
         self
@@ -99,6 +107,8 @@ impl<'a> Shading<'a> {
     pub fn for_bake(source: Option<&'a SurfaceFields>) -> Self {
         Self {
             source,
+            detail: None,
+            jaw: None,
             scalp: source.and_then(|s| s.scalp.as_ref()),
             contacts: &[],
             edits: source.and_then(|s| s.editable.first()),
@@ -122,6 +132,8 @@ impl<'a> Shading<'a> {
         let edits = sets.get(index).ok_or("Missing surface corrections")?;
         Ok(Self {
             source: None,
+            detail: None,
+            jaw: None,
             scalp: None,
             contacts: &[],
             edits: Some(edits),

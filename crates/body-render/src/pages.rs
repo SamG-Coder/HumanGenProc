@@ -1,6 +1,7 @@
 mod adipose;
 pub(super) mod bake;
 pub(super) mod contact;
+pub(super) mod detail;
 mod fibres;
 pub(super) mod fields;
 #[cfg(not(target_arch = "wasm32"))]
@@ -193,6 +194,8 @@ impl Batch {
 
 #[derive(Default)]
 pub(crate) struct Display {
+    pub detail: Option<detail::SkinDetail>,
+    jaw: detail::Weights,
     pub edits: Vec<Corrections>,
     pub scalp: Option<human_procedural::scalp::Scalp>,
     contacts: Vec<contact::Contact>,
@@ -201,6 +204,16 @@ pub(crate) struct Display {
 }
 
 impl Display {
+    pub(crate) fn bind_detail(
+        &mut self,
+        body: &Assembly,
+        detail: Option<detail::SkinDetail>,
+    ) -> Result<(), String> {
+        self.jaw = detail::Weights::bind(detail.as_ref(), body)?;
+        self.detail = detail;
+        Ok(())
+    }
+
     pub fn bind(body: &Assembly, edits: Vec<Corrections>) -> Result<Self, String> {
         let contacts = if edits.is_empty() {
             vec![]
@@ -240,14 +253,22 @@ impl crate::Renderer {
             return Err("Mismatched composition guide banks".into());
         }
         let bounds = privacy_bounds(body)?;
-        let pages =
-            build_groomed_pages(&self.device, body, hair, Some(&self.pages), &self.display)?;
+        let jaw = detail::Weights::bind(self.display.detail.as_ref(), body)?;
+        let pages = build_groomed_pages(
+            &self.device,
+            body,
+            hair,
+            Some(&self.pages),
+            &self.display,
+            &jaw,
+        )?;
         // Stage the new scalp together with the garment so a failed fit
         // cannot mix a previous haircut with the new body.
         let haircut = haircut::Haircut::bind(body, &self.display)?;
         if let Some(layer) = &mut self.display.adipose {
             layer.key = body.state_key();
         }
+        self.display.jaw = jaw;
         self.haircut = haircut;
         self.pages = pages;
         self.recorded.set_state(body.state_key());
@@ -287,7 +308,7 @@ pub(super) fn build_pages(
     resident: Option<&[Page]>,
     display: &Display,
 ) -> Result<Vec<Page>, String> {
-    build_groomed_pages(device, body, &body.hair, resident, display)
+    build_groomed_pages(device, body, &body.hair, resident, display, &display.jaw)
 }
 
 fn build_groomed_pages(
@@ -296,6 +317,7 @@ fn build_groomed_pages(
     hair: &[Hair],
     resident: Option<&[Page]>,
     display: &Display,
+    jaw: &detail::Weights,
 ) -> Result<Vec<Page>, String> {
     if resident.is_none() && human_assembly::editable::is_sparse(body) {
         return Err("Editable geometry requires a complete static upload".into());
@@ -321,7 +343,9 @@ fn build_groomed_pages(
         body,
         &names,
         pass,
-        Shading::for_state(body, &display.edits)?.with_display(display),
+        Shading::for_state(body, &display.edits)?
+            .with_display(display)
+            .with_jaw(jaw),
         &display.skin,
         |bit, transparent, part| {
             pages.push(part.upload(device, bit, transparent));
@@ -339,7 +363,7 @@ fn build_groomed_pages(
         }
         pages.sort_by_key(|page| page.bit);
     }
-    fibres::upload(device, hair, &mut pages, &mut batch)?;
+    fibres::upload(device, hair, &mut pages, &mut batch, jaw)?;
     // Keep the fitted garment independent of every layer toggle.
     shorts::build(&mut batch, body, lo, hi)?;
     batch.flush(device, &mut pages, 0);
@@ -467,8 +491,24 @@ fn surfaces(
                     .filter(|_| mesh.original_slots == mesh.materials.len())
             };
             let mut part = prepare(mesh, palette, attrs, offset, fields)?;
+            if id == 1652
+                && let Some(detail) = shading.detail
+            {
+                detail.apply(
+                    mesh,
+                    &mut part,
+                    shading.jaw.ok_or("Missing detail binding")?,
+                )?;
+            }
             if id == 57 && body.state_key().is_none_or(|s| s.starts_with("fat/")) {
                 contact::stamp_skin_ids(body, &mut part)?;
+                if let Some(detail) = shading.detail {
+                    detail.apply_adipose(body, &mut part)?;
+                    shading
+                        .jaw
+                        .ok_or("Missing adipose binding")?
+                        .adipose(&mut part)?;
+                }
             }
             for chunk in partition(part, LIMIT) {
                 if chunk.size() > LIMIT {

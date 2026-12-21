@@ -153,6 +153,26 @@ fn reserved(device: &gpu::Device, bytes: usize) -> gpu::Buffer {
 }
 
 impl Walk {
+    pub(super) fn anchor_pose(&self, phase: f32, id: usize) -> ([f32; 4], [f32; 4]) {
+        let clip = self
+            .clip
+            .as_ref()
+            .expect("anchor_pose requires an installed walk");
+        let pose = clip.sample(
+            if phase.is_finite() {
+                phase.rem_euclid(1.)
+            } else {
+                0.
+            },
+            self.composition,
+        );
+        let base = id * 8;
+        (
+            pose[base..base + 4].try_into().unwrap(),
+            pose[base + 4..base + 8].try_into().unwrap(),
+        )
+    }
+
     pub fn new(device: &gpu::Device, shader: &gpu::ShaderModule) -> Self {
         Self {
             table: reserved(device, PALETTE + 16),
@@ -181,8 +201,16 @@ impl Walk {
 
     // Body and beard edits may split the same guide bank into different
     // pages. Compare their shared owners, in the actual order of draws.
-    fn sync_roots(&mut self, device: &gpu::Device, pages: &[Page]) -> bool {
-        let latest = pages.iter().rev().filter_map(|p| p.walk_roots.as_ref());
+    fn sync_roots(
+        &mut self,
+        device: &gpu::Device,
+        pages: &[Page],
+        detail: Option<&crate::SkinDetail>,
+    ) -> bool {
+        let latest = detail
+            .map(crate::SkinDetail::bindings)
+            .into_iter()
+            .chain(pages.iter().rev().filter_map(|p| p.walk_roots.as_ref()));
         if latest
             .clone()
             .map(Arc::as_ptr)
@@ -267,7 +295,8 @@ impl Renderer {
         self.recorded.muscles = muscles;
         self.recorded.table = table;
         self.recorded.clip = Some(clip);
-        self.recorded.sync_roots(&self.device, &self.pages);
+        self.recorded
+            .sync_roots(&self.device, &self.pages, self.display.detail.as_ref());
         self.rebind_walk();
         Ok(())
     }
@@ -294,7 +323,10 @@ impl Renderer {
     }
 
     pub(super) fn prepare_walk(&mut self, time: f32, encoder: &mut gpu::CommandEncoder) {
-        if self.recorded.sync_roots(&self.device, &self.pages) {
+        if self
+            .recorded
+            .sync_roots(&self.device, &self.pages, self.display.detail.as_ref())
+        {
             self.rebind_walk();
         }
         let Some(clip) = &mut self.recorded.clip else {

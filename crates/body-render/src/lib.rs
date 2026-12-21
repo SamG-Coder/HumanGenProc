@@ -1,6 +1,9 @@
 //! Full pinned rest assembly. The isolated locomotor layers use their own
 //! unoccluded anatomy view. Body and other tissue views retain coverage.
 mod appearance;
+mod focus;
+pub use focus::Focus;
+pub mod jaw;
 pub mod leg_depth;
 pub mod motion;
 mod pages;
@@ -11,6 +14,7 @@ pub use appearance::{Appearance, Pose};
 use glam::Vec3;
 use gpu::{BufferUsages as Usage, TextureFormat as Format};
 use human_assembly::Assembly;
+pub use pages::detail::SkinDetail;
 pub use pages::{
     ALL, HAIR,
     bake::{BakeManifest, PreparedBake},
@@ -180,6 +184,7 @@ enum PortraitPass {
 
 pub struct Renderer {
     portrait: PortraitPass,
+    jaw: jaw::Jaw,
     #[cfg(target_arch = "wasm32")]
     instance: gpu::Instance,
     #[cfg(target_arch = "wasm32")]
@@ -216,12 +221,21 @@ pub struct Renderer {
 impl Renderer {
     #[cfg(not(target_arch = "wasm32"))]
     pub async fn native(width: u32, height: u32, body: &Assembly) -> Result<Self, String> {
-        Self::create(width, height, body, None, false).await
+        Self::create(width, height, body, None, false, None).await
     }
 
     #[cfg(target_arch = "wasm32")]
     pub async fn web(canvas: web_sys::HtmlCanvasElement, body: &Assembly) -> Result<Self, String> {
-        Self::create(canvas.width(), canvas.height(), body, None, false, canvas).await
+        Self::create(
+            canvas.width(),
+            canvas.height(),
+            body,
+            None,
+            false,
+            None,
+            canvas,
+        )
+        .await
     }
 
     /// Check the caller's chosen geometry and material streams before upload.
@@ -256,7 +270,7 @@ impl Renderer {
         body: &Assembly,
         manifest: BakeManifest,
     ) -> Result<Self, String> {
-        Self::create(width, height, body, Some(manifest), false).await
+        Self::create(width, height, body, Some(manifest), false, None).await
     }
 
     #[cfg(target_arch = "wasm32")]
@@ -271,6 +285,7 @@ impl Renderer {
             body,
             Some(manifest),
             false,
+            None,
             canvas,
         )
         .await
@@ -282,6 +297,7 @@ impl Renderer {
         canvas: web_sys::HtmlCanvasElement,
         body: &Assembly,
         manifest: BakeManifest,
+        detail: Option<SkinDetail>,
     ) -> Result<Self, String> {
         Self::create(
             canvas.width(),
@@ -289,6 +305,7 @@ impl Renderer {
             body,
             Some(manifest),
             true,
+            detail,
             canvas,
         )
         .await
@@ -300,6 +317,7 @@ impl Renderer {
         body: &Assembly,
         manifest: Option<BakeManifest>,
         lazy: bool,
+        detail: Option<SkinDetail>,
         #[cfg(target_arch = "wasm32")] canvas: web_sys::HtmlCanvasElement,
     ) -> Result<Self, String> {
         dimensions(width, height)?;
@@ -313,6 +331,7 @@ impl Renderer {
         } else {
             pages::Display::bind(body, edits)?
         };
+        display.bind_detail(body, detail)?;
         if let Some(m) = &manifest {
             display.scalp = m.scalp()?;
         }
@@ -361,6 +380,8 @@ impl Renderer {
             include_str!("body.wgsl"),
             "\n",
             include_str!("portrait.wgsl"),
+            "\n",
+            include_str!("jaw.wgsl"),
             "\n",
             include_str!("motion.wgsl"),
             "\n",
@@ -494,6 +515,7 @@ impl Renderer {
             #[cfg(target_arch = "wasm32")]
             thumbnail: None,
             portrait: PortraitPass::Viewport,
+            jaw: jaw::Jaw::default(),
             optics: Vec::new(),
             targets,
             format,
@@ -586,12 +608,39 @@ impl Renderer {
         delta: f32,
         composition: [f32; 4],
     ) -> Result<(), String> {
+        self.draw_focused(
+            yaw,
+            pitch,
+            zoom,
+            mask,
+            Focus::Height(focus_y),
+            pan,
+            delta,
+            composition,
+        )
+    }
+
+    /// Frame a posed landmark or use a fixed vertical origin in world space.
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_focused(
+        &mut self,
+        yaw: f32,
+        pitch: f32,
+        zoom: f32,
+        mask: u32,
+        focus: Focus,
+        pan: [f32; 2],
+        delta: f32,
+        composition: [f32; 4],
+    ) -> Result<(), String> {
         self.require_ready()?;
+        let target = self.focus_point(focus, delta);
         if !pan.iter().all(|v| (-100.0..=100.0).contains(v))
             || !yaw.is_finite()
             || !pitch.is_finite()
             || !(0.01..=100.).contains(&zoom)
-            || !(-0.1..=2.5).contains(&focus_y)
+            || !target.is_finite()
+            || !(-0.1..=2.5).contains(&target.y)
             || !(-0.334..=0.267).contains(&delta)
             || composition.iter().any(|v| !v.is_finite())
         {
@@ -626,12 +675,12 @@ impl Renderer {
             zoom,
             self.width as f32 / self.height as f32,
             !srgb,
-            focus_y,
+            target.y,
         );
         let right = Vec3::from_slice(&camera[0]);
         let up = Vec3::from_slice(&camera[1]);
         let shift = up * (2. * pan[1] / camera[1][3]) - right * (2. * pan[0] / camera[0][3]);
-        let origin = Vec3::from_slice(&camera[3]) + shift;
+        let origin = target + shift;
         camera[3][..3].copy_from_slice(&origin.to_array());
         let captured = matches!(self.pose, Pose::Walk(_)) && self.has_walk();
         let mut scene = self.appearance.scene(
@@ -647,10 +696,17 @@ impl Renderer {
             ],
         );
         let fitted = self.thigh_registration;
+        let moving_jaw = self.portrait == PortraitPass::Viewport && self.jaw != jaw::Jaw::default();
+        let mask = if moving_jaw && mask & (1 << 19) != 0 && self.has_lip_binding() {
+            mask | jaw::TEETH
+        } else {
+            mask
+        };
         let margin = self
             .appearance
             .margin(self.pose)
             .max(if fitted { 0.022 } else { 0. })
+            + if moving_jaw { 0.065 } else { 0. }
             + delta.abs()
             + if composition == [0.; 4] { 0. } else { 0.03 };
         scene[62] = human_life::height::offsets(delta);
@@ -663,6 +719,11 @@ impl Renderer {
         }
         if captured {
             scene[13] = [2., (self.recorded.composition - 12) as f32 / 20., 0., 0.];
+        }
+        if moving_jaw {
+            scene[13][2] = 1.;
+            scene[13][3] = u8::from(mask & (1 << 19) == 0) as f32;
+            scene[71..73].copy_from_slice(&self.jaw.uniforms());
         }
         self.queue
             .write_buffer(&self.camera, 0, bytemuck::cast_slice(&scene[..]));
@@ -717,7 +778,11 @@ impl Renderer {
                 pass.set_pipeline(&pipeline.pipeline);
                 pass.set_bind_group(0, &pipeline.group, &[]);
                 // The full neural layer already contains the exact same optical surfaces.
-                let mut next_root = 0;
+                let mut next_root = self
+                    .display
+                    .detail
+                    .as_ref()
+                    .map_or(0, |d| d.bindings().len() as u32);
                 let eyes = self.optics.iter().rev().filter(|_| mask & (1 << 17) == 0);
                 for page in self
                     .pages
@@ -756,6 +821,9 @@ impl Renderer {
                         pass.set_vertex_buffer(0, page.vertex.slice(..));
                         pass.set_index_buffer(page.index.slice(..), page.index_format);
                     }
+                    if moving_jaw && jaw::draw(&mut pass, page, captured) {
+                        continue;
+                    }
                     if captured && self.recorded.draw_bone_page(&mut pass, page) {
                         continue;
                     }
@@ -771,6 +839,10 @@ impl Renderer {
                     // Recorded muscle pages already carry their own binding tag.
                     let id = if page.bit == 1 << 14 && id == 0 {
                         0x1000_0000
+                    } else if moving_jaw && matches!(page.bit.trailing_zeros(), 16 | 18) {
+                        // T06 mandibular nodes and T08 oral tissues remain
+                        // separate from the contractile T04 muscle field.
+                        id | 0x0200_0000
                     } else {
                         id
                     };

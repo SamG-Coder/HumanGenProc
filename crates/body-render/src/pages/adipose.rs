@@ -135,9 +135,15 @@ mod tests {
         let mut presets = Presets::from_editable(body).unwrap();
         let bytes = fs::read(root.join("fat/17.bin")).unwrap();
         let (initial, _) = presets.stage("fat/17", &bytes, &[]).unwrap();
-        let mut lazy =
-            pollster::block_on(Renderer::create(320, 480, initial, Some(manifest()), true))
-                .unwrap();
+        let mut lazy = pollster::block_on(Renderer::create(
+            320,
+            480,
+            initial,
+            Some(manifest()),
+            true,
+            None,
+        ))
+        .unwrap();
         let mut eager =
             pollster::block_on(Renderer::native_baked(320, 480, initial, manifest())).unwrap();
         presets.commit_surfaces();
@@ -227,8 +233,15 @@ mod tests {
             pollster::block_on(Renderer::native_baked(320, 480, rest, manifest())).unwrap();
         let (skin, _) = split.stage("", &[], &[]).unwrap();
         assert!(editable::is_exterior(skin));
-        let mut lazy =
-            pollster::block_on(Renderer::create(320, 480, skin, Some(manifest()), true)).unwrap();
+        let mut lazy = pollster::block_on(Renderer::create(
+            320,
+            480,
+            skin,
+            Some(manifest()),
+            true,
+            None,
+        ))
+        .unwrap();
         split.commit_surfaces();
         eager.enable_lazy().unwrap();
         lazy.enable_lazy().unwrap();

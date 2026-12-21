@@ -86,6 +86,11 @@ fn follicle_pose(position: vec3f, base: u32, point: u32) -> RigidPose {
         i = base+roots[j]+3u*countOneBits(roots[j+1u] & mask);
     }
     if (roots[i] & 0x3ffffu) < 8u { return field_pose(position); }
+    return attachment_pose(i);
+}
+
+// Both refined T09 points and guide roots use three original skin weights.
+fn attachment_pose(i: u32) -> RigidPose {
     var result = RigidPose(vec4f(0.),vec4f(0.));
     for (var k=0u;k<3u;k++) {
         let word = roots[i+k];

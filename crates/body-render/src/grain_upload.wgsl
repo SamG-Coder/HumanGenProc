@@ -36,5 +36,9 @@ fn shade(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_index) l
     let p = grain_position(rest, select(payload, 0u, profile == 3u));
     let rgb = tissue_rgb(profile, p, f32(payload) / 65535.);
     words[start + 4u] = pack4x8unorm(vec4f(rgb, 1.0));
-    words[start + 5u] = 0xff00u | ((code >> 16u) & 255u);
+    // Frames 580 and 581 are the paired genioglossus. Preserve that
+    // distinction from orbicularis fibres at the same depth. Profile 3
+    // stores an insertion weight instead of a mesh identifier.
+    let lingual = profile != 3u && (payload == 580u || payload == 581u);
+    words[start + 5u] = select(0xff00u,0x1ff00u,lingual) | ((code >> 16u) & 255u);
 }

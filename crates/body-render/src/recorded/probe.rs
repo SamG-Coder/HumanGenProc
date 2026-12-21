@@ -25,6 +25,8 @@ const PROBE: &str = concat!(
     "\n",
     include_str!("../portrait.wgsl"),
     "\n",
+    include_str!("../jaw.wgsl"),
+    "\n",
     include_str!("../motion.wgsl"),
     "\n",
     include_str!("../recorded.wgsl"),

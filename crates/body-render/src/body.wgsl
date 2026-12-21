@@ -21,6 +21,8 @@ struct Scene {
     complexion_detail: vec4f,
     contours: vec4f,
     sculpt: array<vec4f,4>,
+    jaw_rotation: vec4f,
+    jaw_travel: vec4f,
 }
 @group(0) @binding(0) var<uniform> camera: Scene;
 @group(0) @binding(1) var resolved: texture_2d<f32>;
@@ -141,6 +143,11 @@ fn stature_vertex(v:PosedVertex, rest:vec3f, material:u32)->PosedVertex {
     var out: Vertex;
     out.rest = position;
     out.material = u32(round(colour.w * 255.));
+    // Negative skin tags are the only vertices outside the pinned walk
+    // permutation. Other materials use normal.w for unrelated fields.
+    let refined = (out.material == 1u || out.material == 8u) && normal.w < 0.;
+    let tag = u32(max(0.,round(-normal.w*127.)-1.));
+    let region = (tag >> 2u) & 15u;
     var shaped = portrait(position, normal.xyz, out.material, camera.shape, camera.features);
     if camera.viewport.z > 0. && !(camera.motion.x == 2. && binding_id == 2u) {
         shaped = thigh_fit(shaped.position,shaped.normal,out.material);
@@ -149,16 +156,26 @@ fn stature_vertex(v:PosedVertex, rest:vec3f, material:u32)->PosedVertex {
     if muscle || out.material == 1u || out.material == 7u || out.material == 8u || out.material == 10u {
         shaped.position = tissue_point(shaped.position,muscle,out.material==10u);
     }
+    if camera.motion.z>0. && (position.y>1.385 || (out.material==7u && params.g<0.99)) {
+        let low = select(params.b, params.r, refined || out.material==8u);
+        let skin_weight = (params.g*256. + low) / 257.;
+        let influence = select(params.g,skin_weight,out.material==1u || out.material==8u);
+        let lingual=muscle && params.b>0.;
+        shaped=jaw_vertex(shaped,position,out.material,binding_id,influence,lingual);
+    }
     var posed: PosedVertex;
     if camera.motion.x == 2. && binding_id == 2u {
         let panel = fitted_cloth[vertex_id];
         posed = PosedVertex(panel.position.xyz,panel.normal.xyz);
+    } else if camera.motion.x == 2. && refined {
+        let id = u32(round(params.b*255.)) | (u32(round(params.a*255.)) << 8u) | ((tag&3u) << 16u);
+        posed = apply_recorded(shaped.position,shaped.normal,attachment_pose(3u*id));
     } else if camera.motion.x == 2. && binding_id == 4u {
         let id = u32(round(params.b*255.)) | (u32(round(params.a*255.)) << 8u)
-            | (u32(round(normal.w*127.)) << 16u);
+            | ((u32(round(normal.w*127.)) & 3u) << 16u);
         posed = apply_recorded(shaped.position, shaped.normal, deformations[id]);
     } else if camera.motion.x == 2. {
-        posed = recorded_vertex(shaped.position, shaped.normal, binding_id & 0xefffffffu, vertex_id);
+        posed = recorded_vertex(shaped.position, shaped.normal, binding_id & 0xedffffffu, vertex_id);
     } else {
         posed = pose_vertex(shaped.position, shaped.normal, out.material, select(0.,normal.w,out.material == 10u));
     }
@@ -173,7 +190,30 @@ fn stature_vertex(v:PosedVertex, rest:vec3f, material:u32)->PosedVertex {
         out.params.g = f32(packed >> 4u)/15.;
         out.params.b = (round(params.b*255.)*16. + f32(packed & 15u))/4095.;
     }
-    if out.material == 1u { out.fibre.x = normal.w; }
+    if camera.motion.z>0. && (binding_id & 0x08000000u)!=0u {
+        // Attenuate studio illumination behind the lips.
+        out.colour*=mix(vec3f(0.22,0.15,0.115),vec3f(1.),camera.motion.w);
+    } else if camera.motion.z>0. && camera.motion.w==0. && (binding_id & 0x32000000u)!=0u {
+        // In the assembled view the teeth and lips occlude the studio
+        // lights. Retain full illumination in isolated tissue views.
+        let cavity = (1.-smoothstep(0.016,0.032,abs(position.x))) *
+            (1.-smoothstep(0.014,0.032,abs(position.y-1.535))) *
+            (1.-smoothstep(0.100,0.119,position.z));
+        out.colour*=mix(vec3f(1.),vec3f(0.14,0.078,0.065),cavity);
+    }
+    if out.material==7u && params.g<0.99 {out.params.g=1.;}
+    if out.material==8u {out.params.r=97./255.;out.params.g=1.;}
+    if out.material == 1u {
+        out.params.g=1.;
+        out.fibre.x = select(normal.w,select(0.,1.,tag>=64u),refined);
+        if refined {
+            if position.y>1.46 {out.params.r=125./255.;}
+            // Interpolate keratin coverage at the registered nail perimeter.
+            out.fibre.y = select(0.,1.,region==7u);
+            if region==8u {out.fibre.y=0.26;}
+            if region==3u || region==4u {out.fibre.y=-1.;}
+        }
+    }
     out.world = posed.position;
     let scale = vec2f(camera.right.w,camera.up.w);
     var xy = p.xy * scale;
@@ -207,7 +247,9 @@ fn stature_vertex(v:PosedVertex, rest:vec3f, material:u32)->PosedVertex {
     let light = unit((vec3f(-2.037,3.275,2.4656)-v.world)*basis);
     let h = normalize(light+vec3f(0.,0.,1.));
     let edge = pow(max(0.,1.-normal.z),4.);
-    let rough = clamp(v.params.r,0.08,1.);
+    let nail=smoothstep(0.24,0.88,v.fibre.y);
+    var rough = clamp(v.params.r,0.08,1.);
+    if v.material == 1u {rough=mix(rough,0.32,nail);}
     if v.material == 10u {
         var cloth = v;
         cloth.fibre = garment_pixel;
@@ -273,7 +315,20 @@ fn stature_vertex(v:PosedVertex, rest:vec3f, material:u32)->PosedVertex {
         gloss+=rad*spec*(0.005+0.05*edge)/spread;
     }
     var albedo = v.colour;
-    if skin { albedo = complexion(v,footprint); }
+    if skin {
+        albedo = complexion(v,footprint);
+        // The perionyx is a separate donor region. Retain the skin tone at
+        // its outer edge and shade the shallow fold at the plate boundary.
+        let fold=smoothstep(0.,0.24,v.fibre.y)*(1.-smoothstep(0.24,0.52,v.fibre.y));
+        let plate=albedo*vec3f(1.12,1.02,1.10)+vec3f(0.054,0.032,0.036);
+        albedo = mix(albedo*(1.-0.15*fold),plate,nail);
+        if v.fibre.y<0. {
+            let depth=saturate(-v.fibre.y);
+            let shadow=mix(vec3f(0.24,0.046,0.038),vec3f(0.011,0.0018,0.0012),smoothstep(0.,0.78,depth));
+            albedo=mix(albedo,shadow,smoothstep(0.,0.15,depth));
+            gloss*=1.-depth;
+        }
+    }
     let surface = albedo*diffuse*v.params.g + gloss;
     // The calibrated linear-light response compresses the red shoulder.
     // Stronger cool fill survives at grazing angles.
