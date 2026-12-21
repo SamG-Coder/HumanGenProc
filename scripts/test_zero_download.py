@@ -95,6 +95,17 @@ class ZeroDownloadTests(unittest.TestCase):
             self.assertEqual(audit.embedded_tables(body + source),
                              {audit.RIG: len(subset) + len(source)})
 
+    def test_shared_offline_rig_must_only_be_linked_once(self):
+        size = len(audit.exported_axes((audit.ROOT / audit.RIG).read_bytes()))
+        wasm = {"embeddedTables": {audit.RIG: size}}
+        audit.check_generated_tables({audit.WASM: {}})
+        audit.check_generated_tables({audit.WASM: wasm})
+        for files in ({audit.WASM: wasm, "/assembly.js": wasm},
+                      {audit.WASM: {"embeddedTables": {audit.RIG: 2 * size}}},
+                      {audit.WASM: {"embeddedTables": {audit.TABLES[1]: 1}}}):
+            with self.assertRaises(ValueError):
+                audit.check_generated_tables(files)
+
     def test_wasm_limits_and_signatures(self):
         sample = CODE + section(0, b"\x04name") + section(11, b"\0" * 257)
         self.assertEqual(audit.inspect_file(audit.WASM, sample), {"code": 4, "data": 257, "custom": 5})
@@ -125,6 +136,23 @@ class ZeroDownloadTests(unittest.TestCase):
         manifest["chunks"][0]["pages"][0]["layer"] = 1
         with self.assertRaises(ValueError):
             audit.dependencies(manifest, sizes)
+
+    def test_extended_bones_have_no_model_responses(self):
+        layers = [{"name": audit.BONE_BITS.get(bit, str(bit))} for bit in range(25)]
+        bits = sorted([*audit.BONE_BITS, 1])
+        manifest = {"lod": "full", "inventory": {"layers": layers},
+                    "chunks": [{"pages": [{"layer": bit}]} for bit in bits]}
+        sizes = {audit.MANIFEST: 11, audit.EDIT: 40, "/local/fat/14.bin": 12,
+                 f"/local/bake/full-{bits.index(1):03d}.bin": 20}
+        report = audit.dependencies(manifest, sizes, generated="bones")
+        self.assertEqual(report["layers"][1]["bytes"], 20)
+        for bit in audit.BONE_BITS:
+            self.assertEqual(report["layers"][bit]["bytes"], 0)
+            path = f"/local/bake/full-{bits.index(bit):03d}.bin"
+            with self.assertRaises(ValueError):
+                audit.dependencies(manifest, {**sizes, path: 20}, generated="bones")
+        with self.assertRaises(ValueError):
+            audit.dependencies(manifest, sizes, generated=True)
 
     def test_generated_measurement_requires_only_the_expected_omissions(self):
         layers = [{"name": str(bit)} for bit in range(25)]

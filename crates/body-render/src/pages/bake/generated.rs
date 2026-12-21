@@ -7,6 +7,9 @@ use human_assembly::Mesh;
 use human_procedural::{Surface, bone, forefoot, ribs, sternum, tarsals};
 use wgpu::{self as gpu, util::DeviceExt};
 
+#[cfg(feature = "generated-bones")]
+mod extra;
+
 const FOOT: usize = 4;
 const HAND: usize = 5;
 const THORAX: usize = 24;
@@ -23,6 +26,12 @@ impl BakeManifest {
             FOOT => "Foot",
             HAND => "Hand",
             THORAX => "Thorax",
+            #[cfg(feature = "generated-bones")]
+            _ => match extra::label(layer) {
+                Some(label) => label,
+                None => return 0,
+            },
+            #[cfg(not(feature = "generated-bones"))]
             _ => return 0,
         };
         let bit = 1 << layer;
@@ -46,7 +55,15 @@ impl BakeManifest {
     }
 }
 
-fn surfaces(layer: usize) -> Result<Vec<(String, Surface)>, String> {
+// Some generators retain a mix of quads and triangles during edge
+// collapse. Preserve those polygon IDs from the same invocation.
+struct Bone {
+    name: String,
+    surface: Surface,
+    polygons: Option<Vec<u32>>,
+}
+
+fn surfaces(layer: usize) -> Result<Vec<Bone>, String> {
     let mut meshes = match layer {
         FOOT => {
             let mut foot = tarsals::generate();
@@ -59,29 +76,46 @@ fn surfaces(layer: usize) -> Result<Vec<(String, Surface)>, String> {
             chest.extend(sternum::generate());
             chest
         }
+        #[cfg(feature = "generated-bones")]
+        _ => return extra::generate(layer),
+        #[cfg(not(feature = "generated-bones"))]
         _ => return Err("Unsupported generated layer".into()),
     };
     meshes.sort_unstable_by(|a, b| a.0.cmp(&b.0));
-    Ok(meshes)
+    Ok(meshes
+        .into_iter()
+        .map(|(name, surface)| Bone {
+            name,
+            surface,
+            polygons: None,
+        })
+        .collect())
 }
 
 // Build the same material and normal inputs as the baker before any page
 // splits. This keeps a polygon's shading continuous across tessellation
 // diagonals and preserves first-use ordering for the packed vertex stream.
-fn prepare_bone(
-    layer: usize,
-    inventory: &Layer,
-    name: String,
-    surface: Surface,
-) -> Result<Batch, String> {
-    let polygon_indices = match layer {
-        FOOT => (0..surface.triangles.len())
-            .map(|i| (i / 2) as u32)
-            .collect(),
-        HAND => bone::polygon_ids(&name, &surface),
-        THORAX if name == "Sternum" => sternum::polygon_ids(&name, &surface),
-        THORAX => ribs::polygon_ids(&name, &surface),
-        _ => return Err("Unsupported generated bone".into()),
+fn prepare_bone(layer: usize, inventory: &Layer, bone: Bone) -> Result<Batch, String> {
+    let Bone {
+        name,
+        surface,
+        polygons,
+    } = bone;
+    let polygon_indices = if let Some(ids) = polygons {
+        if ids.len() != surface.triangles.len() {
+            return Err("Missing generated polygon groups".into());
+        }
+        ids
+    } else {
+        match layer {
+            FOOT => (0..surface.triangles.len())
+                .map(|i| (i / 2) as u32)
+                .collect(),
+            HAND => bone::polygon_ids(&name, &surface),
+            THORAX if name == "Sternum" => sternum::polygon_ids(&name, &surface),
+            THORAX => ribs::polygon_ids(&name, &surface),
+            _ => return Err("Unsupported generated bone".into()),
+        }
     };
     let polygons = *polygon_indices.last().ok_or("Empty generated bone")? as usize + 1;
     let mesh = Mesh {
@@ -117,19 +151,21 @@ fn pieces(
     inventory: &Layer,
 ) -> Result<Corners<impl ExactSizeIterator<Item = Result<Batch, String>> + '_>, String> {
     let meshes = surfaces(layer)?;
-    let vertices: usize = meshes.iter().map(|(_, s)| s.vertices.len()).sum();
-    let triangles: usize = meshes.iter().map(|(_, s)| s.triangles.len()).sum();
+    let vertices: usize = meshes.iter().map(|s| s.surface.vertices.len()).sum();
+    let triangles: usize = meshes.iter().map(|s| s.surface.triangles.len()).sum();
     if meshes.len() != inventory.meshes
         || vertices != inventory.vertices
         || triangles != inventory.triangles
-        || meshes.windows(2).any(|pair| pair[0].0 == pair[1].0)
+        || meshes.windows(2).any(|pair| pair[0].name == pair[1].name)
         || 24 * vertices + 12 * triangles > LIMIT
     {
         return Err(format!("Generated {} inventory mismatch", inventory.name));
     }
-    Ok(Corners::new(meshes.into_iter().map(
-        move |(name, surface)| prepare_bone(layer, inventory, name, surface),
-    )))
+    Ok(Corners::new(
+        meshes
+            .into_iter()
+            .map(move |bone| prepare_bone(layer, inventory, bone)),
+    ))
 }
 
 struct Corners<I> {
@@ -426,6 +462,7 @@ mod tests {
     #[ignore = "requires private calibrated raw pages"]
     fn generated_layout_matches_both_detail_levels() {
         let mut totals = vec![];
+        let mut failed = Vec::new();
         for lod in [Lod::Viewport, Lod::Full] {
             let m = verified(lod);
             let mut total = 0;
@@ -482,12 +519,17 @@ mod tests {
                     inventory.name,
                     worst * 1000.
                 );
-                assert!(worst < 1e-6);
-                assert!(normals < inventory.vertices / 50 && normal_peak <= 5);
+                if !(worst < 1e-6 && normals < inventory.vertices / 50 && normal_peak <= 5) {
+                    failed.push(format!("{lod:?} {}", inventory.name));
+                }
             }
             totals.push(total);
         }
-        assert_eq!(totals, [44_433_916, 44_433_916]);
+        let expected = 44_433_916;
+        #[cfg(feature = "generated-bones")]
+        let expected = expected + extra::GPU_BYTES;
+        assert_eq!(totals, [expected, expected]);
+        assert!(failed.is_empty(), "Surface precision failure: {failed:?}");
     }
 
     #[test]
@@ -495,7 +537,19 @@ mod tests {
     fn generated_stream_rolls_back_and_renders() {
         let file = fs::File::open(root().join("edit.bin")).unwrap();
         let body = human_assembly::editable::load(file).unwrap();
-        let views = [(FOOT, 4.5, 0.08), (HAND, 2.5, 0.77), (THORAX, 4.5, 1.33)];
+        let views = [
+            (FOOT, 4.5, 0.08),
+            (HAND, 2.5, 0.77),
+            (THORAX, 4.5, 1.33),
+            #[cfg(feature = "generated-bones")]
+            (extra::ARM, 2., 1.1),
+            #[cfg(feature = "generated-bones")]
+            (extra::DENTITION, 9., 1.55),
+            #[cfg(feature = "generated-bones")]
+            (extra::HYOID, 10., 1.5),
+            #[cfg(feature = "generated-bones")]
+            (extra::SHOULDER, 3., 1.40),
+        ];
         let capture = |generate: bool| {
             let manifest = verified(Lod::Viewport);
             let bytes = manifest.0.inventory.geometry_bytes;

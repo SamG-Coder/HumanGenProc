@@ -2,7 +2,8 @@
 //! Geometry remains private. Hand a verified assembly only to a protected viewport.
 
 /// Compact public rest axes in source order for rig export and neutral pose.
-pub const EXPORT_AXES: &str = include_str!(concat!(env!("OUT_DIR"), "/rig-export.csv"));
+// A single static avoids copying the table into every consuming Wasm crate.
+pub static EXPORT_AXES: &str = include_str!(concat!(env!("OUT_DIR"), "/rig-export.csv"));
 
 pub mod beard;
 pub mod editable;

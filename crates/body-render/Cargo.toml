@@ -6,6 +6,7 @@ license = "MIT"
 
 [features]
 generated = []
+generated-bones = ["generated"]
 
 [dependencies]
 human-procedural = { path = "../procedural" }

@@ -37,3 +37,4 @@ jobs:
       - run: cargo test --locked -p human-host --lib
       - run: cargo check --locked --target wasm32-unknown-unknown -p human-host --lib
       - run: cargo check --locked --target wasm32-unknown-unknown -p human-host --lib --features generated
+      - run: cargo check --locked --target wasm32-unknown-unknown -p human-host --lib --features generated-bones

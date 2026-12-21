@@ -33,6 +33,7 @@ MANIFEST = "/local/bake/full.json"
 EDIT = "/local/bake/edit.bin"
 BEARD = "/local/beard/guides.bin"
 GENERATED_BITS = {4: "Foot", 5: "Hand", 24: "Thorax"}
+BONE_BITS = {**GENERATED_BITS, 0: "Arm and forearm", 2: "Dentition", 6: "Hyoid bone", 9: "Shoulder girdle"}
 CHUNK = re.compile(r"/local/bake/full-[0-9]{3}\.bin")
 FAT = re.compile(r"/local/fat/(?:1[3-9]|2[0-9]|3[0-2])\.bin")
 FULL = {"meshes": "2,164", "vertices": "12,471,853", "triangles": "24,886,457",
@@ -104,6 +105,20 @@ def inspect_file(path, body):
     return wasm_sections(body) if path == WASM else {}
 
 
+def exported_axes(source):
+    rows = csv.reader(source.decode("utf-8").splitlines())
+    return "".join(",".join(row[:3] + row[4:10]) + "\n" for row in rows).encode()
+
+
+def check_generated_tables(files):
+    """The GLB and neutral pose must share the same rig in the measured build."""
+    allowed = len(exported_axes((ROOT / RIG).read_bytes()))
+    total = sum(sum(file.get("embeddedTables", {}).values()) for file in files.values())
+    require(total <= allowed, "Extra embedded model data in the generated application")
+    require(all(name == RIG for file in files.values() for name in file.get("embeddedTables", {})),
+            "Unexpected embedded source table in the generated application")
+
+
 def embedded_tables(body):
     hits = {}
     for name in TABLES:
@@ -112,8 +127,7 @@ def embedded_tables(body):
         if name == RIG:
             # The offline GLB export retains the hierarchy and coordinates
             # in plain CSV. Attribute those bytes to the original rig too.
-            rows = csv.reader(source.decode("utf-8").splitlines())
-            tables.add("".join(",".join(row[:3] + row[4:10]) + "\n" for row in rows).encode())
+            tables.add(exported_axes(source))
         count = sum(body.count(data) * len(data) for table in tables
                     for data in {table, table.replace(b"\n", b"\r\n")})
         if count:
@@ -126,6 +140,7 @@ def dependencies(manifest, sizes, generated=False):
     require(manifest["lod"] == "full", "Wrong detail manifest")
     layers = [{"name": " ".join(row["name"].split()), "files": [], "bytes": 0}
               for row in manifest["inventory"]["layers"]]
+    expected = BONE_BITS if generated == "bones" else GENERATED_BITS
     seen, generated_bits = set(), set()
     for i, chunk in enumerate(manifest["chunks"]):
         path = f"/local/bake/full-{i:03}.bin"
@@ -133,8 +148,8 @@ def dependencies(manifest, sizes, generated=False):
         require(len(ids) == 1, f"Cannot assign a mixed or empty chunk to one layer {path}")
         bit = ids.pop()
         require(0 <= bit < len(layers), f"Invalid layer in {path}")
-        if generated and bit in GENERATED_BITS:
-            require(layers[bit]["name"] == GENERATED_BITS[bit], f"Unexpected generated layer {bit}")
+        if generated and bit in expected:
+            require(layers[bit]["name"] == expected[bit], f"Unexpected generated layer {bit}")
             require(path not in sizes, f"Generated layer requested {path}")
             layers[bit].setdefault("omittedFiles", []).append(path)
             generated_bits.add(bit)
@@ -145,7 +160,7 @@ def dependencies(manifest, sizes, generated=False):
         seen.add(path)
     require(seen == {p for p in sizes if CHUNK.fullmatch(p)}, "Unlisted Full chunk")
     if generated:
-        require(generated_bits == GENERATED_BITS.keys(), "Missing generated layer in manifest")
+        require(generated_bits == expected.keys(), "Missing generated layer in manifest")
         require(BEARD not in sizes, "Generated groom requested the beard pack")
         require({MANIFEST, EDIT, "/local/fat/14.bin"} <= sizes.keys(), "Missing generated studio input")
     shared = {p: n for p, n in sizes.items() if p not in seen}
@@ -202,6 +217,8 @@ class Traffic:
         report["appBytes"] = sum(file["bytes"] for file in files.values())
         report["embeddedTableBytesWithinApp"] = sum(sum(file.get("embeddedTables", {}).values())
                                                     for file in files.values())
+        if self.generated:
+            check_generated_tables(files)
 
     def summarize(self, report):
         startup, edits = Counter(), Counter()
@@ -371,11 +388,14 @@ def main():
     require(__debug__, "Run without -O to retain browser assertions")
     parser = browser_parser(__doc__)
     parser.add_argument("--measure", action="store_true", help="Allow online baseline model requests for accounting")
-    parser.add_argument("--generated", action="store_true",
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--generated-bones", dest="generated", action="store_const", const="bones",
+                      help="With --measure, require the extended set of source-generated bone layers")
+    mode.add_argument("--generated", action="store_true",
                         help="With --measure, require generated Foot, Hand, Thorax and beard omissions")
     args = parser.parse_args()
     if args.generated and not args.measure:
-        parser.error("--generated requires --measure")
+        parser.error("Generated profiles require --measure")
     with studio_url(args.url) as url, sync_playwright() as pw:
         browser = pw.chromium.launch(channel=args.channel, headless=True)
         try:
