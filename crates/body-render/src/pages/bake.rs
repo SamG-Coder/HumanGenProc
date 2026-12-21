@@ -298,24 +298,7 @@ impl Renderer {
     /// Never block the main thread on a 16 MiB scalar WebAssembly hash.
     #[cfg(target_arch = "wasm32")]
     pub async fn upload_baked(&mut self, i: usize, bytes: &[u8]) -> Result<(), String> {
-        use wasm_bindgen_futures::JsFuture;
-        let subtle = web_sys::window()
-            .ok_or("Missing window")?
-            .crypto()
-            .map_err(|_| "Missing browser crypto")?
-            .subtle();
-        let task = subtle
-            .digest_with_str_and_u8_array("SHA-256", bytes)
-            .map_err(|_| "Could not verify static geometry")?;
-        let result = JsFuture::from(task)
-            .await
-            .map_err(|_| "Could not verify static geometry")?;
-        let hash = js_sys::Uint8Array::new(&result).to_vec();
-        let mut hex = String::with_capacity(64);
-        for byte in hash {
-            use std::fmt::Write;
-            write!(hex, "{byte:02x}").expect("String write");
-        }
+        let hex = human_assembly::browser_digest(bytes).await?;
         self.upload_checked(i, bytes, &hex)
     }
 

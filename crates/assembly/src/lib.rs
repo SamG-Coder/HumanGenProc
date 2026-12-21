@@ -11,6 +11,31 @@ use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 use std::io::Read;
 
+/// Use the browser's native SHA-256 for the same large contiguous inputs
+/// verified by sha2 on native builds. The caller supplies the trusted pin.
+#[cfg(target_arch = "wasm32")]
+pub async fn browser_digest(bytes: &[u8]) -> Result<String, String> {
+    use wasm_bindgen_futures::JsFuture;
+    let subtle = web_sys::window()
+        .ok_or("Missing window")?
+        .crypto()
+        .map_err(|_| "Missing browser crypto")?
+        .subtle();
+    let task = subtle
+        .digest_with_str_and_u8_array("SHA-256", bytes)
+        .map_err(|_| "Could not verify anatomy")?;
+    let result = JsFuture::from(task)
+        .await
+        .map_err(|_| "Could not verify anatomy")?;
+    let hash = js_sys::Uint8Array::new(&result).to_vec();
+    let mut hex = String::with_capacity(64);
+    for byte in hash {
+        use std::fmt::Write;
+        write!(hex, "{byte:02x}").expect("String write");
+    }
+    Ok(hex)
+}
+
 #[derive(Debug)]
 pub struct Assembly {
     /// Optional, digest-checked Blender shader point samples for T09.

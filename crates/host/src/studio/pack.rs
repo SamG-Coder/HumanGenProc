@@ -141,7 +141,9 @@ pub(super) async fn open(
     progress("Loading skin, body composition and hair", 0.1);
     let mut edit = binary(signal, "bake/edit.bin", editable::SIZE).await?;
     editable::restore(&mut edit)?;
-    let mut presets = states::Presets::from_editable(editable::load(&edit[..])?)?;
+    let body = editable::load_browser(&edit).await?;
+    check(signal)?;
+    let mut presets = states::Presets::from_editable(body)?;
     drop(edit);
     let beard = binary(signal, "beard/guides.bin", beard::SIZE).await?;
     let delta = changes(signal, key).await?;

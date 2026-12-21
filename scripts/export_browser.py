@@ -58,6 +58,27 @@ def exercise(page, url):
     assert page.is_visible("#gate") and page.is_hidden("#studio") and page.is_hidden("#exportMenu")
     assert not page.is_checked("#age") and page.is_disabled("#continue")
     assert [path for path in gets if path.startswith("/local/")] == ["/local/bake/full.json"]
+    # Force a mismatch on the restored 59.7 MB editable body. The host
+    # must stop before fixed geometry, even if the wire checksum passed.
+    gets.clear()
+    page.evaluate("""() => {
+      const digest = SubtleCrypto.prototype.digest;
+      SubtleCrypto.prototype.digest = function(algorithm, input) {
+        if (input.byteLength === 59703130) {
+          SubtleCrypto.prototype.digest = digest;
+          return Promise.resolve(new ArrayBuffer(32));
+        }
+        return digest.call(this, algorithm, input);
+      };
+    }""")
+    page.check("#age")
+    page.click("#continue")
+    page.wait_for_selector("#entryStatus.error")
+    assert page.is_visible("#gate") and page.is_hidden("#studio") and page.is_hidden("#exportMenu")
+    assert not page.is_checked("#age") and page.is_disabled("#continue")
+    assert {path for path in gets if path.startswith("/local/")} == {
+        "/local/bake/full.json", "/local/bake/edit.bin"
+    }
     gets.clear()
     page.check("#age")
     page.click("#continue")

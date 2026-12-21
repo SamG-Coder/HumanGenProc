@@ -946,9 +946,12 @@ name = "human-assembly"
 version = "0.1.0"
 dependencies = [
  "bytemuck",
+ "js-sys",
  "serde",
  "serde_json",
  "sha2",
+ "wasm-bindgen-futures",
+ "web-sys",
 ]
 
 [[package]]
@@ -971,13 +974,10 @@ dependencies = [
  "glam",
  "human-assembly",
  "human-skin",
- "js-sys",
  "pollster 1.0.3",
  "serde",
  "serde_json",
  "sha2",
- "wasm-bindgen",
- "wasm-bindgen-futures",
  "web-sys",
  "wgpu",
 ]

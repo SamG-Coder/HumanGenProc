@@ -244,9 +244,21 @@ pub fn bake(body: &Assembly, mut out: impl Write) -> Result<(), String> {
     check_digest(digest)
 }
 
-struct Input<R> {
+struct DigestReader<R> {
     source: R,
     digest: Sha256,
+}
+
+impl<R: Read> Read for DigestReader<R> {
+    fn read(&mut self, dst: &mut [u8]) -> std::io::Result<usize> {
+        let n = self.source.read(dst)?;
+        self.digest.update(&dst[..n]);
+        Ok(n)
+    }
+}
+
+struct Input<R> {
+    source: R,
 }
 
 impl<R: Read> Input<R> {
@@ -254,7 +266,6 @@ impl<R: Read> Input<R> {
         self.source
             .read_exact(data)
             .map_err(|e| format!("Editable stream: {e}"))?;
-        self.digest.update(&*data);
         Ok(())
     }
 
@@ -285,10 +296,27 @@ impl<R: Read> Input<R> {
 /// topology, material references, skin anchors, radii and coordinates before
 /// exposing any decoded arrays to the caller.
 pub fn load(input: impl Read) -> Result<Assembly, String> {
-    let mut s = Input {
+    let mut reader = DigestReader {
         source: input,
         digest: Sha256::new(),
     };
+    let body = parse(&mut reader)?;
+    check_digest(reader.digest)?;
+    Ok(body)
+}
+
+/// Validate the entire immutable, reconstructed buffer before interpreting
+/// a single count. Keep the synchronous stream entry point for native callers.
+#[cfg(target_arch = "wasm32")]
+pub async fn load_browser(bytes: &[u8]) -> Result<Assembly, String> {
+    if bytes.len() != SIZE || crate::browser_digest(bytes).await? != SHA256 {
+        return Err("Unrecognised editable body digest".into());
+    }
+    parse(bytes)
+}
+
+fn parse(source: impl Read) -> Result<Assembly, String> {
+    let mut s = Input { source };
     let mut magic = [0; 8];
     s.read(&mut magic)?;
     if magic != *MAGIC {
@@ -333,7 +361,6 @@ pub fn load(input: impl Read) -> Result<Assembly, String> {
     if s.source.read(&mut [0]).map_err(|e| e.to_string())? != 0 {
         return Err("Trailing editable data".into());
     }
-    check_digest(s.digest)?;
     Ok(Assembly {
         meshes,
         hair,
