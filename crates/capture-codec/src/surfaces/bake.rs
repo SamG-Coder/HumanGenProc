@@ -48,7 +48,6 @@ fn encode_controls(
     for lane in lanes.chunks_exact(lanes.len() / 12) {
         write_plane(lane, frame);
     }
-    let predicted = subdivision::generate(&control, faces, points.len())?;
     stats.parent_faces += faces.len();
     stats.controls += coordinates.len() / 12;
     let mut generated = vec![false; points.len()];
@@ -58,7 +57,7 @@ fn encode_controls(
         }
     }
     stats.generated_vertices += generated.into_iter().filter(|&v| v).count();
-    Ok(predicted)
+    Ok(control)
 }
 
 fn page(
@@ -113,10 +112,17 @@ fn page(
         }
     }
     if let Some((program, faces)) = patches {
+        if grain::present(&rows) {
+            flags |= GRAIN;
+        }
         frame.push(SUBDIVIDE | flags);
         stats.index_bytes += program.len();
         frame.extend_from_slice(&program);
-        let predicted = encode_controls(frame, &faces, &source, stats)?;
+        let control = encode_controls(frame, &faces, &source, stats)?;
+        let predicted = subdivision::generate(&control, &faces, n)?;
+        if flags & GRAIN != 0 {
+            grain::transform(&mut rows, &control, &faces, &mut lanes[..n]);
+        }
         correct(&mut rows, &predicted, true);
         pack_vertex::<0, true>(&rows, &mut lanes, material);
     } else {

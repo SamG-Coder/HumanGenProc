@@ -13,6 +13,8 @@ pub(super) const MAGIC: &[u8; 8] = b"HGPMES02";
 const BONE: u8 = 0x80;
 const MATERIAL: u8 = 0x40;
 const COMPACT: u8 = 0x20;
+// Interpolate tissue rest coordinates from the subdivision control cage.
+const GRAIN: u8 = 0x10;
 
 // Fully generated pages carry only colour coordinate, hue correction
 // and profile. Four other channels are invariant across such pages.
@@ -34,6 +36,7 @@ fn vertex_planes(src: &mut &[u8], scratch: &mut [u8], compact: bool) -> Result<(
     Ok(())
 }
 mod adjacency;
+mod grain;
 const SUBDIVIDE: u8 = 1;
 const ADJOIN: u8 = 3;
 type Point = [f32; 3];
@@ -104,7 +107,7 @@ fn decode_controls(
             }
         }
     }
-    subdivision::generate(&control, faces, count)
+    Ok(control)
 }
 
 pub(super) fn decode(mut src: &[u8], size: usize, legacy: bool) -> Result<Vec<u8>, String> {
@@ -129,23 +132,32 @@ pub(super) fn decode(mut src: &[u8], size: usize, legacy: bool) -> Result<Vec<u8
             scratch.resize(nv.max(ni), 0);
         }
         let tag = take(&mut src, 1)?[0];
-        let mode = tag & !(BONE | MATERIAL | COMPACT);
+        let mode = tag & !(BONE | MATERIAL | COMPACT | GRAIN);
         let compact = tag & COMPACT != 0;
         let rigid = tag & BONE != 0;
         let material = tag & MATERIAL != 0;
+        let has_grain = tag & GRAIN != 0;
         if (compact && !material)
             || (legacy && (mode != tag || mode == ADJOIN))
             || (rigid && mode == SUBDIVIDE)
+            || (has_grain && (mode != SUBDIVIDE || compact))
         {
             return Err("Invalid surface program flags".into());
         }
         match mode {
             SUBDIVIDE => {
                 let faces = patches::decode(&mut src, indices, count)?;
-                let predicted = decode_controls(&mut src, &mut scratch, &faces, count)?;
+                let control = decode_controls(&mut src, &mut scratch, &faces, count)?;
+                let predicted = subdivision::generate(&control, &faces, count)?;
                 vertex_planes(&mut src, &mut scratch[..nv], compact)?;
                 unpack_vertex::<0, true>(&scratch[..nv], vertices, material);
                 correct(vertices, &predicted, false);
+                if has_grain {
+                    if !grain::present(vertices) {
+                        return Err("Grain program has no shader vertices".into());
+                    }
+                    grain::transform(vertices, &control, &faces, &mut scratch[..count]);
+                }
             }
             HIGH_WATER | QUADS | ADJOIN => {
                 if mode == ADJOIN {
