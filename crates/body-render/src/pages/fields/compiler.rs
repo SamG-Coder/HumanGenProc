@@ -1,6 +1,6 @@
 //! One-time calibration. Full Blender normal tables
 //! are never copied into a distribution. The fitter visits one mesh at a time.
-use super::super::limbus::predict as limbus;
+use super::super::{grain, limbus::predict as limbus};
 use super::*;
 use human_assembly::states;
 use serde::{Deserialize, Serialize};
@@ -91,14 +91,31 @@ fn corrections(
 }
 
 impl SurfaceFields {
-    /// Runtime materials use a small per-mesh coordinate transform. Neither
-    /// measured normal fields nor surface colour tables enter this program.
+    /// Fit texture orientations directly from the verified base tissue samples.
     pub fn procedural(body: &Assembly) -> Result<Self, String> {
+        let (frames, _) = grain::calibrate(body)?;
+        Self::with_frames(body, frames)
+    }
+
+    /// Compile one byte per rest mesh in assembly order. The low three bits
+    /// reverse the corresponding principal axes. World and fan frames use zero.
+    pub fn grain_signs(body: &Assembly) -> Result<Vec<u8>, String> {
+        let (_, signs) = grain::calibrate(body)?;
+        Ok(signs)
+    }
+
+    /// Rebuild the frames from the rest controls and authenticated orientation
+    /// bytes alone. The caller verifies the calibration archive before use.
+    pub fn from_grain_signs(body: &Assembly, signs: &[u8]) -> Result<Self, String> {
+        Self::with_frames(body, grain::restore(body, signs)?)
+    }
+
+    fn with_frames(body: &Assembly, frames: Vec<[[f32; 4]; 4]>) -> Result<Self, String> {
         Ok(Self {
             fixed: vec![Vec::new(); body.meshes.len()],
             editable: vec![Corrections::default(); 21],
             limbus: limbus(body)?,
-            frames: super::super::grain::frames(body)?,
+            frames,
             cages: body
                 .meshes
                 .iter()
@@ -232,5 +249,61 @@ impl SurfaceFields {
             frames: Vec::new(),
             cages: Vec::new(),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    #[test]
+    #[ignore = "requires the original private assembly and tissue samples"]
+    fn grain_signs_reproduce_all_frames_without_tissue_samples() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.local");
+        let mut body = human_assembly::load_reader(
+            &fs::read_to_string(root.join("assembly/manifest.json")).unwrap(),
+            File::open(root.join("assembly/data.bin")).unwrap(),
+        )
+        .unwrap();
+        body.tissue_attributes = Some(fs::read(root.join("tissue/attributes.bin")).unwrap());
+        let expected = SurfaceFields::procedural(&body).unwrap();
+        let mut signs = SurfaceFields::grain_signs(&body).unwrap();
+        assert_eq!(signs.len(), 2164);
+        assert!(signs.iter().all(|&v| v < 8));
+        body.tissue_attributes.as_mut().unwrap().push(0);
+        assert!(SurfaceFields::grain_signs(&body).is_err());
+        body.tissue_attributes.as_mut().unwrap().truncate(16);
+        assert!(SurfaceFields::grain_signs(&body).is_err());
+        body.tissue_attributes = None;
+        assert!(SurfaceFields::grain_signs(&body).is_err());
+        let restored = SurfaceFields::from_grain_signs(&body, &signs).unwrap();
+        assert_eq!(restored.limbus, expected.limbus);
+        assert_eq!(restored.cages, expected.cages);
+        assert_eq!(restored.editable, expected.editable);
+        assert_eq!(restored.fixed, expected.fixed);
+        assert_eq!(restored.frames, expected.frames);
+        // The serialized table in both original revision 3 manifests.
+        let bytes = serde_json::to_vec(&restored.frames).unwrap();
+        assert_eq!(
+            format!("{:x}", Sha256::digest(bytes)),
+            "1770014840350680fb4b244593f72d4043c8398ea5ad0de14a343d30daedb9c9"
+        );
+        assert!(SurfaceFields::from_grain_signs(&body, &signs[1..]).is_err());
+        signs.push(0);
+        assert!(SurfaceFields::from_grain_signs(&body, &signs).is_err());
+        signs.pop();
+        for (kind, invalid) in [(0., 1), (1., 8), (2., 1)] {
+            let id = restored
+                .frames
+                .iter()
+                .position(|f| f[3][0] == kind)
+                .unwrap();
+            let old = std::mem::replace(&mut signs[id], invalid);
+            assert!(SurfaceFields::from_grain_signs(&body, &signs).is_err());
+            signs[id] = old;
+        }
+        body.meshes[0].original_vertices += 1;
+        assert!(SurfaceFields::from_grain_signs(&body, &signs).is_err());
     }
 }

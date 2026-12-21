@@ -86,7 +86,14 @@ pub fn bake_with_fields(
     if cfg!(target_endian = "big") {
         return Err("Static anatomy must be baked on a little-endian machine".into());
     }
-    lod.validate(body)?;
+    let procedural = source.is_some_and(|s| !s.frames.is_empty());
+    if procedural {
+        // Fixed colours come from shader programs and constants. Editable
+        // materials are validated in their own pinned stream.
+        lod.validate_topology(body)?;
+    } else {
+        lod.validate(body)?;
+    }
     let names = layer_names(body);
     if body.state_key().is_some() || names.len() != 25 || body.hair.len() != 22 {
         return Err("Expected the original rest assembly".into());
@@ -154,7 +161,6 @@ pub fn bake_with_fields(
             }
         })
         .collect();
-    let procedural = source.is_some_and(|s| !s.frames.is_empty());
     let manifest = Document {
         version: if procedural {
             PROCEDURAL_VERSION

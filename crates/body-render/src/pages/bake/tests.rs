@@ -173,7 +173,10 @@ fn baked_matches_cold_layers_masks_and_composition() {
         legacy_ribbons(&mut reference, &body);
         drop(body);
         let sparse = editable::load(pack.as_slice()).unwrap();
-        assert!(super::super::upload(&reference.device, &sparse).is_err());
+        assert!(
+            super::super::build_pages(&reference.device, &sparse, None, &reference.display)
+                .is_err()
+        );
         let mut presets = states::Presets::from_editable(sparse).unwrap();
         let (sparse, _) = presets.stage("", &[], &[]).unwrap();
         let start = Instant::now();

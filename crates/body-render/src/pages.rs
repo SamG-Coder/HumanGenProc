@@ -168,10 +168,6 @@ impl Display {
     }
 }
 
-pub fn upload(device: &gpu::Device, body: &Assembly) -> Result<Vec<Page>, String> {
-    build_pages(device, body, None, &Display::default())
-}
-
 impl crate::Renderer {
     /// Switch between rest and fat captures of the same detail level only.
     /// Callers must retain all mesh metadata, plus geometry for the four

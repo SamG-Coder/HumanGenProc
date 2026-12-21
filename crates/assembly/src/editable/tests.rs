@@ -18,7 +18,8 @@ fn rejects_unknown_and_truncated_packs() {
 fn driver_corrections_are_versioned() {
     assert!(!has_driver_corrections(b"HGPEDR01").unwrap());
     assert!(has_driver_corrections(b"HGPEDR02").unwrap());
-    assert!(has_driver_corrections(b"HGPEDR03").is_err());
+    assert!(has_driver_corrections(b"HGPEDR03").unwrap());
+    assert!(has_driver_corrections(b"HGPEDR04").is_err());
     assert!(has_driver_corrections(MAGIC).is_err());
 }
 
@@ -115,9 +116,19 @@ fn editable_matches_full_assembly() {
             .iter()
             .filter(|(_, _, k)| *k == RecipeField::Correction)
             .count(),
-        4
+        42
     );
     let original = packed.clone();
+    let mut controls = skin_controls(&source).unwrap();
+    {
+        let plain = fresh();
+        let mut rebuilt = Vec::with_capacity(SIZE);
+        bake_with_controls(&plain, &controls, &mut rebuilt).unwrap();
+        assert!(rebuilt == original);
+        controls[31] ^= 1;
+        assert!(bake_with_controls(&plain, &controls, std::io::sink()).is_err());
+        assert!(bake_with_controls(&plain, &[], std::io::sink()).is_err());
+    }
     restore(&mut packed).unwrap();
     assert!(packed == original);
     // Rebuild the previous wire representation independently. Its pinned
@@ -131,6 +142,16 @@ fn editable_matches_full_assembly() {
     );
     restore(&mut packed).unwrap();
     assert!(packed == original);
+    generate::transform(&mut packed, true).unwrap();
+    texture::transform(&mut packed, true).unwrap();
+    transform_drivers(&mut packed, true).unwrap();
+    packed[..8].copy_from_slice(DRIVER_RECIPE);
+    assert_eq!(
+        format!("{:x}", Sha256::digest(&packed)),
+        "436f3e588c3ef20af4b6cb1d80b9af8ae8847715fe0570c47ef2373a7294ac54"
+    );
+    restore(&mut packed).unwrap();
+    assert!(packed == original);
     let start = Instant::now();
     encode_recipe(&mut packed).unwrap();
     println!("recipe bake {:?}", start.elapsed());
@@ -139,7 +160,7 @@ fn editable_matches_full_assembly() {
     // packs. Pin the predictor's wire output separately from the source.
     assert_eq!(
         format!("{:x}", Sha256::digest(&packed)),
-        "436f3e588c3ef20af4b6cb1d80b9af8ae8847715fe0570c47ef2373a7294ac54"
+        "b2fb52c9439f24a1b8f66c5056a61cf1e04745c501b427ef3e1ed8633092fad1"
     );
     assert!(
         packed[texture::START + 2 * texture::TRIPLES..]

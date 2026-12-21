@@ -172,9 +172,16 @@ fn adipose(
 // one constant byte each and preserve the pinned field offsets.
 pub(super) fn transform(bytes: &mut [u8], encode: bool) -> Result<(), String> {
     let ids = generate::retained(bytes)?;
-    let (skin, tissue) = bytes[START..].split_at_mut(SKIN_BYTES);
+    apply(&mut bytes[START..], &ids, encode)
+}
+
+pub(super) fn apply(data: &mut [u8], ids: &[usize], encode: bool) -> Result<(), String> {
+    if data.len() != SKIN_BYTES + TISSUE_BYTES || ids.len() != SHELL {
+        return Err("Incorrect material fields".into());
+    }
+    let (skin, tissue) = data.split_at_mut(SKIN_BYTES);
     if encode {
-        adipose(skin.as_chunks::<44>().0, tissue, &ids, true)?;
+        adipose(skin.as_chunks::<44>().0, tissue, ids, true)?;
     } else {
         if skin[2 * TRIPLES..]
             .iter()
@@ -216,7 +223,7 @@ pub(super) fn transform(bytes: &mut [u8], encode: bool) -> Result<(), String> {
     }
     tissue[..2 * TRIPLES].fill(0);
     if !encode {
-        adipose(skin.as_chunks::<44>().0, tissue, &ids, false)?;
+        adipose(skin.as_chunks::<44>().0, tissue, ids, false)?;
     }
     Ok(())
 }

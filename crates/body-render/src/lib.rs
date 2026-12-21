@@ -32,7 +32,7 @@ impl Lod {
         }
     }
 
-    fn validate(self, body: &Assembly) -> Result<(), String> {
+    fn validate_topology(self, body: &Assembly) -> Result<(), String> {
         let mut counts = (0, 0, 0);
         for mesh in &body.meshes {
             counts.0 += mesh.vertices.len();
@@ -45,6 +45,11 @@ impl Lod {
                 self.topology()
             ));
         }
+        Ok(())
+    }
+
+    fn validate(self, body: &Assembly) -> Result<(), String> {
+        self.validate_topology(body)?;
         if body.skin_attributes.is_none()
             || body.tissue_attributes.is_none()
             || (self == Self::Full && body.render_tissue_attributes.is_none())
@@ -341,7 +346,7 @@ impl Renderer {
         let pages = if loading.is_some() {
             pages::build_pages(&device, body, Some(&[]), &display)?
         } else {
-            pages::upload(&device, body)?
+            pages::build_pages(&device, body, None, &display)?
         };
         let targets = Targets::new(&device, width, height, format);
         Ok(Self {
@@ -376,7 +381,7 @@ impl Renderer {
         self.loading = None;
         self.display = pages::Display::default();
         self.pages.clear();
-        self.pages = pages::upload(&self.device, body)?;
+        self.pages = pages::build_pages(&self.device, body, None, &self.display)?;
         Ok(self)
     }
 

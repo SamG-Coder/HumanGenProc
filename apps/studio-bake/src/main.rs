@@ -1,5 +1,6 @@
 //! Build a private, read-only web distribution. No original DCC tooling
 //! or study folders are needed after the initial source pack was verified.
+mod materials;
 use human_assembly::{beard, editable, load_reader, quality, states};
 use human_body_render::{BakeManifest, Lod, SurfaceFields, bake_with_fields};
 use human_capture_codec::{ControlPoints, Kind, PageStats, Segment, decode, encode, encode_pages};
@@ -205,23 +206,18 @@ fn bake(source: &mut Source, output: &Path, audit: bool, mode: BakeMode) -> Resu
     fs::create_dir(&dest)?;
     let manifest = String::from_utf8(read(source, "manifest.json", 4 << 20)?)?;
     let mut body = load_reader(&manifest, source.by_name("data.bin")?)?;
-    body.skin_attributes = Some(
-        verified(
-            source,
-            "skin/attributes.bin",
-            5_927_196,
-            "fdfc88cf6f722bccc81784ecf907da4944b19103e8320f3b5813656ffea3d7ef",
-        )?
-        .into(),
-    );
-    body.tissue_attributes = Some(verified(
-        source,
-        "tissue/attributes.bin",
-        26_697_567,
-        "d0c3dd8d427b64bf04f49d191613ddcc96af7899384ecea8e9a6b45d3b3bd934",
-    )?);
+    let procedural = matches!(mode, BakeMode::Procedural | BakeMode::Calibrated(_));
     let mut raw = Vec::with_capacity(editable::SIZE);
-    editable::bake(&body, &mut raw)?;
+    let signs = if source.comment() == materials::REVISION.as_bytes() {
+        if !procedural {
+            return Err("Sampled reference builds require the original archive".into());
+        }
+        Some(materials::restore(source, &body, &mut raw)?)
+    } else {
+        materials::reference(source, &mut body)?;
+        editable::bake(&body, &mut raw)?;
+        None
+    };
     if audit {
         fs::write(dest.join("edit.bin"), &raw)?;
     } else {
@@ -292,16 +288,25 @@ fn bake(source: &mut Source, output: &Path, audit: bool, mode: BakeMode) -> Resu
     }
     pack.finish()?;
     drop(presets);
+    let program = || match signs.as_deref() {
+        Some(s) => SurfaceFields::from_grain_signs(&body, s),
+        None => SurfaceFields::procedural(&body),
+    };
     let fields = match mode {
         BakeMode::Reference(path) => Some(measurements(&body, &path)?),
         BakeMode::Legacy => None,
-        BakeMode::Procedural => Some(SurfaceFields::procedural(&body)?),
+        BakeMode::Procedural => Some(program()?),
         BakeMode::Calibrated(path) => {
-            let mut program = SurfaceFields::procedural(&body)?;
+            let mut program = program()?;
             program.calibrate_normals(&body, &measurements(&body, &path)?)?;
             Some(program)
         }
     };
+    if procedural {
+        // Enforce the same shader-only path for both archive formats.
+        body.skin_attributes = None;
+        body.tissue_attributes = None;
+    }
     fixed(
         &body,
         Lod::Viewport,
@@ -333,12 +338,14 @@ fn bake(source: &mut Source, output: &Path, audit: bool, mode: BakeMode) -> Resu
         source.by_name("quality_mesh/render.bin")?,
         None,
     )?;
-    body.render_tissue_attributes = Some(verified(
-        source,
-        "tissue/render.bin",
-        38_444_223,
-        "c8e8cfd7aac7175a003be6af0901d17e122223b62e8ef135990abc67a1748d3d",
-    )?);
+    if !procedural {
+        body.render_tissue_attributes = Some(verified(
+            source,
+            "tissue/render.bin",
+            38_444_223,
+            "c8e8cfd7aac7175a003be6af0901d17e122223b62e8ef135990abc67a1748d3d",
+        )?);
+    }
     let mut controls = ControlPoints::new();
     for (id, points) in original {
         let mesh = &body.meshes[id];
@@ -410,8 +417,17 @@ fn install_web(root: &Path) -> Result<()> {
 
 fn main() -> Result<()> {
     let mut args = std::env::args_os().skip(1);
-    let usage = "Usage: human-studio-bake <original-model.hgp> <new-output-directory> [--raw] [--legacy | --surface-fields FILE | --calibrate-normals FILE]\n       human-studio-bake --compile-fields <original-model.hgp> <measurements-dir> <new-file>";
+    let usage = "Usage: human-studio-bake <original-model.hgp> <new-output-directory> [--raw] [--legacy | --surface-fields FILE | --calibrate-normals FILE]\n       human-studio-bake --compile-fields <original-model.hgp> <measurements-dir> <new-file>\n       human-studio-bake --compile-materials <original-model.hgp> <new-controls.hgp>";
     let input = args.next().ok_or(usage)?;
+    if input == "--compile-materials" {
+        let original = args.next().ok_or(usage)?;
+        let output = args.next().ok_or(usage)?;
+        if args.next().is_some() {
+            return Err(usage.into());
+        }
+        let mut source = ZipArchive::new(File::open(original)?)?;
+        return materials::compile(&mut source, Path::new(&output));
+    }
     if input == "--compile-fields" {
         let original = args.next().ok_or(usage)?;
         let measurements = args.next().ok_or(usage)?;
@@ -459,7 +475,7 @@ fn main() -> Result<()> {
     }
     let output = Path::new(&output);
     let mut source = ZipArchive::new(File::open(input)?)?;
-    if source.comment() != b"HumanGenProc/1" {
+    if source.comment() != b"HumanGenProc/1" && source.comment() != materials::REVISION.as_bytes() {
         return Err("Unknown source archive".into());
     }
     // Never overwrite an installed studio or modify the source pack.

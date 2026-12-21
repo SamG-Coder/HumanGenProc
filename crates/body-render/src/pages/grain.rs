@@ -68,16 +68,16 @@ fn principal_axes(points: &[DVec3], centre: DVec3) -> [DVec3; 3] {
     order.map(|i| axes[i])
 }
 
+fn axis_signs(code: u8) -> DVec3 {
+    DVec3::from_array(std::array::from_fn(|i| {
+        if code & (1 << i) == 0 { 1. } else { -1. }
+    }))
+}
+
 // The eigenvectors are unoriented. Select just their three signs using a
 // deterministic set of reference colours. The fine strand term multiplies
 // all channels, so project out its gain before comparing the colour ramps.
-fn orient(
-    points: &[DVec3],
-    origin: DVec3,
-    axes: [DVec3; 3],
-    rgb: &[u8],
-    muscle: bool,
-) -> [DVec3; 3] {
+fn orient(points: &[DVec3], origin: DVec3, axes: [DVec3; 3], rgb: &[u8], muscle: bool) -> u8 {
     let (lo, hi) = if muscle {
         (
             DVec3::new(0.130136475, 0.008568126, 0.01850022),
@@ -90,27 +90,21 @@ fn orient(
         )
     };
     let mut errors = [0.; 8];
-    let signs = |n: usize| {
-        DVec3::from_array(std::array::from_fn(|i| {
-            if n & (1 << i) == 0 { 1. } else { -1. }
-        }))
-    };
     let count = points.len().min(48);
     for n in 0..count {
         let i = (n * points.len()) / count;
         let q = DVec3::from_array(axes.map(|axis| axis.dot(points[i] - origin)));
         let target = DVec3::from_array(std::array::from_fn(|j| f64::from(rgb[3 * i + j]) / 255.));
         for (k, error) in errors.iter_mut().enumerate() {
-            let value = tissue_grain((q * signs(k)).as_vec3().to_array());
+            let value = tissue_grain((q * axis_signs(k as u8)).as_vec3().to_array());
             let colour = lo.lerp(hi, ((value as f64 - 0.15) / 0.70).clamp(0., 1.));
             let gain = (target.dot(colour) / colour.length_squared()).clamp(0.73, 1.);
             *error += (colour * gain - target).length_squared();
         }
     }
-    let best = (0..8)
+    (0..8)
         .min_by(|&a, &b| errors[a].total_cmp(&errors[b]))
-        .unwrap();
-    std::array::from_fn(|i| axes[i] * signs(best)[i])
+        .unwrap() as u8
 }
 
 // The broad fan muscles converge on the mean of the most distal six
@@ -133,10 +127,21 @@ fn fan(points: &[DVec3], centre: DVec3, pectoral: bool) -> Result<Frame, String>
     Ok(frame([e, e.cross(v), v], tip + v * 32., 2.))
 }
 
-fn for_mesh(mesh: &Mesh, colours: &[u8]) -> Result<Frame, String> {
+enum Orientation<'a> {
+    Samples(&'a [u8]),
+    Signs(u8),
+}
+
+fn for_mesh(mesh: &Mesh, orientation: Orientation<'_>) -> Result<(Frame, u8), String> {
+    let unambiguous = |frame| {
+        if matches!(orientation, Orientation::Signs(1..)) {
+            return Err(format!("Unexpected grain signs on {}", mesh.name));
+        }
+        Ok((frame, 0))
+    };
     let muscle_layer = mesh.layer.starts_with("T04 ");
     if !muscle_layer && !mesh.layer.starts_with("T03 ") {
-        return Ok(WORLD);
+        return unambiguous(WORLD);
     }
     let name = mesh.name.to_ascii_lowercase();
     // The neck remeshes kept Cartesian coordinates. The small draped tarsal
@@ -147,7 +152,7 @@ fn for_mesh(mesh: &Mesh, colours: &[u8]) -> Result<Frame, String> {
         || name.contains(" tarsus.")
         || slot.is_some_and(|s| s.starts_with("Tissue   |   Muscle."))
     {
-        return Ok(WORLD);
+        return unambiguous(WORLD);
     }
     let points: Vec<_> = mesh.vertices.iter().copied().map(mm).collect();
     if points.len() < 3 || points.iter().any(|p| !p.is_finite()) {
@@ -166,7 +171,7 @@ fn for_mesh(mesh: &Mesh, colours: &[u8]) -> Result<Frame, String> {
         .iter()
         .any(|part| name.contains(part))
     {
-        return fan(&points, centre, name.contains("pectoralis"));
+        return unambiguous(fan(&points, centre, name.contains("pectoralis"))?);
     }
     let mut axes = principal_axes(&points, centre);
     axes[2] *= if polished { 0.033 } else { 0.057 };
@@ -176,33 +181,70 @@ fn for_mesh(mesh: &Mesh, colours: &[u8]) -> Result<Frame, String> {
         Some("Tissue   |   Muscle") => true,
         _ => return Err(format!("Unexpected material on {}", mesh.name)),
     };
-    let axes = orient(&points, origin, axes, colours, muscle);
-    Ok(frame(axes, origin, 1.))
+    let code = match orientation {
+        Orientation::Samples(rgb) => orient(&points, origin, axes, rgb, muscle),
+        Orientation::Signs(code @ 0..=7) => code,
+        Orientation::Signs(_) => return Err(format!("Invalid grain signs on {}", mesh.name)),
+    };
+    let signs = axis_signs(code);
+    let axes = std::array::from_fn(|i| axes[i] * signs[i]);
+    Ok((frame(axes, origin, 1.), code))
+}
+
+fn controls(body: &Assembly) -> Result<&[Mesh], String> {
+    if body.state_key().is_some() || body.meshes.len() != 2164 {
+        return Err("Expected the pinned rest surfaces".into());
+    }
+    if body.meshes.iter().any(|mesh| {
+        mesh.original_vertices != mesh.vertices.len()
+            || mesh.original_vertices == 0
+            || mesh.original_triangles != mesh.triangles.len()
+            || mesh.original_slots != mesh.materials.len()
+            || mesh.original_slots == 0
+            || !mesh.normals.is_empty()
+    }) {
+        return Err("Build grain frames before subdivision".into());
+    }
+    Ok(&body.meshes)
 }
 
 /// The shader multiplies rows 0..3 by (Blender millimetres, 1).
 /// Row 3.x selects world, principal-axis or fan reconstruction.
-pub(super) fn frames(body: &Assembly) -> Result<Vec<Frame>, String> {
-    if body.state_key().is_some() || body.meshes.len() != 2164 {
-        return Err("Expected the pinned rest surfaces".into());
-    }
+pub(super) fn calibrate(body: &Assembly) -> Result<(Vec<Frame>, Vec<u8>), String> {
+    let meshes = controls(body)?;
     let mut field = body
         .tissue_attributes
         .as_deref()
         .ok_or("Missing tissue orientation samples")?;
-    let mut out = Vec::with_capacity(body.meshes.len());
-    for mesh in &body.meshes {
-        if mesh.original_vertices != mesh.vertices.len() || mesh.original_slots == 0 {
-            return Err("Build grain frames before subdivision".into());
-        }
-        let len = 3 * mesh.original_vertices * mesh.original_slots;
+    let mut frames = Vec::with_capacity(meshes.len());
+    let mut signs = Vec::with_capacity(meshes.len());
+    for mesh in meshes {
+        let len = mesh
+            .original_vertices
+            .checked_mul(mesh.original_slots)
+            .and_then(|n| n.checked_mul(3))
+            .ok_or("Oversized tissue samples")?;
         let colours = field.split_off(..len).ok_or("Truncated tissue samples")?;
-        out.push(for_mesh(mesh, colours)?);
+        let (frame, code) = for_mesh(mesh, Orientation::Samples(colours))?;
+        frames.push(frame);
+        signs.push(code);
     }
     if !field.is_empty() {
         return Err("Trailing tissue samples".into());
     }
-    Ok(out)
+    Ok((frames, signs))
+}
+
+pub(super) fn restore(body: &Assembly, signs: &[u8]) -> Result<Vec<Frame>, String> {
+    let meshes = controls(body)?;
+    if signs.len() != meshes.len() {
+        return Err("Incorrect grain sign count".into());
+    }
+    meshes
+        .iter()
+        .zip(signs)
+        .map(|(mesh, &code)| for_mesh(mesh, Orientation::Signs(code)).map(|(frame, _)| frame))
+        .collect()
 }
 
 // The colour at an insertion depends on the fraction of incident control
@@ -333,6 +375,37 @@ pub(super) fn insertion(mesh: &Mesh) -> Result<Vec<u16>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn orientation_bits_flip_only_the_selected_principal_axes() {
+        let mut mesh = Mesh {
+            name: "example".into(),
+            layer: "T04   Muscles".into(),
+            original_vertices: 4,
+            original_slots: 1,
+            original_triangles: 0,
+            vertices: vec![[0.; 3], [0.01, 0., 0.], [0., 0.02, 0.], [0., 0., 0.03]],
+            normals: vec![],
+            triangles: vec![],
+            polygon_indices: vec![],
+            material_slots: vec![],
+            materials: vec![Some("Tissue   |   Muscle".into())],
+        };
+        let (baseline, _) = for_mesh(&mesh, Orientation::Signs(0)).unwrap();
+        assert_eq!(baseline[3][0], 1.);
+        for code in 0..8 {
+            let (rows, stored) = for_mesh(&mesh, Orientation::Signs(code)).unwrap();
+            assert_eq!(stored, code);
+            for i in 0..3 {
+                let sign = if code & (1 << i) == 0 { 1. } else { -1. };
+                assert_eq!(rows[i], baseline[i].map(|v| v * sign));
+            }
+        }
+        assert!(for_mesh(&mesh, Orientation::Signs(8)).is_err());
+        mesh.layer = "T08   Viscera".into();
+        assert_eq!(for_mesh(&mesh, Orientation::Signs(0)).unwrap(), (WORLD, 0));
+        assert!(for_mesh(&mesh, Orientation::Signs(1)).is_err());
+    }
 
     #[test]
     fn principal_axes_follow_variance_and_not_the_world_origin() {

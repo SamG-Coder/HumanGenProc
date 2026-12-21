@@ -218,6 +218,31 @@ fn kept(mask: &[u8]) -> Result<Vec<usize>, String> {
     Ok(ids)
 }
 
+/// Same correspondence for native builds that start with mesh controls alone.
+#[cfg(not(target_arch = "wasm32"))]
+pub(super) fn retained_at_rest(body: &crate::Assembly) -> Result<Vec<usize>, String> {
+    let [fat, skin] = [super::PRESET_IDS[0], super::PRESET_IDS[3]];
+    let get = |id| {
+        body.meshes
+            .get(id)
+            .map(|m: &crate::Mesh| m.vertices.as_slice())
+            .ok_or("Missing control mesh")
+    };
+    let (fat, skin) = (get(fat)?, get(skin)?);
+    if cfg!(target_endian = "big") || fat.len() != 2 * SHELL || skin.len() != SKIN {
+        return Err("Invalid rest material controls".into());
+    }
+    let map = infer(
+        bytemuck::cast_slice(skin),
+        bytemuck::cast_slice(&fat[..SHELL]),
+    )?;
+    Ok(map
+        .into_iter()
+        .enumerate()
+        .filter_map(|(i, id)| (id != u32::MAX).then_some(i))
+        .collect())
+}
+
 /// For the material reconstruction while the topology is encoded.
 pub(super) fn retained(bytes: &[u8]) -> Result<Vec<usize>, String> {
     const START: usize = MAGIC.len() + INVENTORY + 2 * SHELL * 12;

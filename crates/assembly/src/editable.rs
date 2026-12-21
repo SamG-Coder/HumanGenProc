@@ -13,6 +13,7 @@ use std::io::{Read, Write};
 
 mod drivers;
 mod generate;
+mod groom;
 mod texture;
 
 /// Principal axes may point either way. The native baker uses this low
@@ -23,7 +24,8 @@ pub fn tissue_grain(point: [f32; 3]) -> f32 {
 }
 
 const LEGACY_RECIPE: &[u8; 8] = b"HGPEDR01";
-const RECIPE: &[u8; 8] = b"HGPEDR02";
+const DRIVER_RECIPE: &[u8; 8] = b"HGPEDR02";
+const RECIPE: &[u8; 8] = b"HGPEDR03";
 const MAGIC: &[u8; 8] = b"HGPEDIT1";
 const INVENTORY: usize = 379_453;
 const INVENTORY_SHA: &str = "f2b0836de1a88512f4f503c22e6cfc5703f4a30fd2c922089f0ef680cddd983f";
@@ -157,14 +159,11 @@ pub enum RecipeField {
 pub fn recipe_layout(body: &Assembly) -> Vec<(usize, usize, RecipeField)> {
     let mut fields: Vec<_> = layout(body)
         .into_iter()
-        .enumerate()
-        .map(|(i, (start, len, triple))| {
-            let field = if !triple {
-                RecipeField::Word
-            } else if i < 4 * PRESET_IDS.len() {
+        .map(|(start, len, triple)| {
+            let field = if triple {
                 RecipeField::Correction
             } else {
-                RecipeField::Triple
+                RecipeField::Word
             };
             (start, len, field)
         })
@@ -191,7 +190,7 @@ fn transform_drivers(bytes: &mut [u8], encode: bool) -> Result<(), String> {
 fn has_driver_corrections(header: &[u8]) -> Result<bool, String> {
     if header == LEGACY_RECIPE {
         Ok(false)
-    } else if header == RECIPE {
+    } else if header == DRIVER_RECIPE || header == RECIPE {
         Ok(true)
     } else {
         Err("Unknown editable pack version".into())
@@ -200,6 +199,7 @@ fn has_driver_corrections(header: &[u8]) -> Result<bool, String> {
 
 /// Encode a verified original rest capture in place. Discard on error.
 pub fn encode_recipe(bytes: &mut [u8]) -> Result<(), String> {
+    groom::transform(bytes, true)?;
     generate::transform(bytes, true)?;
     texture::transform(bytes, true)?;
     transform_drivers(bytes, true)?;
@@ -216,17 +216,61 @@ pub fn restore(bytes: &mut [u8]) -> Result<(), String> {
     if bytes.starts_with(MAGIC) {
         return Ok(());
     }
+    let has_groom = bytes.starts_with(RECIPE);
     if has_driver_corrections(&bytes[..8])? {
         transform_drivers(bytes, false)?;
     }
     bytes[..8].copy_from_slice(MAGIC);
     texture::transform(bytes, false)?;
-    generate::transform(bytes, false)
+    generate::transform(bytes, false)?;
+    if has_groom {
+        groom::transform(bytes, false)?;
+    }
+    Ok(())
 }
 
 /// Bake from the original verified rest assembly, before any activation,
 /// composition changes or render upgrades. Discard the output on error.
-pub fn bake(body: &Assembly, mut out: impl Write) -> Result<(), String> {
+pub fn bake(body: &Assembly, out: impl Write) -> Result<(), String> {
+    bake_inner(body, None, out)
+}
+
+/// Per-point response corrections followed by material-space coordinates.
+/// No surface colours, cellular samples or noise fields are stored.
+#[cfg(not(target_arch = "wasm32"))]
+pub const SKIN_CONTROL_BYTES: usize = 2 * texture::TRIPLES;
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn skin_controls(body: &Assembly) -> Result<Vec<u8>, String> {
+    // Run the same source checks as the full capture path, including exact
+    // regeneration of the fat ramp, pores and all noise samples.
+    let mut raw = Vec::with_capacity(SIZE);
+    bake(body, &mut raw)?;
+    generate::transform(&mut raw, true)?;
+    texture::transform(&mut raw, true)?;
+    transform_drivers(&mut raw, true)?;
+    Ok(raw[texture::START..texture::START + SKIN_CONTROL_BYTES].to_vec())
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn bake_with_controls(body: &Assembly, controls: &[u8], out: impl Write) -> Result<(), String> {
+    if controls.len() != SKIN_CONTROL_BYTES {
+        return Err("Unexpected skin control count".into());
+    }
+    let ids = generate::retained_at_rest(body)?;
+    let mut data = vec![0u8; SKIN_BYTES + TISSUE_BYTES];
+    data[..SKIN_CONTROL_BYTES].copy_from_slice(controls);
+    let (attrs, coords) = data[..SKIN_CONTROL_BYTES].split_at_mut(texture::TRIPLES);
+    drivers::transform(attrs, coords, false)?;
+    texture::apply(&mut data, &ids, false)?;
+    bake_inner(body, Some(&data), out)
+}
+
+fn bake_inner(
+    body: &Assembly,
+    generated: Option<&[u8]>,
+    mut out: impl Write,
+) -> Result<(), String> {
     if body.state_key.is_some()
         || body.quality_applied
         || is_sparse(body)
@@ -235,16 +279,6 @@ pub fn bake(body: &Assembly, mut out: impl Write) -> Result<(), String> {
     {
         return Err("An editable bake requires the full 12% rest assembly".into());
     }
-    let skin = body
-        .skin_attributes
-        .as_deref()
-        .filter(|s| s.len() == SKIN_BYTES)
-        .ok_or("Missing skin samples")?;
-    let tissue = body
-        .tissue_attributes
-        .as_deref()
-        .filter(|t| t.len() == 26_697_567)
-        .ok_or("Missing tissue samples")?;
     let mut digest = Sha256::new();
     let mut write = |bytes: &[u8]| -> Result<(), String> {
         out.write_all(bytes).map_err(|e| e.to_string())?;
@@ -261,6 +295,20 @@ pub fn bake(body: &Assembly, mut out: impl Write) -> Result<(), String> {
             write(&u32::from_ne_bytes(word.try_into().unwrap()).to_le_bytes())?;
         }
     }
+    if let Some(samples) = generated {
+        write(samples)?;
+        return check_digest(digest);
+    }
+    let skin = body
+        .skin_attributes
+        .as_deref()
+        .filter(|s| s.len() == SKIN_BYTES)
+        .ok_or("Missing skin samples")?;
+    let tissue = body
+        .tissue_attributes
+        .as_deref()
+        .filter(|t| t.len() == 26_697_567)
+        .ok_or("Missing tissue samples")?;
     write(skin)?;
     let mut offset = 0;
     for (id, m) in body.meshes.iter().enumerate() {
