@@ -223,7 +223,7 @@ fn build(
                 if let Some(page) = template {
                     let vertex = device.create_buffer_init(&gpu::util::BufferInitDescriptor {
                         label: Some("Ribbon vertices"),
-                        usage: gpu::BufferUsages::VERTEX,
+                        usage: super::page_usage(gpu::BufferUsages::VERTEX),
                         contents: bytemuck::cast_slice(&batch.vertices),
                     });
                     pages.push(Page {

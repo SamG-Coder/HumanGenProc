@@ -1,6 +1,8 @@
 //! Full pinned rest assembly. The isolated locomotor layers use their own
 //! unoccluded anatomy view. Body and other tissue views retain coverage.
 mod appearance;
+#[cfg(all(feature = "native-exterior", not(target_arch = "wasm32")))]
+mod exterior;
 mod focus;
 pub use focus::Focus;
 pub mod jaw;
@@ -26,6 +28,24 @@ pub use pages::{
     fields::SurfaceFields,
 };
 use wgpu as gpu;
+
+const STUDIO_SHADER: &str = concat!(
+    include_str!("body.wgsl"),
+    "\n",
+    include_str!("portrait.wgsl"),
+    "\n",
+    include_str!("jaw.wgsl"),
+    "\n",
+    include_str!("motion.wgsl"),
+    "\n",
+    include_str!("recorded.wgsl"),
+    "\n",
+    include_str!("recorded/fabric.wgsl"),
+    "\n",
+    include_str!("knit.wgsl"),
+    "\n",
+    include_str!("colour.wgsl"),
+);
 
 const DEPTH: Format = Format::Depth32Float;
 const LINEAR: Format = Format::Rgba16Float;
@@ -376,23 +396,7 @@ impl Renderer {
         // Preserve the pixel-centre sampling of the original unbaked and
         // revision-1 paths for the frozen browser regression. Both the
         // calibrated reference and procedural builds use the same centroids.
-        let source = concat!(
-            include_str!("body.wgsl"),
-            "\n",
-            include_str!("portrait.wgsl"),
-            "\n",
-            include_str!("jaw.wgsl"),
-            "\n",
-            include_str!("motion.wgsl"),
-            "\n",
-            include_str!("recorded.wgsl"),
-            "\n",
-            include_str!("recorded/fabric.wgsl"),
-            "\n",
-            include_str!("knit.wgsl"),
-            "\n",
-            include_str!("colour.wgsl"),
-        );
+        let source = STUDIO_SHADER;
         let shader = device.create_shader_module(gpu::ShaderModuleDescriptor {
             label: Some("Studio anatomy and fabric"),
             source: gpu::ShaderSource::Wgsl(if display.edits.is_empty() {

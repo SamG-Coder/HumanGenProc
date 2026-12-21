@@ -133,3 +133,6 @@ mod tests {
         assert_eq!(choices, [63, (1 << CUTS.len()) - 1, 127, 7, 63]);
     }
 }
+
+#[cfg(any(target_arch = "wasm32", feature = "native-exterior"))]
+mod appearance;

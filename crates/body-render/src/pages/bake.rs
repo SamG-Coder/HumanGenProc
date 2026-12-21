@@ -549,7 +549,7 @@ impl Renderer {
                 .pages
                 .iter()
                 .any(|p| matches!(p.layer, 11 | 13..=18 | 20));
-        let mut usage = gpu::BufferUsages::VERTEX | gpu::BufferUsages::INDEX;
+        let mut usage = super::page_usage(gpu::BufferUsages::VERTEX | gpu::BufferUsages::INDEX);
         if synthesize {
             usage |= gpu::BufferUsages::STORAGE;
         }

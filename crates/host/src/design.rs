@@ -1,11 +1,15 @@
 //! Editable values shared by seed replay, the inspector and JSON export.
 pub(crate) mod groom;
-use human_life::{diet, fat, hair::REGIONS, height, recipe::Recipe};
+#[cfg(any(test, target_arch = "wasm32"))]
+use human_life::diet;
+use human_life::{fat, hair::REGIONS, height, recipe::Recipe};
+#[cfg(any(test, target_arch = "wasm32"))]
 use serde_json::{Value, json};
 
 pub(crate) const REFERENCE_CM: f64 = height::REFERENCE_MM / 10.;
 pub(crate) const DEFAULT_DIET: [f64; 4] = [100., 250., 80., 1.];
 
+#[cfg(any(test, target_arch = "wasm32"))]
 pub(crate) fn diet_energy(
     [protein, carbs, fat, days]: [f64; 4],
 ) -> Result<diet::Energy, &'static str> {
@@ -61,6 +65,7 @@ impl Groom {
         }
     }
 
+    #[cfg(any(test, target_arch = "wasm32"))]
     pub fn trimmed(&self) -> usize {
         (0..REGIONS.len())
             .filter(|&i| {
@@ -95,6 +100,16 @@ pub(crate) struct Settings {
 }
 
 impl Settings {
+    #[cfg(any(target_arch = "wasm32", feature = "native-exterior"))]
+    pub(crate) fn composition(&self) -> [f32; 4] {
+        // Fractional radius gain from a circular cross-section, length fixed.
+        [
+            12u32.saturating_sub(self.fat) as f32,
+            (1.0 + self.muscle_gain as f32 * 0.01).sqrt() - 1.0,
+            0.,
+            0.,
+        ]
+    }
     pub fn new(recipe: Option<&Recipe>, key: &str, beard_max: f64) -> Result<Self, &'static str> {
         let mut settings = Self {
             fat: fat_percent(key)?,
@@ -146,6 +161,7 @@ impl Settings {
         Ok(settings)
     }
 
+    #[cfg(any(test, target_arch = "wasm32"))]
     pub fn snapshot(&self) -> (Value, Value) {
         let [protein, carbs, fat, days] = self.diet;
         let groom = &self.groom;

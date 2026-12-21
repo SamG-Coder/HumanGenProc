@@ -13,6 +13,7 @@ use human_life::{beard, hair, height};
 pub(super) struct Body {
     pub(crate) renderer: Renderer,
     presets: Presets,
+    #[cfg(target_arch = "wasm32")]
     beard: BeardSource,
     guides: Vec<Hair>,
     applied: Vec<Region>,
@@ -20,6 +21,7 @@ pub(super) struct Body {
 }
 
 pub(super) enum BeardSource {
+    #[cfg(target_arch = "wasm32")]
     Captured(Vec<u8>),
     #[cfg(feature = "generated")]
     Generated(human_procedural::groom::Beard),
@@ -54,6 +56,7 @@ impl BeardSource {
         changes: Composition,
     ) -> Result<(&'a Assembly, Vec<Hair>), String> {
         match self {
+            #[cfg(target_arch = "wasm32")]
             Self::Captured(pack) => presets.stage_composition(key, changes, pack),
             #[cfg(feature = "generated")]
             Self::Generated(prepared) => {
@@ -82,6 +85,10 @@ struct Region {
 }
 
 #[derive(Default)]
+#[cfg_attr(
+    not(target_arch = "wasm32"),
+    expect(dead_code, reason = "Only the Studio reports groom statistics")
+)]
 pub(super) struct GroomReport {
     pub strands: u64,
     pub points: u64,
@@ -101,13 +108,14 @@ impl Body {
     pub(super) fn new(
         renderer: Renderer,
         presets: Presets,
-        beard: BeardSource,
+        #[cfg(target_arch = "wasm32")] beard: BeardSource,
         guides: Vec<Hair>,
         layout: Layout,
     ) -> Self {
         Self {
             renderer,
             presets,
+            #[cfg(target_arch = "wasm32")]
             beard,
             applied: vec![Region::default(); guides.len()],
             guides,
@@ -115,6 +123,7 @@ impl Body {
         }
     }
 
+    #[cfg(target_arch = "wasm32")]
     pub(super) fn geometry_bytes(&self) -> u64 {
         self.renderer.geometry_bytes()
     }
@@ -123,17 +132,17 @@ impl Body {
         self.renderer.set_adipose(&mut self.presets, enabled)
     }
 
-    #[cfg(feature = "exterior")]
+    #[cfg(all(feature = "exterior", target_arch = "wasm32"))]
     pub(super) fn adipose_ready(&self) -> bool {
         self.presets.adipose_ready()
     }
 
-    #[cfg(feature = "exterior")]
+    #[cfg(all(feature = "exterior", target_arch = "wasm32"))]
     pub(super) fn adipose_rest_ready(&self) -> bool {
         self.presets.adipose_rest_ready()
     }
 
-    #[cfg(feature = "exterior")]
+    #[cfg(all(feature = "exterior", target_arch = "wasm32"))]
     pub(super) fn restore_adipose(
         &mut self,
         key: &str,
@@ -145,6 +154,7 @@ impl Body {
 
     /// The beard ceiling depends on the staged skin. Let the inspector
     /// prepare a candidate against it, without changing the current body.
+    #[cfg(target_arch = "wasm32")]
     pub(super) fn preset<T>(
         &mut self,
         key: &str,
@@ -376,6 +386,7 @@ impl Body {
         })
     }
 
+    #[cfg(target_arch = "wasm32")]
     pub(super) fn thumbnail(
         &mut self,
         canvas: web_sys::HtmlCanvasElement,
@@ -418,6 +429,7 @@ impl Body {
         )
     }
 
+    #[cfg(target_arch = "wasm32")]
     pub(super) fn draw(
         &mut self,
         view: &crate::camera::View,

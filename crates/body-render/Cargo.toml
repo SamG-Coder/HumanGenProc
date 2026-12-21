@@ -5,6 +5,7 @@ edition = "2024"
 license = "MIT"
 
 [features]
+native-exterior = []
 generated = []
 generated-bones = ["generated"]
 generated-spine = ["generated-bones"]
