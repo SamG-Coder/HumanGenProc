@@ -1,8 +1,16 @@
 # HumanGenProc
 
+**[Open the WebGPU alpha](https://samg-coder.github.io/HumanGenProc/)** · [Try a character](https://samg-coder.github.io/HumanGenProc/#seed=838865) · [Run the public package locally](docs/pages.md) · [Credits and licences](docs/alpha-provenance.md)
+
 HumanGenProc is a Rust and WebGPU studio for designing adult male characters. Rust handles the browser editor, model changes, WebMCP commands, export, compression and local server. The web page uses HTML, CSS, a JavaScript loader and generated WebAssembly bindings. The native viewer shares the renderer. Body views use fitted opaque boxer briefs. Skeleton and Bones & muscles reveal the full pelvis and thighs. See the [Blender registration and depth study](docs/leg-registration.md).
 
-## Working with the character
+## Browser alpha
+
+The website loads a character directly from GitHub Pages. Choose a preset on the left, edit the character on the right and use the camera menu to inspect hands, feet or the face. Use **Rig** to open the mouth or move the jaw. The [532-joint rest skeleton and source bindings](docs/rest-rig.md) are separate downloads. The public alpha keeps the original head and skin and reconstructs the fingers, toes, nails and lips using the registered anatomical inputs.
+
+The alpha offers 23 layers with internal geometry loaded on demand. The recorded animation stays local. Three anatomy groups remain outside the public build pending component review. [Public release checks](docs/pages.md) cover both detail levels, the asset list and the publication workflow.
+
+## Local Studio
 
 The browser opens the **Exterior** view at the selected detail level. The first frame contains the skin, hair, fitted briefs and eyes. Body fat changes the outside shape even with internal anatomy hidden. In **Layers**, choose individual tissues, Skeleton, Bones & muscles, Organs or Full assembly. The last complete view stays on screen while the requested geometry loads. A detail change starts a new renderer. Changing a seed reuses the canvas and device.
 
@@ -49,7 +57,7 @@ The browser studio opens directly into the editor. No age confirmation or local 
 
 Full detail preserves 2,164 meshes, all 457 render upgrades and 22 groom regions. Rust generates over 13.77 million render triangles from their control meshes and rebuilds body-fat changes and hair attachments from the rest geometry. It also derives neighbouring bone surfaces, skin and adipose geometry, ocular linings and material fields in Rust. Exact corrections preserve seams and the original float bits. The [rest groom recipe](crates/capture-codec/README.md#rest-groom) reconstructs strand shapes and radii from skin attachments, curve predictors and stored corrections. The [layer audit](docs/layer-crosswalk.md) maps each visibility control to its source geometry and records which behaviours still depend on Blender. The [performance report](docs/studio-performance.md) covers the [lossless codec](crates/capture-codec/README.md), memory use, browser timings and image checks.
 
-Start with the [local build and audit](docs/whole-model.md), [feature map](docs/feature-map.md), [source review](docs/provenance.md) and [delivery plan](PLAN.md). The public clone includes source, research tables, aggregate checks and test fixtures. The original Blender scene and extracted anatomy require separate rights and remain private.
+Start with the [local build and audit](docs/whole-model.md), [feature map](docs/feature-map.md), [source review](docs/provenance.md) and [delivery plan](PLAN.md). The public clone includes source, research tables, aggregate checks and test fixtures. The original Blender scene and extraction archives stay private. Only the reviewed static adaptation is included in the public release.
 
 | Design | Key question |
 |---|---|
@@ -75,4 +83,4 @@ The checks verify table hashes and internal consistency. They cannot validate an
 
 ## Licence
 
-[MIT](LICENSE) covers original work. Third-party sources and adaptations retain their own terms. Review the [contribution checklist](CONTRIBUTING.md) before adding code, measurements or assets.
+[MIT](LICENSE) covers original software. The published adapted model carries [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Third-party sources and adaptations retain their own terms. Review the [contribution checklist](CONTRIBUTING.md) before adding code, measurements or assets.

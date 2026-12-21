@@ -1,0 +1,35 @@
+/* Static Studio shares the editor's palette and sizing. */
+a { color:var(--accent); text-underline-offset:3px }
+a:hover { color:var(--ink) }
+#loading { margin:0 auto; padding-top:max(30px,36dvh); width:min(90%,340px) }
+#loading .brand { justify-content:center; font-size:25px }
+#loading .brand svg { width:37px; height:37px }
+#loading progress { margin-top:24px; border:0; height:5px; border-radius:8px; overflow:hidden }
+#loading progress::-webkit-progress-bar { background:var(--well) }
+#loading progress::-webkit-progress-value { background:var(--accent); transition:width .18s }
+#loading p { font-size:12px }
+#entryStatus { font-size:14px }
+#retryStudio { display:none }
+#entryStatus.error ~ #retryStudio { display:flex; margin:20px auto; padding-inline:18px }
+#entryStatus.error ~ .bootHint { display:none }
+.alphaTag { display:inline-flex; border-radius:5px; padding:3px 7px; background:var(--selected); color:var(--accent); font-size:10px; text-transform:uppercase; letter-spacing:.06em; font-weight:680 }
+#motionPanel .fields { line-height:1.55 }
+#mouthRig { padding:0; border:0 }
+#mouthRig .swatchName { margin-bottom:9px }
+#mouthRig .morph { min-height:43px; font-size:13px }
+#jawStatus { margin-top:6px }
+.rigExport { padding-top:17px; border-top:1px solid var(--line); display:grid; gap:12px }
+.rigExport .getRig { display:flex; align-items:center; gap:8px; padding:11px; border-radius:7px; color:white; text-decoration:none; background:var(--accent); font-weight:600 }
+.rigExport .getRig:hover { background:#085942 }
+.rigExport .getRig small { font-size:11px; margin-left:auto; font-weight:500 }
+.rigExport details { padding:11px 0 12px; border-block:1px solid var(--line) }
+.rigExport details :is(p,a) { display:block; margin-top:10px }
+.rigExport summary { font-size:13px; font-weight:600; padding:0 }
+.sourceLinks { display:flex; gap:14px; padding-top:9px }
+@media (max-width:520px) {
+  header .alphaTag { display:none }
+  #loading .brand { font-size:21px }
+}
+@media (prefers-reduced-motion:reduce) {
+  #loading progress::-webkit-progress-value { transition:none }
+}
