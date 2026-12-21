@@ -14,6 +14,14 @@ fn rejects_unknown_and_truncated_packs() {
     assert!(load(fake.as_slice()).is_err());
 }
 
+#[test]
+fn driver_corrections_are_versioned() {
+    assert!(!has_driver_corrections(b"HGPEDR01").unwrap());
+    assert!(has_driver_corrections(b"HGPEDR02").unwrap());
+    assert!(has_driver_corrections(b"HGPEDR03").is_err());
+    assert!(has_driver_corrections(MAGIC).is_err());
+}
+
 fn same_guide_banks(a: &[Hair], b: &[Hair]) {
     assert_eq!(a.len(), 22);
     assert_eq!(a.len(), b.len());
@@ -100,7 +108,6 @@ fn editable_matches_full_assembly() {
         next += bytes;
     }
     assert_eq!(next + SKIN_BYTES + TISSUE_BYTES, SIZE);
-    let start = Instant::now();
     let spans = recipe_layout(&source);
     assert_eq!(spans.len(), fields.len() + 2);
     assert_eq!(
@@ -113,18 +120,37 @@ fn editable_matches_full_assembly() {
     let original = packed.clone();
     restore(&mut packed).unwrap();
     assert!(packed == original);
+    // Rebuild the previous wire representation independently. Its pinned
+    // digest came from the old baker, before the signed control corrections.
+    generate::transform(&mut packed, true).unwrap();
+    texture::transform(&mut packed, true).unwrap();
+    packed[..8].copy_from_slice(LEGACY_RECIPE);
+    assert_eq!(
+        format!("{:x}", Sha256::digest(&packed)),
+        "f5c79275d12316c0cff43138b7ab0a33637a645fdd793fd4b7751bd8a7dfee87"
+    );
+    restore(&mut packed).unwrap();
+    assert!(packed == original);
+    let start = Instant::now();
     encode_recipe(&mut packed).unwrap();
     println!("recipe bake {:?}", start.elapsed());
     assert!(packed.starts_with(RECIPE));
+    // A symmetric encoder/decoder change can still break previously baked
+    // packs. Pin the predictor's wire output separately from the source.
+    assert_eq!(
+        format!("{:x}", Sha256::digest(&packed)),
+        "436f3e588c3ef20af4b6cb1d80b9af8ae8847715fe0570c47ef2373a7294ac54"
+    );
     assert!(
         packed[texture::START + 2 * texture::TRIPLES..]
             .iter()
             .all(|&x| x == 0)
     );
-    packed[SIZE - 1] = 1;
-    assert!(restore(&mut packed).is_err());
-    packed[..8].copy_from_slice(RECIPE);
-    packed[SIZE - 1] = 0;
+    {
+        let mut damaged = packed.clone();
+        damaged[SIZE - 1] = 1;
+        assert!(restore(&mut damaged).is_err());
+    }
     let start = Instant::now();
     restore(&mut packed).unwrap();
     println!("recipe restore {:?}", start.elapsed());

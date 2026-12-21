@@ -58,7 +58,7 @@ fn noise(p: Point) -> f32 {
     0.982 * values[0]
 }
 
-fn fbm(p: Point, scale: f32, octaves: usize, roughness: f32) -> f32 {
+pub(super) fn fbm(p: Point, scale: f32, octaves: usize, roughness: f32) -> f32 {
     let mut point = p.map(|x| x * scale);
     let (mut total, mut weights, mut weight) = (0., 0., 1.);
     for _ in 0..octaves {

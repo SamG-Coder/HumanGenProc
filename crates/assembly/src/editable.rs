@@ -11,10 +11,19 @@ use bytemuck::cast_slice;
 use sha2::{Digest, Sha256};
 use std::io::{Read, Write};
 
+mod drivers;
 mod generate;
 mod texture;
 
-const RECIPE: &[u8; 8] = b"HGPEDR01";
+/// Principal axes may point either way. The native baker uses this low
+/// frequency muscle shader to choose their orientation from reference points.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn tissue_grain(point: [f32; 3]) -> f32 {
+    texture::fbm(point, 0.36, 5, 0.59)
+}
+
+const LEGACY_RECIPE: &[u8; 8] = b"HGPEDR01";
+const RECIPE: &[u8; 8] = b"HGPEDR02";
 const MAGIC: &[u8; 8] = b"HGPEDIT1";
 const INVENTORY: usize = 379_453;
 const INVENTORY_SHA: &str = "f2b0836de1a88512f4f503c22e6cfc5703f4a30fd2c922089f0ef680cddd983f";
@@ -135,7 +144,7 @@ pub fn layout(body: &Assembly) -> Vec<(usize, usize, bool)> {
     ranges
 }
 
-/// Scalar words, unmodified triples, or exact corrections to generated XYZ.
+/// Scalar words, delta-coded triples, or exact corrections to generated XYZ.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum RecipeField {
     Word,
@@ -143,8 +152,8 @@ pub enum RecipeField {
     Correction,
 }
 
-/// Position corrections precede the guide banks. The two remaining skin
-/// shader inputs occupy separate spans of contiguous triples.
+/// Position corrections precede the guide banks. Both the skin driver
+/// corrections and the rest coordinates benefit from neighbouring deltas.
 pub fn recipe_layout(body: &Assembly) -> Vec<(usize, usize, RecipeField)> {
     let mut fields: Vec<_> = layout(body)
         .into_iter()
@@ -170,16 +179,36 @@ pub fn recipe_layout(body: &Assembly) -> Vec<(usize, usize, RecipeField)> {
     fields
 }
 
+// The previous recipe stores the three shader controls directly. Keep the
+// driver pass between texture packing and unpacking so both versions restore
+// the identical eleven fields in their original Blender vertex order.
+fn transform_drivers(bytes: &mut [u8], encode: bool) -> Result<(), String> {
+    let spans = &mut bytes[texture::START..texture::START + 2 * texture::TRIPLES];
+    let (controls, grains) = spans.split_at_mut(texture::TRIPLES);
+    drivers::transform(controls, grains, encode)
+}
+
+fn has_driver_corrections(header: &[u8]) -> Result<bool, String> {
+    if header == LEGACY_RECIPE {
+        Ok(false)
+    } else if header == RECIPE {
+        Ok(true)
+    } else {
+        Err("Unknown editable pack version".into())
+    }
+}
+
 /// Encode a verified original rest capture in place. Discard on error.
 pub fn encode_recipe(bytes: &mut [u8]) -> Result<(), String> {
     generate::transform(bytes, true)?;
     texture::transform(bytes, true)?;
+    transform_drivers(bytes, true)?;
     bytes[..8].copy_from_slice(RECIPE);
     Ok(())
 }
 
 /// Restore the original stream in place, accepting previous bakes as well.
-/// Always use load to verify the complete reconstructed digest before use.
+/// Discard on error. Always verify the complete reconstructed digest before use.
 pub fn restore(bytes: &mut [u8]) -> Result<(), String> {
     if bytes.len() != SIZE {
         return Err("Incorrect editable pack length".into());
@@ -187,8 +216,8 @@ pub fn restore(bytes: &mut [u8]) -> Result<(), String> {
     if bytes.starts_with(MAGIC) {
         return Ok(());
     }
-    if !bytes.starts_with(RECIPE) {
-        return Err("Unknown editable pack version".into());
+    if has_driver_corrections(&bytes[..8])? {
+        transform_drivers(bytes, false)?;
     }
     bytes[..8].copy_from_slice(MAGIC);
     texture::transform(bytes, false)?;
