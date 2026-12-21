@@ -6,9 +6,10 @@ use super::{
     pack::{ADIPOSE, File, Prepared, Projection, Upload},
     with_editor,
 };
-use crate::camera::{ALL, View};
+use crate::camera::{AVAILABLE, View};
 use futures_util::future::{FutureExt, LocalBoxFuture, Shared};
-use human_body_render::Renderer;
+use human_body_render::{Renderer, jaw::TEETH};
+const SKIN: u32 = 1 << 19;
 use js_sys::{Promise, Uint8Array};
 use std::{future::poll_fn, pin::pin};
 use wasm_bindgen::UnwrapThrowExt;
@@ -145,7 +146,7 @@ pub(super) fn opening_mask() -> Option<u32> {
         e.stream.flights.clear();
         e.view.mask
     })
-    .or_else(|| (window().location().hash().as_deref() == Ok("#assembly")).then_some(ALL))
+    .or_else(|| (window().location().hash().as_deref() == Ok("#assembly")).then_some(AVAILABLE))
 }
 
 struct Request {
@@ -158,7 +159,7 @@ impl Request {
     fn begin(mask: u32) -> Option<Self> {
         with_editor(|e| {
             let layers = &mut e.stream;
-            if layers.closing || !(1..=ALL).contains(&mask) {
+            if layers.closing || mask == 0 || mask & !AVAILABLE != 0 {
                 return None;
             }
             layers.cancel();
@@ -166,8 +167,20 @@ impl Request {
             let controller = AbortController::new().unwrap_throw();
             let signal = controller.signal();
             layers.active = Some(controller);
-            layers.flights.retain(|f| f.file.needed(mask));
-            let mut steps = layers.required();
+            // Keep the selected mask intact. Dentition is a dependency of
+            // an open mouth in Exterior, not a change to the user's layers.
+            let effective = if e.playback.uses_teeth() && mask & SKIN != 0 {
+                mask | TEETH
+            } else {
+                mask
+            };
+            layers.flights.retain(|f| f.file.needed(effective));
+            let mut steps: Vec<_> = layers
+                .missing
+                .iter()
+                .copied()
+                .filter(|s| s.needed(effective))
+                .collect();
             // Drain reused transfers first to maintain the two-read limit.
             if !layers.flights.is_empty() {
                 steps.sort_by_key(|s| !layers.flights.iter().any(|f| f.file == File::Page(*s)));
@@ -374,6 +387,37 @@ fn commit(e: &mut Editor, view: Option<View>) -> Result<(), String> {
         return Err(error);
     }
     Ok(())
+}
+
+pub(super) fn oral_surfaces() {
+    let request = with_editor(|e| {
+        let layers = &e.stream;
+        (e.playback.uses_teeth()
+            && layers.mask & SKIN != 0
+            && layers.active.is_none()
+            && layers.missing.iter().any(|s| s.needed(TEETH)))
+        .then_some((e.id, layers.mask))
+    })
+    .flatten();
+    if let Some((id, mask)) = request
+        && let Some(load) = Request::begin(mask)
+    {
+        text("jawStatus", "Loading teeth...");
+        el("jawStatus").set_hidden(false);
+        let signal = load.signal.clone();
+        spawn_local(async move {
+            let ok = load.run(None, || false).await;
+            if with_editor(|e| e.id) == Some(id) {
+                el("jawStatus").set_hidden(ok || signal.aborted());
+                if !ok && !signal.aborted() {
+                    text(
+                        "jawStatus",
+                        "Could not load teeth. Adjust the jaw to retry.",
+                    );
+                }
+            }
+        });
+    }
 }
 
 pub(super) fn select(mask: u32) {

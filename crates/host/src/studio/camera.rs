@@ -2,7 +2,7 @@
 use super::dom::{count, create, el, on, select, text};
 use super::{request_draw, stream, with_editor};
 pub(super) use crate::camera::View;
-use crate::camera::{ALL, Layers};
+use crate::camera::{AVAILABLE, Layers};
 use serde_json::Value;
 use std::cell::{Cell, RefCell};
 use std::f64::consts::{FRAC_PI_2, PI};
@@ -169,7 +169,11 @@ pub(super) fn sync(view: &View) {
             .unwrap_throw();
         text(
             "visible",
-            &format!("{} / 26 visible", view.mask.count_ones()),
+            &format!(
+                "{} / {} visible",
+                view.mask.count_ones(),
+                AVAILABLE.count_ones()
+            ),
         );
         text(
             "privacyStatus",
@@ -221,7 +225,7 @@ fn bind_layers() {
         let Ok(bits) = input.value().parse::<u32>() else {
             return;
         };
-        if !(1..=ALL).contains(&bits) {
+        if bits == 0 || bits & !AVAILABLE != 0 {
             return;
         }
         let next = with_editor(|editor| {
@@ -307,7 +311,11 @@ pub(super) fn bind() {
         });
     }
     on(&el("focus"), "change", |_| {
-        change(|view| view.reframe(select("focus").value()))
+        with_editor(|editor| {
+            editor.view.reframe(select("focus").value());
+            editor.view.fit_stride(editor.playback.needs_walk());
+        });
+        request_draw();
     });
     on(&el("pan"), "click", |_| {
         pressed(

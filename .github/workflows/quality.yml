@@ -45,6 +45,8 @@ jobs:
       - run: cargo test --locked -p human-host --lib
       - run: cargo test --locked -p human-body-render --lib --all-features
       - run: cargo check --locked --target wasm32-unknown-unknown -p human-host --lib
+      - name: Check the static public Studio host
+        run: cargo check --locked --target wasm32-unknown-unknown -p human-host --lib --no-default-features --features public-alpha
       - name: Check the default split Studio host
         run: cargo check --locked --target wasm32-unknown-unknown -p human-host --lib --no-default-features --features exterior
       - run: cargo check --locked --target wasm32-unknown-unknown -p human-host --lib --features generated

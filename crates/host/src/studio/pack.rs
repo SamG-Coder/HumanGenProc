@@ -39,15 +39,25 @@ fn check(signal: &AbortSignal) -> Result<(), String> {
 async fn fetch(signal: &AbortSignal, name: &str, max: usize) -> Result<Uint8Array, String> {
     let init = RequestInit::new();
     init.set_signal(Some(signal));
-    init.set_cache(RequestCache::NoStore);
+    let public = cfg!(feature = "public-alpha");
+    init.set_cache(if public {
+        RequestCache::Default
+    } else {
+        RequestCache::NoStore
+    });
     init.set_redirect(RequestRedirect::Error);
     init.set_mode(RequestMode::SameOrigin);
-    let headers = web_sys::Headers::new().map_err(|_| "Headers unavailable")?;
-    headers
-        .set("X-Assembly-Intent", "accepted")
-        .map_err(|_| "Cannot set request headers")?;
-    init.set_headers(&headers);
-    let url = format!("./local/{name}");
+    #[cfg(feature = "public-alpha")]
+    let url = format!("./assets/{name}");
+    #[cfg(not(feature = "public-alpha"))]
+    let url = {
+        let headers = web_sys::Headers::new().map_err(|_| "Headers unavailable")?;
+        headers
+            .set("X-Assembly-Intent", "accepted")
+            .map_err(|_| "Cannot set request headers")?;
+        init.set_headers(&headers);
+        format!("./local/{name}")
+    };
     for _ in 0..3 {
         check(signal)?;
         let response = JsFuture::from(window().fetch_with_str_and_init(&url, &init)).await;
@@ -66,7 +76,10 @@ async fn fetch(signal: &AbortSignal, name: &str, max: usize) -> Result<Uint8Arra
             .flatten()
             .and_then(|v| v.parse::<usize>().ok())
             .unwrap_or(0);
-        if length == 0 || length > max {
+        // A static CDN can compress JSON or omit the transfer length.
+        // Enforce the decoded ceiling as well as the stream's own digest.
+        let encoded = public && response.headers().has("content-encoding").unwrap_or(false);
+        if (!public && length == 0) || (!encoded && length > max) {
             return Err(format!("Invalid model stream size ({name})."));
         }
         let Ok(buffer) = JsFuture::from(
@@ -80,7 +93,8 @@ async fn fetch(signal: &AbortSignal, name: &str, max: usize) -> Result<Uint8Arra
         };
         check(signal)?;
         let data = Uint8Array::new(&buffer);
-        if data.length() as usize != length {
+        let n = data.length() as usize;
+        if n == 0 || n > max || (!encoded && length != 0 && n != length) {
             return Err(format!("Incomplete model stream ({name})."));
         }
         return Ok(data);
@@ -171,11 +185,22 @@ pub(super) async fn changes(
     if key.is_empty() {
         return Ok(states::Composition::Captured(Vec::new()));
     }
-    if cfg!(feature = "exterior") && mask & ADIPOSE == 0 {
+    if cfg!(feature = "exterior") && (mask & ADIPOSE == 0 || cfg!(feature = "public-alpha")) {
         let path = format!("bake/exterior-{percent}.bin");
-        return binary(signal, &path, states::EXTERIOR_RECIPE_BYTES)
-            .await
-            .map(states::Composition::Exterior);
+        let skin = binary(signal, &path, states::EXTERIOR_RECIPE_BYTES);
+        if mask & ADIPOSE == 0 {
+            return skin.await.map(states::Composition::Exterior);
+        }
+        // Pages carries the split pair once. Reassemble in the original
+        // recipe order so the existing full-surface digest still applies.
+        let fat_path = format!("bake/adipose-{percent}.bin");
+        let (mut fat, skin) = try_join(
+            binary(signal, &fat_path, states::ADIPOSE_RECIPE_BYTES),
+            skin,
+        )
+        .await?;
+        fat.extend_from_slice(&skin);
+        return Ok(states::Composition::Surface(fat));
     }
     let size = states::COMPOSITION_BYTES;
     let data = fetch(
@@ -209,7 +234,8 @@ async fn editable_body(
     key: &str,
     mask: u32,
 ) -> Result<(states::Presets, BeardSource, states::Composition), String> {
-    let exterior = cfg!(feature = "exterior") && mask & ADIPOSE == 0;
+    let exterior =
+        cfg!(feature = "exterior") && (mask & ADIPOSE == 0 || cfg!(feature = "public-alpha"));
     let (path, bytes) = if exterior {
         ("bake/exterior.bin", editable::EXTERIOR_SIZE)
     } else {
@@ -227,7 +253,11 @@ async fn editable_body(
         drop(edit);
         check(signal)?;
         let beard = BeardSource::generate(&mut body)?;
-        let presets = states::Presets::from_editable(body)?;
+        let mut presets = states::Presets::from_editable(body)?;
+        if exterior && mask & ADIPOSE != 0 {
+            let rest = binary(signal, "bake/adipose.bin", editable::ADIPOSE_SIZE).await?;
+            presets.restore_adipose("", Some(rest), Vec::new())?;
+        }
         return Ok((presets, beard, changes(signal, key, mask).await?));
     }
     editable::restore(&mut edit)?;
@@ -277,7 +307,22 @@ impl File {
         let (path, size) = match self {
             Self::Page(step) => {
                 let path = match step.source {
-                    Source::Network(first) => format!("bake/{detail}-{first:03}.bin"),
+                    Source::Network(first) => {
+                        // Resolve shared pages to one cache key. The static
+                        // builder verifies this map against both manifests.
+                        let (level, index) =
+                            if cfg!(feature = "public-alpha") && detail == "viewport" {
+                                match first {
+                                    0..=15 => ("full", first),
+                                    20 => ("full", 31),
+                                    24..=27 => ("full", first + 12),
+                                    _ => (detail, first),
+                                }
+                            } else {
+                                (detail, first)
+                            };
+                        format!("bake/{level}-{index:03}.bin")
+                    }
                     Source::Eyes => "bake/eyes.bin".into(),
                     #[cfg(feature = "generated")]
                     Source::Generated(_) => {
@@ -415,6 +460,21 @@ fn uploads(manifest: &BakeManifest, beard: &BeardSource) -> Result<Vec<Upload>, 
     Ok(steps)
 }
 
+async fn skin_detail(
+    signal: &AbortSignal,
+    pin: Option<String>,
+) -> Result<Option<human_body_render::SkinDetail>, String> {
+    use sha2::{Digest, Sha256};
+    let Some(pin) = pin else {
+        return Ok(None);
+    };
+    let blob = fetch(signal, "bake/detail.bin", 9 << 20).await?.to_vec();
+    if format!("{:x}", Sha256::digest(&blob)) != pin {
+        return Err("Skin detail does not match this installation".into());
+    }
+    human_body_render::SkinDetail::compressed(&blob).map(Some)
+}
+
 pub(super) async fn open(
     signal: &AbortSignal,
     canvas: HtmlCanvasElement,
@@ -441,7 +501,11 @@ pub(super) async fn open(
         .scalp()?
         .map(|field| Rc::new(move |p| field.map(p)) as Projection);
     progress("Loading skin, body composition and hair", 0.1);
-    let (mut presets, beard, delta) = editable_body(signal, key, mask).await?;
+    let ((mut presets, beard, delta), refinement) = try_join(
+        editable_body(signal, key, mask),
+        skin_detail(signal, canvas.get_attribute("data-skin-detail")),
+    )
+    .await?;
     check(signal)?;
     let mut layers = Layers::new(mask, uploads(&manifest, &beard)?, projection.clone());
     let steps = layers.required();
@@ -456,8 +520,11 @@ pub(super) async fn open(
         .buffered(2)
         .peekable();
     let mut pages = pin!(pages);
-    let mut renderer =
-        prefetch_during(pages.as_mut(), Renderer::web_lazy(canvas, sparse, manifest)).await?;
+    let mut renderer = prefetch_during(
+        pages.as_mut(),
+        Renderer::web_lazy(canvas, sparse, manifest, refinement),
+    )
+    .await?;
     renderer.enable_lazy()?;
     presets.commit_surfaces();
     for step in &steps {

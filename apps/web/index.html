@@ -83,8 +83,14 @@
         <select id="focus" aria-label="Camera focus">
           <option value="full">Full body</option>
           <option value="head">Head / eyes</option>
+          <option value="mouth">Mouth</option>
           <option value="torso">Torso</option>
-          <option value="legs">Legs / feet</option>
+          <option value="leftHand">Left hand</option>
+          <option value="rightHand">Right hand</option>
+          <option value="legs">Legs</option>
+          <option value="feet">Both feet</option>
+          <option value="leftFoot">Left foot</option>
+          <option value="rightFoot">Right foot</option>
         </select>
         <span class="hint">Shift + drag to pan · Scroll to zoom</span>
         <div class="row">
@@ -393,6 +399,14 @@
             <option value="1.5">1.5&times;</option><option value="2">2&times;</option>
           </select></label>
           <label class="toggle">Loop clip<input id="motionLoop" type="checkbox" checked></label>
+          <section id="mouthRig" hidden>
+            <div class="swatchName">Mouth<span class="jawTools"><button type="button" id="jawFocus">Close-up</button><button type="button" id="jawReset">Reset</button></span></div>
+            <label class="morph">Open<input id="jawOpen" type="range" min="0" max="27.4" step="0.1" value="0"><output for="jawOpen" id="jawOpenOut">0&deg;</output></label>
+            <label class="morph">Forward<input id="jawForward" type="range" min="0" max="100" value="0"><output for="jawForward" id="jawForwardOut">0%</output></label>
+            <label class="morph">Side glide<input id="jawSide" type="range" min="-100" max="100" value="0"><output for="jawSide" id="jawSideOut">0%</output></label>
+            <label class="toggle">Cycle opening with clip<input type="checkbox" id="jawCycle"></label>
+            <p id="jawStatus" role="status" hidden></p>
+          </section>
           <p id="motionStatus" role="status" hidden></p>
           <p>Drag the timeline to inspect a pose. Use Layers to see the motion inside the body. Design returns to rest.</p>
         </div>

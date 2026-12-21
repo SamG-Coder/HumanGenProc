@@ -3,6 +3,7 @@ use super::dom::{document, el, input, on, select, text};
 use super::{Editor, request_draw, with_editor};
 use crate::transport::Clip;
 pub(super) use crate::transport::Playback;
+use human_body_render::jaw::{Jaw, MAX_OPEN};
 use human_body_render::motion::{IDLE_SECONDS, LOOK_SECONDS, WALK_SECONDS};
 use serde_json::{Value, json};
 use wasm_bindgen::prelude::*;
@@ -15,6 +16,25 @@ const CLIPS: [(&str, Clip); 3] = [
 ];
 
 impl Playback {
+    pub(super) fn mouth_pose(&self) -> Jaw {
+        let [opening, protrusion, glide] = self.jaw;
+        let open_deg = if self.cycle_jaw {
+            let phase = self.phase as f32 * std::f32::consts::PI;
+            opening * phase.sin().powi(2)
+        } else {
+            opening
+        };
+        Jaw {
+            open_deg,
+            protrusion,
+            glide,
+        }
+    }
+
+    pub(super) fn uses_teeth(&self) -> bool {
+        self.cycle_jaw || self.jaw != [0.; 3]
+    }
+
     fn duration(&self) -> f64 {
         f64::from(match self.clip {
             Clip::Walk => WALK_SECONDS,
@@ -24,12 +44,16 @@ impl Playback {
     }
 
     pub(super) fn snapshot(&self) -> Value {
+        if cfg!(feature = "public-alpha") {
+            return json!({"state":"rest","jaw":{"openDegrees":self.jaw[0],"protrusion":self.jaw[1],"glide":self.jaw[2]}});
+        }
         json!({
             "clip": self.clip.name(),
             "state": self.state(),
             "phase": self.phase,
             "speed": self.speed,
             "loop": self.looping,
+            "jaw": {"openDegrees":self.mouth_pose().open_deg,"protrusion":self.jaw[1],"glide":self.jaw[2],"cycle":self.cycle_jaw},
             "timeSeconds": self.phase * self.duration(),
             "durationSeconds": self.duration(),
         })
@@ -47,13 +71,33 @@ impl Playback {
     fn sync(&self) {
         let data = el("motionPanel").dataset();
         data.set("state", self.state()).unwrap_throw();
-        data.set("clip", self.clip.name()).unwrap_throw();
-        for (id, clip) in CLIPS {
-            if self.clip == clip {
-                input(id).set_checked(true);
+        if !cfg!(feature = "public-alpha") {
+            data.set("clip", self.clip.name()).unwrap_throw();
+            for (id, clip) in CLIPS {
+                if self.clip == clip {
+                    input(id).set_checked(true);
+                }
             }
+            input("motionLoop").set_checked(self.looping);
+            input("jawCycle").set_checked(self.cycle_jaw);
         }
-        input("motionLoop").set_checked(self.looping);
+        for (i, id) in ["jawOpen", "jawForward", "jawSide"].iter().enumerate() {
+            let value = if i == 0 {
+                self.jaw[i]
+            } else {
+                self.jaw[i] * 100.
+            };
+            input(id).set_value_as_number(f64::from(value));
+            let label = if i == 0 {
+                format!("{value:.1}\u{b0}")
+            } else {
+                format!("{value:.0}%")
+            };
+            text(&format!("{id}Out"), &label);
+        }
+        if cfg!(feature = "public-alpha") {
+            return;
+        }
         select("motionSpeed").set_value(&self.speed.to_string());
         text(
             "motionPlayLabel",
@@ -139,7 +183,9 @@ impl WalkRequest {
 impl Editor {
     pub(super) fn sync_playback(&mut self) {
         #[cfg(feature = "exterior")]
-        if self.playback.wait_for_walk(self.body.renderer.has_walk()) {
+        if cfg!(feature = "public-alpha") {
+            self.playback.cycle_jaw = false;
+        } else if self.playback.wait_for_walk(self.body.renderer.has_walk()) {
             self.walk.start();
         } else {
             self.walk.cancel();
@@ -148,13 +194,18 @@ impl Editor {
                 .unwrap_throw();
             el("motionStatus").set_hidden(true);
         }
+        el("mouthRig").set_hidden(!self.body.renderer.has_lip_binding());
         self.playback.sync();
     }
 }
 
 fn change(update: impl FnOnce(&mut Playback)) {
     if with_editor(|editor| {
+        let was_walking = editor.playback.needs_walk();
         update(&mut editor.playback);
+        if editor.playback.needs_walk() != was_walking {
+            editor.view.fit_stride(!was_walking);
+        }
         editor.sync_playback();
     })
     .is_some()
@@ -197,24 +248,52 @@ pub(super) fn bind() {
     on(&el("viewSimulation"), "change", |_| {
         change(Playback::design)
     });
-    on(&el("viewMotion"), "change", |_| change(Playback::motion));
-    for (id, clip) in CLIPS {
-        on(&el(id), "change", move |_| change(|p| p.start(clip)));
-    }
-    on(&el("motionPlay"), "click", |_| change(Playback::toggle));
-    on(&el("motionStop"), "click", |_| change(Playback::stop));
-    on(&el("motionScrub"), "input", |_| {
-        change(|p| p.scrub(input("motionScrub").value_as_number()))
-    });
-    on(&el("motionSpeed"), "change", |_| {
-        if let Ok(speed) = select("motionSpeed").value().parse() {
-            change(|p| p.set_speed(speed));
+    if !cfg!(feature = "public-alpha") {
+        on(&el("viewMotion"), "change", |_| change(Playback::motion));
+        for (id, clip) in CLIPS {
+            on(&el(id), "change", move |_| change(|p| p.start(clip)));
         }
+        on(&el("motionPlay"), "click", |_| change(Playback::toggle));
+        on(&el("motionStop"), "click", |_| change(Playback::stop));
+        on(&el("motionScrub"), "input", |_| {
+            change(|p| p.scrub(input("motionScrub").value_as_number()))
+        });
+        on(&el("motionSpeed"), "change", |_| {
+            if let Ok(speed) = select("motionSpeed").value().parse() {
+                change(|p| p.set_speed(speed));
+            }
+        });
+        on(&el("motionLoop"), "change", |_| {
+            change(|p| p.looping = input("motionLoop").checked())
+        });
+        on(&el("jawCycle"), "change", |_| {
+            change(|p| {
+                p.cycle_jaw = input("jawCycle").checked();
+                if p.cycle_jaw && p.jaw[0] == 0. {
+                    p.jaw[0] = MAX_OPEN;
+                }
+            });
+            super::stream::oral_surfaces();
+        });
+        on(&document(), "keydown", |event| {
+            shortcut(event.unchecked_into())
+        });
+    }
+    on(&el("jawFocus"), "click", |_| {
+        with_editor(|e| e.view.reframe("mouth".into()));
+        request_draw();
     });
-    on(&el("motionLoop"), "change", |_| {
-        change(|p| p.looping = input("motionLoop").checked())
-    });
-    on(&document(), "keydown", |event| {
-        shortcut(event.unchecked_into())
+    for (i, id) in ["jawOpen", "jawForward", "jawSide"].into_iter().enumerate() {
+        on(&el(id), "input", move |_| {
+            let n = input(id).value_as_number() as f32;
+            change(|p| p.jaw[i] = if i == 0 { n } else { n / 100. });
+            super::stream::oral_surfaces();
+        });
+    }
+    on(&el("jawReset"), "click", |_| {
+        change(|p| {
+            p.jaw = [0.; 3];
+            p.cycle_jaw = false;
+        })
     });
 }

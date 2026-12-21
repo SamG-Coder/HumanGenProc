@@ -442,7 +442,17 @@ impl Body {
                 ((0.865 - sole) / fit + sole, fit)
             }
         };
-        renderer.draw_scaled(
+        use human_body_render::Focus;
+        let focus = match view.focus.as_str() {
+            "mouth" => Focus::Mouth,
+            "leftHand" => Focus::Hand { left: true },
+            "rightHand" => Focus::Hand { left: false },
+            "feet" => Focus::Feet,
+            "leftFoot" => Focus::Foot { left: true },
+            "rightFoot" => Focus::Foot { left: false },
+            _ => Focus::Height(focus),
+        };
+        renderer.draw_focused(
             view.yaw as f32,
             view.pitch as f32,
             view.zoom as f32 * fit,

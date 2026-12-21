@@ -11,6 +11,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("frames", type=Path, nargs=10, help="Head PNGs in preset order 01 to 10")
     parser.add_argument("--channel", default="msedge")
+    parser.add_argument("--output", type=Path, help="New preview strip in the ignored local workspace")
     args = parser.parse_args()
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(channel=args.channel)
@@ -44,8 +45,14 @@ def main():
         strip = b"RIFF" + len(payload).to_bytes(4, "little") + payload
     inspect_file("/portraits.webp", strip)
     output = Path(__file__).resolve().parents[1] / ".local/portraits.webp"
-    output.parent.mkdir(exist_ok=True)
-    output.write_bytes(strip)
+    if args.output:
+        target = args.output.resolve()
+        if not target.is_relative_to(output.parent.resolve()) or target.exists() or args.output.is_symlink():
+            parser.error("Choose a new file under .local")
+        output = target
+    output.parent.mkdir(exist_ok=True, parents=True)
+    with output.open("xb" if args.output else "wb") as stream:
+        stream.write(strip)
     print(output, len(strip))
 
 

@@ -6,6 +6,16 @@ const MESH_LAYERS: usize = 25;
 const HAIR: u32 = 1 << MESH_LAYERS;
 pub(crate) const ALL: u32 = (HAIR << 1) - 1;
 
+// Preserve Blender layer numbers for every UI, export and WebMCP selection.
+// T05, T07 and T08 contain additional atlas sources that remain under review.
+// The eye-only optical stream is independent of the full T07 pages.
+pub(crate) const REVIEWED: u32 = ALL & !((1 << 15) | (1 << 17) | (1 << 18));
+pub(crate) const AVAILABLE: u32 = if cfg!(all(feature = "public-alpha", target_arch = "wasm32")) {
+    REVIEWED
+} else {
+    ALL
+};
+
 #[cfg(target_arch = "wasm32")]
 const _: () = assert!(HAIR == human_body_render::HAIR && ALL == human_body_render::ALL);
 
@@ -29,7 +39,7 @@ impl Default for View {
             yaw: 0.,
             pitch: 0.,
             zoom: 1.,
-            mask: ALL,
+            mask: AVAILABLE,
             focus: "full".into(),
             pan_x: 0.,
             pan_y: 0.,
@@ -38,9 +48,33 @@ impl Default for View {
 }
 
 // Rest-pose anchors in metres. The pinned right cornea spans 1.592–1.604 m.
+pub const FOCUS: [&str; 10] = [
+    "full",
+    "head",
+    "mouth",
+    "torso",
+    "leftHand",
+    "rightHand",
+    "legs",
+    "feet",
+    "leftFoot",
+    "rightFoot",
+];
+
+pub fn zoom_limit(focus: &str) -> f64 {
+    match focus {
+        "head" | "mouth" | "leftHand" | "rightHand" | "feet" | "leftFoot" | "rightFoot" => 16.,
+        _ => 6.,
+    }
+}
+
 fn framing(focus: &str) -> (Option<f32>, f64) {
     match focus {
         "head" => (Some(1.598), 6.),
+        "mouth" => (Some(1.528), 15.),
+        "leftHand" | "rightHand" => (Some(0.746), 8.1),
+        "feet" => (Some(0.018), 4.95),
+        "leftFoot" | "rightFoot" => (Some(0.018), 10.),
         "torso" => (Some(1.185), 2.7),
         "legs" => (Some(0.435), 2.1),
         _ => (None, 1.),
@@ -54,10 +88,48 @@ impl View {
 
     pub fn reframe(&mut self, focus: String) {
         self.zoom = framing(&focus).1;
+        // These initial views expose the nails and contact surfaces. The
+        // camera then orbits the selected landmark, including during walks.
+        match focus.as_str() {
+            "leftHand" | "rightHand" => {
+                self.yaw = if focus == "leftHand" { 2.91 } else { -2.91 };
+                self.pitch = -0.24;
+            }
+            "feet" | "leftFoot" | "rightFoot" => {
+                self.yaw = 0.;
+                self.pitch = 1.08;
+            }
+            "mouth" => {
+                self.yaw = 0.;
+                self.pitch = 0.;
+            }
+            _ => {
+                if matches!(self.focus.as_str(), "leftHand" | "rightHand") {
+                    self.yaw = 0.;
+                }
+                self.pitch = 0.;
+            }
+        }
         self.focus = focus;
-        self.pitch = 0.;
         self.pan_x = 0.;
         self.pan_y = 0.;
+    }
+
+    // The recorded stride spans much more depth than the standing footprint.
+    // Shift the initial view only. Once orbiting, preserve the user's camera.
+    pub fn fit_stride(&mut self, walking: bool) {
+        let (yaw, pitch, zoom) = match self.focus.as_str() {
+            "feet" => (0., 0.39, 3.5),
+            "leftFoot" => (0.38, 0.54, 8.5),
+            "rightFoot" => (-0.38, 0.54, 8.5),
+            _ => return,
+        };
+        let rest = (0., 1.08, framing(&self.focus).1);
+        let walk = (yaw, pitch, zoom);
+        let (from, to) = if walking { (rest, walk) } else { (walk, rest) };
+        if (self.yaw, self.pitch, self.zoom) == from && self.pan_x == 0. && self.pan_y == 0. {
+            (self.yaw, self.pitch, self.zoom) = to;
+        }
     }
 
     pub fn reset(&mut self) {
@@ -71,7 +143,7 @@ impl View {
         let angle = self.yaw + yaw;
         self.yaw = angle.sin().atan2(angle.cos());
         self.pitch = (self.pitch + pitch).clamp(-1.5, 1.5);
-        self.zoom = (self.zoom * factor).clamp(0.5, if self.focus == "head" { 16. } else { 6. });
+        self.zoom = (self.zoom * factor).clamp(0.5, zoom_limit(&self.focus));
     }
 
     pub fn orbit_drag(&mut self, dx: f64, dy: f64) {
@@ -127,6 +199,9 @@ impl Layers {
         for (i, row) in rows.iter().enumerate() {
             // The renderer assigns bits in inventory order, independent of the UI groups.
             let bit = 1 << i;
+            if bit & AVAILABLE == 0 {
+                continue;
+            }
             let raw = row["name"].as_str().ok_or("Missing layer name.")?;
             let (mask, label) = match raw.as_bytes() {
                 [b'T', b'0'..=b'9', b'0'..=b'9', ..] => {
@@ -170,7 +245,7 @@ impl Layers {
                 ("Surface & eyes", surface_mask),
             ],
             presets: [
-                ("all", ALL),
+                ("all", AVAILABLE),
                 ("skeleton", bones),
                 ("muscles", bones | muscles),
                 ("organs", organs),
@@ -185,6 +260,32 @@ mod tests {
     use super::*;
     use serde_json::json;
     use std::f64::consts::{FRAC_PI_2, PI};
+
+    #[test]
+    fn stride_fits_feet_without_overriding_manual_camera_changes() {
+        for mode in ["leftFoot", "rightFoot", "feet"] {
+            let mut view = View::default();
+            view.reframe(mode.into());
+            let rest = view.clone();
+            view.fit_stride(true);
+            assert!(view.zoom < rest.zoom && view.pitch < rest.pitch);
+            view.fit_stride(false);
+            assert_eq!(view.zoom, rest.zoom);
+            view.adjust(0.1, -0.3, 0.75);
+            let edited = view.clone();
+            view.fit_stride(true);
+            assert_eq!((view.zoom, view.pitch), (edited.zoom, edited.pitch));
+        }
+    }
+
+    #[test]
+    fn reviewed_layers_keep_the_original_blender_indices() {
+        assert_eq!(REVIEWED.count_ones(), 23);
+        assert_eq!(REVIEWED & HAIR, HAIR);
+        for i in 0..MESH_LAYERS {
+            assert_eq!(REVIEWED & (1 << i) != 0, ![15, 17, 18].contains(&i));
+        }
+    }
 
     #[test]
     fn camera_snapshot_accepts_missing_pan_and_exports_camel_case() {

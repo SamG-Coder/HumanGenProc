@@ -3,7 +3,7 @@ use serde_json::{Value, json};
 use std::f64::consts::PI;
 
 const HAIR_BIT: usize = 25;
-const FOCUS: [&str; 4] = ["full", "head", "torso", "legs"];
+use crate::camera::{FOCUS, zoom_limit};
 const CONTROLS: [(&str, &str, f64, f64); 4] = [
     ("yaw", "number", -PI, PI),
     ("pitch", "number", -1.5, 1.5),
@@ -48,7 +48,7 @@ impl Tool {
                 }
                 json!({
                     "name": "human_view_set",
-                    "description": "Set absolute camera yaw and pitch in radians, zoom multiplier and visibility bitmask. Focus defaults to full. Zoom above 6 requires head focus. Use human_inspect for bit assignments. Only the view changes.",
+                    "description": "Set absolute camera yaw and pitch in radians, zoom multiplier and visibility bitmask. Focus defaults to full. Full, torso and legs support zoom up to 6. Close-ups support zoom up to 16. Use human_inspect for bit assignments. Only the view changes.",
                     "inputSchema": schema
                 })
             }
@@ -146,10 +146,17 @@ fn public_view(input: &Value) -> Result<Value, Value> {
     let mut view = json!({"focus": focus});
     for (name, kind, min, max) in CONTROLS {
         let value = required(input, name)?.as_f64();
-        if name == "zoom" && focus != "head" && value.is_some_and(|n| n > 6.0) {
+        if name == "mask" && value.is_some_and(|n| (n as u32 & !crate::camera::AVAILABLE) != 0) {
             return Err(failure(
                 "CONTROL_OUT_OF_RANGE",
-                "Use head focus for zoom above 6.",
+                "Select only the layers listed by human_inspect.",
+                "/mask",
+            ));
+        }
+        if name == "zoom" && value.is_some_and(|n| n > zoom_limit(focus)) {
+            return Err(failure(
+                "CONTROL_OUT_OF_RANGE",
+                "Select a head, mouth, hand or foot close-up for zoom above 6.",
                 "/zoom",
             ));
         }
@@ -188,6 +195,9 @@ pub(crate) fn response(view: &Value, inspect: Option<(&Value, &str)>) -> Option<
     }
     let mut layers = Vec::with_capacity(HAIR_BIT);
     for (bit, layer) in source.iter().enumerate() {
+        if crate::camera::AVAILABLE & (1 << bit) == 0 {
+            continue;
+        }
         layers.push(json!({
             "bit": bit, "name": layer["name"].as_str()?,
             "meshes": count(&layer["meshes"])?,

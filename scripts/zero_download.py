@@ -33,6 +33,7 @@ MANIFEST = "/local/bake/full.json"
 EDIT = "/local/bake/edit.bin"
 BEARD = "/local/beard/guides.bin"
 EYES = "/local/bake/eyes.bin"
+DETAIL = "/local/bake/detail.bin"
 EXTERIOR = "/local/bake/exterior.bin"
 ADIPOSE = "/local/bake/adipose.bin"
 # Both audit seeds (838865 and export's 334) open at 14% fat.
@@ -67,7 +68,7 @@ def allowed(base, url, method, phase, measure, split=False):
         if not measure:
             return False
         if phase == "startup":
-            return path in exterior_files(True, True)
+            return path == DETAIL or path in exterior_files(True, True)
         if phase == "assembly":
             return path in (ADIPOSE, ADIPOSE_14) or bool(CHUNK.fullmatch(path))
         # This audit edits with T02 visible. Both surfaces use the full recipe.
@@ -195,6 +196,11 @@ def dependencies(manifest, sizes, generated=False, split=False):
         layers[bit]["bytes"] += sizes[path]
         seen.add(path)
     require(seen == {p for p in sizes if CHUNK.fullmatch(p)}, "Unlisted Full chunk")
+    if DETAIL in sizes:
+        require(split and len(layers) > 19 and layers[19]["name"].startswith("T09 "), "Missing skin detail target")
+        layers[19]["files"].append(DETAIL)
+        layers[19]["bytes"] += sizes[DETAIL]
+        seen.add(DETAIL)
     if EYES in sizes:
         require(len(layers) > 17 and layers[17]["name"].startswith("T07 "), "Missing T07 eye source")
         layers[17]["files"].append(EYES)
@@ -310,6 +316,8 @@ class Traffic:
         if full:
             require(manifest is not None, "Missing Full manifest for layer attribution")
             exterior = exterior_files(self.generated, self.split)
+            if self.split and DETAIL in startup:
+                exterior.add(DETAIL)
             require(startup.keys() == exterior, "Unexpected initial exterior files")
             require(not startup.keys() & assembly.keys(), "Repeated initial file for Full assembly")
             report.update(dependencies(manifest, full, self.generated, self.split))

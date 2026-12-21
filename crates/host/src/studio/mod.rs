@@ -55,6 +55,7 @@ struct Editor {
 impl Editor {
     fn render(&mut self) -> Result<(), String> {
         self.body.renderer.thigh_registration = self.thigh_fit;
+        self.body.renderer.set_jaw(self.playback.mouth_pose())?;
         self.body.renderer.set_pose(match self.playback.frame() {
             (1, t) => Pose::Walk(t),
             (2, t) => Pose::Idle(t),
@@ -240,7 +241,9 @@ fn progress(label: &str, percent: f64) {
     }
 }
 fn close_editor(message: &str) {
-    legs::dismiss();
+    if !cfg!(feature = "public-alpha") {
+        legs::dismiss();
+    }
     cancel();
     agent::dispose();
     EDITOR.take();
@@ -356,11 +359,15 @@ fn inventory(data: &Value) -> Result<(), String> {
     for key in ["meshes", "vertices", "triangles"] {
         let n = layers
             .iter()
-            .map(|row| row[key].as_u64().unwrap_or(0))
+            .enumerate()
+            .filter(|(i, _)| crate::camera::AVAILABLE & (1 << i) != 0)
+            .map(|(_, row)| row[key].as_u64().unwrap_or(0))
             .sum();
         text(key, &count(n));
     }
-    text("resolution", &format!("{} / 457", data["upgraded"]));
+    if !cfg!(feature = "public-alpha") {
+        text("resolution", &format!("{} / 457", data["upgraded"]));
+    }
     text(
         "materials",
         "Sampled skin and tissue colours. Approximate real-time shading.",
@@ -451,6 +458,7 @@ fn open(start: Option<Start>) {
                     s.link();
                     agent::register();
                 } else {
+                    stream::oral_surfaces();
                     request_draw();
                 }
             }
@@ -702,18 +710,25 @@ fn apply_seed() {
 
 #[wasm_bindgen]
 pub fn start_studio() {
-    if window().top().ok().flatten().as_ref() != Some(&window())
-        || !matches!(
-            window().location().hostname().as_deref(),
-            Ok("localhost" | "127.0.0.1" | "[::1]")
-        )
-    {
-        close_editor("Use the local studio address.");
+    let location = window().location();
+    let loopback = matches!(
+        location.hostname().as_deref(),
+        Ok("localhost" | "127.0.0.1" | "[::1]")
+    );
+    let secure = cfg!(feature = "public-alpha") && location.protocol().as_deref() == Ok("https:");
+    if window().top().ok().flatten().as_ref() != Some(&window()) || !(loopback || secure) {
+        close_editor(if cfg!(feature = "public-alpha") {
+            "Open this page directly over HTTPS."
+        } else {
+            "Use the local studio address."
+        });
         return;
     }
     camera::bind();
     overlay::bind();
-    legs::bind();
+    if !cfg!(feature = "public-alpha") {
+        legs::bind();
+    }
     on(&el("thighFit"), "change", |_| {
         with_editor(|e| e.thigh_fit = input("thighFit").checked());
         request_draw();

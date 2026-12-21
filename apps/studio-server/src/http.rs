@@ -33,6 +33,7 @@ fn baked_file(name: &str) -> bool {
         name,
         "edit.bin"
             | "eyes.bin"
+            | "detail.bin"
             | "walk.bin"
             | "legs.bin"
             | "fit-legs.bin"

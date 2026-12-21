@@ -14,9 +14,11 @@ import json
 import os
 from pathlib import Path
 import shutil
+import struct
 import subprocess
 import tempfile
 import zipfile
+import zlib
 
 from layer_crosswalk import ROOT, digest, require
 from zero_download import SHELL, WASM, check_generated_tables, embedded_tables, inspect_file
@@ -224,7 +226,24 @@ def require_new(output):
     require(not os.path.lexists(output), f"Choose a new output directory. Already exists {output}")
 
 
-def build(output, *, from_bake=None, controls=None, fields=None, walk=None, leg_depth=None, combined=False):
+def mandible_weights(walk):
+    """Extract Mandible from HGW1 before compression so lip controls work even without Walk."""
+    check_walk(walk)
+    data = walk.read_bytes()
+    header = struct.unpack_from("<16I", data)
+    require(data[:4] == b"HGW1" and header[1] == 134709, "Unexpected recording layout")
+    rows = struct.unpack_from("<134710I", data, header[5]*4)
+    ids, weights = header[6]*4, header[7]*4
+    result = bytearray(134709)
+    for i, (start, end) in enumerate(zip(rows, rows[1:])):
+        j = data.find(b"\x27", ids+start, ids+end)  # Mandible, palette index 39
+        if j >= 0:
+            result[i] = round(255 * struct.unpack_from("<f", data, weights+(j-ids)*4)[0])
+    require(max(result) == 205, "Mandible membership does not match the recording")
+    return result
+
+
+def build(output, *, from_bake=None, controls=None, fields=None, walk=None, leg_depth=None, combined=False, detail_pack=None):
     require_new(output)
     output = output.resolve()
     if from_bake is not None:
@@ -243,6 +262,7 @@ def build(output, *, from_bake=None, controls=None, fields=None, walk=None, leg_
         with fields.open("rb") as stream:
             require(stream.read(12) == b"HGPCAP01" + (547_137).to_bytes(4, "little"),
                     "Expected the calibrated surface fields")
+    require(not combined or detail_pack is None, "--detail-pack needs a split studio")
     require(not combined or walk is None, "--walk cannot be combined with --combined")
     require(not combined or leg_depth is None, "--leg-depth needs a split studio")
     if not combined:
@@ -269,10 +289,22 @@ def build(output, *, from_bake=None, controls=None, fields=None, walk=None, leg_
             html = work / WEB / "index.html"
             html.write_bytes(html.read_bytes().replace(b'<main id="studio"', b'<main data-portraits id="studio"')
                              .replace(b"</head>", b'<link rel="preload" as="image" href="./portraits.webp"></head>'))
+        if detail_pack is not None:
+            require(16 <= detail_pack.stat().st_size <= 8 << 20, "Invalid skin detail size")
+            raw = detail_pack.read_bytes()
+            require(raw.startswith(b"HGD1"), "Invalid skin detail pack")
+            stream = zlib.compress(raw + mandible_weights(walk), level=9)
+            pin = hashlib.sha256(stream).hexdigest().encode()
+            html = work / WEB / "index.html"
+            page = html.read_bytes()
+            require(page.count(b'id="viewport"') == 1, "Expected one viewport")
+            html.write_bytes(page.replace(b'id="viewport"', b'data-skin-detail="' + pin + b'" id="viewport"'))
         install = [baker, "--web-only", package, "--generated"]
         if not combined:
             install.append("--split-adipose")
         subprocess.run(install, cwd=work, check=True)
+        if detail_pack is not None:
+            (package / "bake/detail.bin").write_bytes(stream)
         if not combined:
             shutil.copyfile(walk, package / "bake/walk.bin")
         if portraits.is_file():
@@ -293,6 +325,7 @@ def main():
     parser.add_argument("--combined", action="store_true", help="Load exterior and adipose data together")
     parser.add_argument("--walk", type=Path, help="Private Blender walk (default .local/skeleton-original/walk-muscles.bin)")
     parser.add_argument("--leg-depth", type=Path, help="Private leg depth fields (auto-detected in a split bake)")
+    parser.add_argument("--detail-pack", type=Path, help="Private uncompressed HGD1 skin corrections")
     parser.add_argument("--controls", type=Path, help="Material archive (default .local/material-controls.hgp)")
     parser.add_argument("--fields", type=Path, help="Calibrated .local/reference.hgf or .local/surf-calibrated.hgf")
     args = parser.parse_args()

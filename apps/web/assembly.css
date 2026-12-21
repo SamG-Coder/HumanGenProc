@@ -240,6 +240,13 @@ details[open] > summary::after { transform: rotate(135deg) }
 @media (prefers-reduced-motion:reduce) { #studio[aria-busy=true] #stage::after { animation: none } }
 #notice:not(:empty) { position: sticky; bottom: 0; background: #fff3ea; padding: 10px; border-radius: 6px }
 #simulation #heightResult, #compareHeight { margin: 6px 10px 10px }
+#mouthRig { border-top:1px solid var(--line); padding-top:12px }
+#mouthRig .morph { display:grid; grid-template-columns:68px minmax(0,1fr) 48px; gap:6px; align-items:center; min-height:36px }
+#mouthRig .toggle { margin-top:8px }
+#mouthRig .swatchName { align-items:center }
+#mouthRig .jawTools { display:inline-flex; gap:6px }
+#mouthRig .jawTools button { padding:4px 8px; font-size:12px }
+#jawReset { padding:3px 8px; min-height:26px }
 #motionPanel h2 { margin: 17px var(--pad) 14px }
 #motionPanel .fields { gap: 16px; padding-bottom: 22px }
 #motionPanel .track { background: var(--field); padding: 14px; border-radius: 10px }

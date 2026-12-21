@@ -51,6 +51,8 @@ pub(crate) struct Playback {
     pub(crate) phase: f64,
     pub(crate) speed: f64,
     pub(crate) looping: bool,
+    pub(crate) jaw: [f32; 3],
+    pub(crate) cycle_jaw: bool,
     state: State,
     clock: Option<Clock>,
     waiting_for_walk: bool,
@@ -63,6 +65,8 @@ impl Default for Playback {
             phase: 0.,
             speed: 1.,
             looping: true,
+            jaw: [0.; 3],
+            cycle_jaw: false,
             state: State::Design,
             clock: None,
             waiting_for_walk: false,
@@ -71,7 +75,7 @@ impl Default for Playback {
 }
 
 impl Playback {
-    fn needs_walk(&self) -> bool {
+    pub(crate) fn needs_walk(&self) -> bool {
         self.clip == Clip::Walk && matches!(self.state, State::Playing | State::Paused)
     }
 
@@ -127,6 +131,8 @@ impl Playback {
     }
 
     pub(crate) fn design(&mut self) {
+        self.jaw = [0.; 3];
+        self.cycle_jaw = false;
         self.seek(State::Design, 0.);
     }
 
@@ -142,6 +148,8 @@ impl Playback {
     }
 
     pub(crate) fn stop(&mut self) {
+        self.jaw = [0.; 3];
+        self.cycle_jaw = false;
         self.seek(State::Rest, 0.);
     }
 

@@ -49,7 +49,18 @@ fn layer_csv(inventory: &Value) -> Result<Vec<u8>, &'static str> {
             .ok_or(INVALID)
     };
     let mut csv = String::from("layer,meshes,vertices,triangles,regions,strands,points\r\n");
-    for layer in inventory["layers"].as_array().ok_or(INVALID)? {
+    for (i, layer) in inventory["layers"]
+        .as_array()
+        .ok_or(INVALID)?
+        .iter()
+        .enumerate()
+    {
+        if i >= 25 {
+            return Err(INVALID);
+        }
+        if crate::camera::AVAILABLE & (1 << i) == 0 {
+            continue;
+        }
         let name = layer["name"].as_str().ok_or(INVALID)?;
         csv.push('"');
         // Keep spreadsheet programs from treating a layer label as a formula.
@@ -235,6 +246,15 @@ mod browser {
             }
             Format::Csv => {
                 with_editor(|editor| layer_csv(&editor.inventory)).ok_or("No active editor")??
+            }
+            Format::Glb if cfg!(feature = "public-alpha") => {
+                let link: HtmlAnchorElement = document().create_element("a")?.dyn_into()?;
+                link.set_download("HumanGenProc-rest-rig.glb");
+                link.set_href("./assets/rig.glb");
+                link.click();
+                status("", false);
+                close();
+                return Ok(());
             }
             Format::Glb => rig_export::glb()?,
         };
