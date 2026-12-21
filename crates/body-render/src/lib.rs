@@ -119,7 +119,7 @@ pub struct Renderer {
     bounds: [[f32; 3]; 2],
     pages: Vec<pages::Page>,
     loading: Option<pages::bake::Stream>,
-    edits: Vec<pages::fields::Corrections>,
+    display: pages::Display,
     camera: gpu::Buffer,
     targets: Targets,
     format: Format,
@@ -208,6 +208,7 @@ impl Renderer {
             .as_mut()
             .map(BakeManifest::take_edits)
             .unwrap_or_default();
+        let display = pages::Display::bind(body, edits)?;
         let loading = manifest.map(|m| m.begin(body)).transpose()?;
 
         let instance = gpu::Instance::new(gpu::InstanceDescriptor::new_without_display_handle());
@@ -241,7 +242,7 @@ impl Renderer {
         // Preserve the pixel-centre sampling of the original unbaked and
         // revision-1 paths for the frozen browser regression. Both the
         // calibrated reference and procedural builds use the same centroids.
-        let shader = if edits.is_empty() {
+        let shader = if display.edits.is_empty() {
             let legacy =
                 include_str!("body.wgsl").replace("@interpolate(perspective, centroid) ", "");
             device.create_shader_module(gpu::ShaderModuleDescriptor {
@@ -338,7 +339,7 @@ impl Renderer {
         let finish = screen_pipeline("finish", format);
         let bounds = pages::privacy_bounds(body)?;
         let pages = if loading.is_some() {
-            pages::build_pages(&device, body, Some(&[]), &edits)?
+            pages::build_pages(&device, body, Some(&[]), &display)?
         } else {
             pages::upload(&device, body)?
         };
@@ -352,7 +353,7 @@ impl Renderer {
             bounds,
             pages,
             loading,
-            edits,
+            display,
             camera,
             targets,
             format,
@@ -373,7 +374,7 @@ impl Renderer {
         lod.validate(body)?;
         self.bounds = pages::privacy_bounds(body)?;
         self.loading = None;
-        self.edits.clear();
+        self.display = pages::Display::default();
         self.pages.clear();
         self.pages = pages::upload(&self.device, body)?;
         Ok(self)

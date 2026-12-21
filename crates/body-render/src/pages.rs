@@ -1,4 +1,5 @@
 pub(super) mod bake;
+pub(super) mod contact;
 mod fibres;
 pub(super) mod fields;
 #[cfg(not(target_arch = "wasm32"))]
@@ -145,8 +146,25 @@ impl Batch {
     }
 }
 
+#[derive(Default)]
+pub(crate) struct Display {
+    pub edits: Vec<Corrections>,
+    contacts: Vec<contact::Contact>,
+}
+
+impl Display {
+    pub fn bind(body: &Assembly, edits: Vec<Corrections>) -> Result<Self, String> {
+        let contacts = if edits.is_empty() {
+            vec![]
+        } else {
+            contact::bind(body)?
+        };
+        Ok(Self { edits, contacts })
+    }
+}
+
 pub fn upload(device: &gpu::Device, body: &Assembly) -> Result<Vec<Page>, String> {
-    build_pages(device, body, None, &[])
+    build_pages(device, body, None, &Display::default())
 }
 
 impl crate::Renderer {
@@ -170,7 +188,8 @@ impl crate::Renderer {
             return Err("Mismatched composition guide banks".into());
         }
         let bounds = privacy_bounds(body)?;
-        let pages = build_groomed_pages(&self.device, body, hair, Some(&self.pages), &self.edits)?;
+        let pages =
+            build_groomed_pages(&self.device, body, hair, Some(&self.pages), &self.display)?;
         self.pages = pages;
         self.bounds = bounds;
         Ok(())
@@ -187,9 +206,9 @@ pub(super) fn build_pages(
     device: &gpu::Device,
     body: &Assembly,
     resident: Option<&[Page]>,
-    edits: &[Corrections],
+    display: &Display,
 ) -> Result<Vec<Page>, String> {
-    build_groomed_pages(device, body, &body.hair, resident, edits)
+    build_groomed_pages(device, body, &body.hair, resident, display)
 }
 
 fn build_groomed_pages(
@@ -197,7 +216,7 @@ fn build_groomed_pages(
     body: &Assembly,
     hair: &[Hair],
     resident: Option<&[Page]>,
-    edits: &[Corrections],
+    display: &Display,
 ) -> Result<Vec<Page>, String> {
     if resident.is_none() && human_assembly::editable::is_sparse(body) {
         return Err("Editable geometry requires a complete static upload".into());
@@ -216,7 +235,7 @@ fn build_groomed_pages(
         body,
         &names,
         resident.is_some(),
-        Shading::for_state(body, edits)?,
+        Shading::for_state(body, &display.edits)?.with_contacts(&display.contacts),
         |bit, transparent, part| {
             pages.push(part.upload(device, bit, transparent));
             Ok(())
@@ -315,7 +334,14 @@ fn surfaces(
             {
                 return Err(format!("Missing preset geometry for {}", mesh.name));
             }
-            let fields = shading.for_mesh(id, mesh)?;
+            let mut fields = shading.for_mesh(id, mesh)?;
+            if !shading.contacts.is_empty() && name.starts_with("T02 ") {
+                fields.fitted = Some(contact::project(
+                    shading.contacts,
+                    mesh,
+                    &body.meshes[1652].vertices,
+                )?);
+            }
             let eyes = ocular::colours(mesh, fields.opacity);
             let palette = if name.starts_with("T09") {
                 skin.as_deref()
@@ -456,7 +482,13 @@ fn prepare(
     if palette.is_some_and(|p| p.len() != mesh.vertices.len()) {
         return Err(format!("Surface count mismatch on {}", mesh.name));
     }
-    let normals = if let Some(codes) = fields.codes {
+    let positions = fields.fitted.as_deref().unwrap_or(&mesh.vertices);
+    let normals = if fields.fitted.is_some() {
+        // A changed extrusion also changes the incident surface normals.
+        let mut normals = polygon_normals::smooth_at(mesh, positions)?;
+        fields::apply(&mut normals, fields.codes.unwrap_or_default(), true)?;
+        normals
+    } else if let Some(codes) = fields.codes {
         fields::smooth(mesh, codes)?
     } else if mesh.normals.is_empty() {
         smooth_normals(mesh)
@@ -521,7 +553,7 @@ fn prepare(
                     };
                 *index = part.vertices.len() as u32;
                 part.vertices
-                    .push(vertex(mesh.vertices[i], normals[i], c, params));
+                    .push(vertex(positions[i], normals[i], c, params));
             }
             part.indices.push(*index);
         }

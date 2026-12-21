@@ -4,12 +4,11 @@
 use glam::Vec3;
 use human_assembly::Mesh;
 
-fn positions<const N: usize>(mesh: &Mesh, ids: [u32; N]) -> Result<[Vec3; N], String> {
+fn positions<const N: usize>(vertices: &[[f32; 3]], ids: [u32; N]) -> Result<[Vec3; N], String> {
     let mut points = [Vec3::ZERO; N];
     for (p, id) in points.iter_mut().zip(ids) {
         *p = Vec3::from(
-            *mesh
-                .vertices
+            *vertices
                 .get(id as usize)
                 .ok_or("Invalid surface vertex index")?,
         );
@@ -80,7 +79,11 @@ fn accumulate<const N: usize>(normals: &mut [Vec3], ids: [u32; N], p: [Vec3; N])
 /// Return normals in mesh vertex order, before material and page splits.
 /// Captured polygon IDs cover each original face once or twice in order.
 pub(super) fn smooth(mesh: &Mesh) -> Result<Vec<Vec3>, String> {
-    if mesh.triangles.len() != mesh.polygon_indices.len() {
+    smooth_at(mesh, &mesh.vertices)
+}
+
+pub(super) fn smooth_at(mesh: &Mesh, vertices: &[[f32; 3]]) -> Result<Vec<Vec3>, String> {
+    if vertices.len() != mesh.vertices.len() || mesh.triangles.len() != mesh.polygon_indices.len() {
         return Err("Missing surface polygon indices".into());
     }
     let mut normals = vec![Vec3::ZERO; mesh.vertices.len()];
@@ -93,10 +96,10 @@ pub(super) fn smooth(mesh: &Mesh) -> Result<Vec<Vec3>, String> {
         let first = mesh.triangles[start];
         if mesh.polygon_indices.get(start + 1) == Some(&id) {
             let ids = boundary(first, mesh.triangles[start + 1])?;
-            accumulate(&mut normals, ids, positions(mesh, ids)?);
+            accumulate(&mut normals, ids, positions(vertices, ids)?);
             start += 2;
         } else {
-            accumulate(&mut normals, first, positions(mesh, first)?);
+            accumulate(&mut normals, first, positions(vertices, first)?);
             start += 1;
         }
     }

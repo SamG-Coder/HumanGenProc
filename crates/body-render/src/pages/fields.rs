@@ -37,12 +37,22 @@ pub(super) fn validate(sets: &[Corrections]) -> Result<(), String> {
 // reference value. Restoring it before material splitting prevents seams.
 pub(super) fn smooth(mesh: &Mesh, codes: &[u32]) -> Result<Vec<Vec3>, String> {
     let mut result = polygon_normals::smooth(mesh)?;
+    apply(&mut result, codes, false)?;
+    Ok(result)
+}
+
+pub(super) fn apply(result: &mut [Vec3], codes: &[u32], projected: bool) -> Result<(), String> {
     check_codes(codes, result.len() * 3)?;
     for &code in codes {
         let i = (code >> 8) as usize;
-        result[i / 3][i % 3] = (code as i8) as f32 / 127.;
+        let v = &mut result[i / 3][i % 3];
+        // Keep rounding corrections on the original surface. A large
+        // change on a projected face needs its new geometric normal.
+        if !projected || (super::pack_component(*v) as i8).abs_diff(code as i8) <= 1 {
+            *v = (code as i8) as f32 / 127.;
+        }
     }
-    Ok(result)
+    Ok(())
 }
 
 pub struct SurfaceFields {
@@ -58,6 +68,7 @@ pub struct SurfaceFields {
 
 #[derive(Default)]
 pub(super) struct Inputs<'a> {
+    pub fitted: Option<Vec<[f32; 3]>>,
     pub codes: Option<&'a [u32]>,
     #[cfg(not(target_arch = "wasm32"))]
     pub frame: Option<u16>,
@@ -68,15 +79,22 @@ pub(super) struct Inputs<'a> {
 
 #[derive(Default, Clone, Copy)]
 pub(super) struct Shading<'a> {
+    pub contacts: &'a [super::contact::Contact],
     source: Option<&'a SurfaceFields>,
     edits: Option<&'a Corrections>,
 }
 
 impl<'a> Shading<'a> {
+    pub fn with_contacts(mut self, contacts: &'a [super::contact::Contact]) -> Self {
+        self.contacts = contacts;
+        self
+    }
+
     #[cfg(not(target_arch = "wasm32"))]
     pub fn for_bake(source: Option<&'a SurfaceFields>) -> Self {
         Self {
             source,
+            contacts: &[],
             edits: source.and_then(|s| s.editable.first()),
         }
     }
@@ -98,6 +116,7 @@ impl<'a> Shading<'a> {
         let edits = sets.get(index).ok_or("Missing surface corrections")?;
         Ok(Self {
             source: None,
+            contacts: &[],
             edits: Some(edits),
         })
     }
@@ -139,6 +158,7 @@ impl<'a> Shading<'a> {
         }
         Ok(Inputs {
             codes,
+            fitted: None,
             opacity,
             #[cfg(not(target_arch = "wasm32"))]
             cage: source

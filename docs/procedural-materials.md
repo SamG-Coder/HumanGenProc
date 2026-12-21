@@ -41,3 +41,15 @@ The [comparison](../scripts/visual_match.py) checks the pinned reference manifes
 | Largest single-channel error | at most 40 | 38 |
 
 These are engineering tolerances for this renderer. Full body, head, profile, beard and both endpoint composition views differed by at most one channel step. The lowest structural score came from the isolated eye muscles. Fitting the frame after draping leaves local grain differences there. The version without normal calibration had a peak of 82 in a neural close-up. The original pixel-exact browser checks remain in `design_browser.py` for legacy bakes. The new comparison uses a rendering of Blender-verified attributes under the same real-time lighting. It cannot validate tissue anatomy, invisible surfaces or a Cycles image.
+
+## Skin and adipose contact
+
+Matching the reference alone preserved two small yellow spots on the scalp and cheek. Both came from a reversed adipose offset incident to a very short skin edge. The [contact pass](../crates/body-render/src/pages/contact.rs) matches the ordered shell points to skin, excluding eyelid supports and fitting boxes. It searches for edges shorter than a tenth of the original 1.4 mm offset and requires the displacement to oppose the neighbouring face normals. This is a numerical test for this mesh revision.
+
+Only two sites qualify. The renderer keeps the area weights of their neighbouring faces and evaluates the direction on the current skin after each composition change. It preserves the two segment lengths and updates the affected normals. Four display vertices move. The captured arrays, source skin, topology and composition digests stay intact. The calibrated reference and procedural renderer share this correction for the material comparison above. Legacy viewing keeps the original offsets.
+
+The [independent test](../crates/body-render/src/pages/contact/tests.rs) casts rays through both reported pixels and follows the same local points at every whole percentage from 12 to 32. All 42 rays originally hit fat ahead of skin by at least 0.597 mm. All hit skin first after projection, by at least 3.56 mm along the camera axis. These are viewing depths and do not measure tissue thickness. In the 14% head export the correction changed 31 pixels by more than three levels, with a peak change of 109. The shader thresholds above remain unchanged. This limited test does not rule out other intersections.
+
+~~~powershell
+cargo test --release --locked -p human-body-render contact:: -- --include-ignored --nocapture
+~~~
