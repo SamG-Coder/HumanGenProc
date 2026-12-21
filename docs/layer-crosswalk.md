@@ -11,6 +11,10 @@ The reference is **Groom.blend, REST, frame 240, 12% body fat**. The [frozen sce
 3. The [Rust baker](../apps/studio-bake/src/main.rs) and [page writer](../crates/body-render/src/pages/bake/writer.rs) reuse [surfaces and prepare](../crates/body-render/src/pages.rs). Each static draw carries 24-byte vertices and local u16 indices. Page boundaries can duplicate vertices, and material seams can split a vertex. Normals, colours and material parameters use the existing packed representation. Each file belongs to a single layer.
 4. The [editable pack](../crates/assembly/src/editable.rs) keeps all mesh descriptors, the four composition meshes, the evaluated groom with anchors and radii, and sampled skin and tissue fields for the editable meshes. [Presets::stage](../crates/assembly/src/states.rs) replaces positions for a selected rest composition. [Body](../crates/host/src/body.rs) updates the affected surfaces and groom. The original anatomy files remain private source data.
 
+### Procedural reconstruction
+
+The tables below describe decoded geometry. The portable package now generates the subdivision topology and positions for 2,295,577 source triangles in T04, T05 and T08. Normal generation runs on all fixed layers. The four editable surfaces and attached guides use separate reconstruction equations. See [per-layer sizes and coverage](studio-performance.md#what-rust-generates). The baker compares every regenerated page byte with the raw renderer input, then checks all 20 generated body changes against their original digests. The independent raw audit remains unchanged.
+
 ### Authored versus evaluated
 
 BlenderCLI 5.4.0 Alpha reads each object's original mesh, then its dependency graph result. The table lists every object whose counts changed and totals across **all** anatomy objects. Authored triangles count Blender loop triangles before modifiers. Matching counts alone say nothing about movement or changed diagonals. The two set dressing planes, lights, camera, armature and helpers are outside this inventory.

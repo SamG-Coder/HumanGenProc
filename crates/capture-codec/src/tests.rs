@@ -213,3 +213,55 @@ fn enforces_block_count_even_with_valid_checksum() {
             .contains("Excess capture blocks")
     );
 }
+
+#[test]
+fn procedural_and_irregular_pages_share_the_same_verified_frame() {
+    let mut raw = Vec::new();
+    let mut controls = ControlPoints::new();
+    let mut layout = Vec::new();
+    for regular in [true, false] {
+        let start = raw.len();
+        let mut triangles = vec![];
+        for patch in 0..160u16 {
+            let origin = patch as f32 / 32.;
+            for id in 0..7 {
+                let point = [origin + (id as f32 * 0.0001), 0.3, 0.8];
+                if regular && [0, 4, 6].contains(&id) {
+                    controls.insert(point.map(f32::to_bits), point);
+                }
+                raw.extend(point.into_iter().flat_map(f32::to_le_bytes));
+                raw.extend([3, 240, 127, 0, 86, 52, 41, 0, 67, 255, 0, 0]);
+            }
+            let ids: &[u16] = if regular {
+                &[0, 1, 2, 0, 2, 3, 4, 5, 2, 4, 2, 1, 6, 3, 2, 6, 2, 5]
+            } else {
+                &[0, 1, 2, 1, 3, 4, 2, 5, 6]
+            };
+            triangles.extend(ids.iter().flat_map(|i| (patch * 7 + i).to_le_bytes()));
+        }
+        // Include a literal triangle, followed by a two-byte alignment pad.
+        triangles.extend([0u16, 1, 2].into_iter().flat_map(u16::to_le_bytes));
+        let split = raw.len();
+        raw.extend(triangles);
+        layout.push((start..split, split..raw.len()));
+        raw.extend([0, 0]);
+    }
+    let (frame, stats) = encode_pages(&raw, layout.clone(), &controls).unwrap();
+    assert_eq!(stats.parent_faces, 160);
+    assert_eq!(stats.controls, 480);
+    assert_eq!(stats.generated_vertices, 1120);
+    assert_eq!(decode(&frame, raw.len()).unwrap(), raw);
+    assert_eq!(
+        encode_pages(&raw, layout.clone(), &controls).unwrap().0,
+        frame
+    );
+    // Malformed records with a valid outer checksum must still fail closed.
+    for change in [12, 16, 20, 21] {
+        let mut corrupt = frame[..frame.len() - 8].to_vec();
+        corrupt[change..change + 4].fill(255);
+        corrupt.extend(XxHash64::oneshot(0, &corrupt).to_le_bytes());
+        assert!(decode(&corrupt, raw.len()).is_err());
+    }
+    *raw.last_mut().unwrap() = 1;
+    assert!(encode_pages(&raw, layout, &controls).is_err());
+}

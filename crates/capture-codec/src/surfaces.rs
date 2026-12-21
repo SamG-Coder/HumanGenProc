@@ -1,0 +1,138 @@
+//! Procedural, independently decodable GPU pages. Each page first describes
+//! its topology, then any coarse control points, then exact corrections and
+//! material data. Position recovery precedes normal generation.
+use crate::{
+    HIGH_WATER, MAX_BLOCK, MAX_BLOCKS, QUADS, normals, patches, plane, read_u32, subdivision, take,
+    unpack_indices, unpack_quads, unpack_vertex, unpack_words,
+};
+
+pub(super) const MAGIC: &[u8; 8] = b"HGPMES01";
+const SUBDIVIDE: u8 = 1;
+type Point = [f32; 3];
+
+fn corners(faces: &[patches::Face], count: usize) -> Vec<bool> {
+    let mut used = vec![false; count];
+    for face in faces {
+        for &id in &face.corners {
+            used[id as usize] = true;
+        }
+    }
+    used
+}
+
+fn correct(vertices: &mut [u8], predicted: &[Point], encode: bool) {
+    let mut previous = [0; 3];
+    for (row, point) in vertices.as_chunks_mut::<24>().0.iter_mut().zip(predicted) {
+        // Non-subdivided vertices on mixed pages have no cage prediction.
+        // Reuse the preceding coordinate in that case, including at the origin.
+        let prediction = if *point == [0.; 3] {
+            previous
+        } else {
+            point.map(f32::to_bits)
+        };
+        for (axis, bytes) in row.as_chunks_mut::<4>().0.iter_mut().take(3).enumerate() {
+            let bits = u32::from_le_bytes(*bytes);
+            let result = if encode {
+                bits.wrapping_sub(prediction[axis])
+            } else {
+                bits.wrapping_add(prediction[axis])
+            };
+            previous[axis] = if encode { bits } else { result };
+            *bytes = result.to_le_bytes();
+        }
+    }
+}
+
+fn planes(src: &mut &[u8], scratch: &mut [u8], width: usize) -> Result<(), String> {
+    for part in scratch.chunks_exact_mut(scratch.len() / width) {
+        plane(src, part)?;
+    }
+    Ok(())
+}
+
+fn decode_controls(
+    src: &mut &[u8],
+    scratch: &mut [u8],
+    faces: &[patches::Face],
+    count: usize,
+) -> Result<Vec<Point>, String> {
+    let used = corners(faces, count);
+    let len = used.iter().filter(|&&v| v).count() * 12;
+    if len == 0 {
+        return Err("Empty control cage".into());
+    }
+    let mut raw = vec![0; len];
+    planes(src, &mut scratch[..len], 12)?;
+    unpack_words::<12, 1>(&scratch[..len], &mut raw);
+    let mut values = raw.as_chunks::<4>().0.iter();
+    let mut control = vec![[0.; 3]; count];
+    for (point, active) in control.iter_mut().zip(used) {
+        if active {
+            for x in point {
+                *x = f32::from_le_bytes(*values.next().ok_or("Missing control point")?);
+                if !x.is_finite() {
+                    return Err("Invalid control point".into());
+                }
+            }
+        }
+    }
+    subdivision::generate(&control, faces, count)
+}
+
+pub(super) fn decode(mut src: &[u8], size: usize) -> Result<Vec<u8>, String> {
+    let mut bytes = vec![0; size];
+    let mut output = bytes.as_mut_slice();
+    let mut scratch = Vec::new();
+    for _ in 0..MAX_BLOCKS {
+        let count = read_u32(&mut src)? as usize;
+        let ni = read_u32(&mut src)? as usize;
+        if !(1..=65536).contains(&count) || !(6..=MAX_BLOCK).contains(&ni) || !ni.is_multiple_of(6)
+        {
+            return Err("Invalid generated page layout".into());
+        }
+        let nv = count * 24;
+        let (page, rest) = output
+            .split_at_mut_checked(nv + ni.next_multiple_of(4))
+            .ok_or("Generated page exceeds stream")?;
+        output = rest;
+        let (vertices, tail) = page.split_at_mut(nv);
+        let indices = &mut tail[..ni];
+        if scratch.len() < nv.max(ni) {
+            scratch.resize(nv.max(ni), 0);
+        }
+        let mode = take(&mut src, 1)?[0];
+        match mode {
+            SUBDIVIDE => {
+                let faces = patches::decode(&mut src, indices, count)?;
+                let predicted = decode_controls(&mut src, &mut scratch, &faces, count)?;
+                planes(&mut src, &mut scratch[..nv], 24)?;
+                unpack_vertex::<0, true>(&scratch[..nv], vertices);
+                correct(vertices, &predicted, false);
+            }
+            HIGH_WATER | QUADS => {
+                planes(&mut src, &mut scratch[..ni], 2)?;
+                if mode == QUADS {
+                    unpack_quads(&scratch[..ni], indices);
+                } else {
+                    unpack_indices(&scratch[..ni], indices);
+                }
+                planes(&mut src, &mut scratch[..nv], 24)?;
+                unpack_vertex::<1, true>(&scratch[..nv], vertices);
+            }
+            _ => return Err("Invalid surface representation".into()),
+        }
+        normals::transform(vertices, indices, false)?;
+        if output.is_empty() {
+            if !src.is_empty() {
+                return Err("Trailing surface data".into());
+            }
+            return Ok(bytes);
+        }
+    }
+    Err("Too many procedural pages".into())
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+mod bake;
+#[cfg(not(target_arch = "wasm32"))]
+pub use bake::{ControlPoints, PageStats, encode_pages};

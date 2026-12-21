@@ -1,16 +1,23 @@
 //! Lossless transport for little-endian human capture streams. Only the native
 //! baker needs the layout. Decoding in the browser requires the expected length
-//! from the manifest and at most one additional 1.5 MiB transform buffer.
+//! from the manifest. Capture blocks use one 1.5 MiB transform buffer.
+//! Geometry programs also need page-local topology and position scratch.
 //!
 //! A frame has an eight-byte magic/version, a u32 decoded length, sequential
-//! blocks and an XXH64 checksum over all preceding bytes. If the payload is
-//! exactly the decoded length it is a literal copy instead of a block stream.
+//! blocks or surface programs and an XXH64 checksum over all preceding bytes.
+//! A capture payload exactly the decoded length is a literal copy.
 //! The checksum detects accidental corruption. The caller still verifies the
 //! decoded SHA-256 against a trusted manifest before using any geometry.
 #![forbid(unsafe_code)]
 
 use twox_hash::XxHash64;
 mod entropy;
+mod normals;
+mod patches;
+mod subdivision;
+mod surfaces;
+#[cfg(not(target_arch = "wasm32"))]
+pub use surfaces::{ControlPoints, PageStats, encode_pages};
 
 #[cfg(not(target_arch = "wasm32"))]
 mod encoder;
@@ -177,14 +184,18 @@ fn unpack_words<const N: usize, const ORDER: u8>(input: &[u8], output: &mut [u8]
     }
 }
 
-fn unpack_vertex(input: &[u8], output: &mut [u8]) {
+fn unpack_vertex<const ORDER: u8, const NORMALS: bool>(input: &[u8], output: &mut [u8]) {
     let (positions, attributes) = input.split_at(input.len() / 2);
-    unpack_words::<24, 1>(positions, output);
+    unpack_words::<24, ORDER>(positions, output);
     let count = output.len() / 24;
     for (lane, src) in attributes.chunks_exact(count).enumerate() {
         let mut prev = 0u8;
         for (&b, out) in src.iter().zip(output.as_chunks_mut::<24>().0) {
-            prev = prev.wrapping_add(b);
+            prev = if NORMALS && lane < 3 {
+                b
+            } else {
+                prev.wrapping_add(b)
+            };
             out[12 + lane] = prev;
         }
     }
@@ -202,11 +213,17 @@ pub fn decode(input: &[u8], expected_size: usize) -> Result<Vec<u8>, String> {
     }
     let (body, checksum) = input.split_at(input.len() - 8);
     let mut source = body;
-    if take(&mut source, 8)? != MAGIC || read_u32(&mut source)? as usize != expected_size {
+    let magic = take(&mut source, 8)?;
+    if (magic != MAGIC && magic != surfaces::MAGIC)
+        || read_u32(&mut source)? as usize != expected_size
+    {
         return Err("Wrong capture version or size".into());
     }
     if XxHash64::oneshot(0, body).to_le_bytes() != checksum {
         return Err("Corrupt capture checksum".into());
+    }
+    if magic == surfaces::MAGIC {
+        return surfaces::decode(source, expected_size);
     }
     if source.len() == expected_size {
         return Ok(source.to_vec());
@@ -238,7 +255,7 @@ pub fn decode(input: &[u8], expected_size: usize) -> Result<Vec<u8>, String> {
             match transform {
                 HIGH_WATER => unpack_indices(data, dest),
                 QUADS => unpack_quads(data, dest),
-                VERTEX => unpack_vertex(data, dest),
+                VERTEX => unpack_vertex::<1, false>(data, dest),
                 WORD => unpack_words::<4, 1>(data, dest),
                 POSITION => unpack_words::<12, 1>(data, dest),
                 CURVE => unpack_words::<12, 2>(data, dest),

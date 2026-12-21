@@ -2,7 +2,7 @@
 //! or study folders are needed after the initial source pack was verified.
 use human_assembly::{beard, editable, load_reader, quality, states};
 use human_body_render::{BakeManifest, Lod, bake_static};
-use human_capture_codec::{Kind, Segment, decode, encode};
+use human_capture_codec::{ControlPoints, Kind, PageStats, Segment, decode, encode, encode_pages};
 use sha2::{Digest, Sha256};
 use std::fs::{self, File};
 use std::io::{Read, Write};
@@ -38,7 +38,13 @@ fn compressed(raw: &[u8], layout: &[Segment]) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
-fn fixed(body: &human_assembly::Assembly, lod: Lod, dest: &Path, audit: bool) -> Result<()> {
+fn fixed(
+    body: &human_assembly::Assembly,
+    lod: Lod,
+    dest: &Path,
+    audit: bool,
+    controls: &ControlPoints,
+) -> Result<()> {
     bake_static(body, lod, dest)?;
     let name = match lod {
         Lod::Full => "full",
@@ -50,32 +56,51 @@ fn fixed(body: &human_assembly::Assembly, lod: Lod, dest: &Path, audit: bool) ->
         return Ok(());
     }
     let mut totals = (0, 0);
+    let mut parents = [0usize; 25];
+    let mut stats = PageStats::default();
+    let empty = ControlPoints::new();
     for i in 0..manifest.count() {
-        let layout: Vec<_> = manifest
-            .byte_ranges(i)
-            .flat_map(|(vertices, indices)| {
-                [
-                    Segment {
-                        offset: vertices.start,
-                        len: vertices.len(),
-                        kind: Kind::Vertex,
-                    },
-                    Segment {
-                        offset: indices.start,
-                        len: indices.len(),
-                        kind: Kind::Index16,
-                    },
-                ]
-            })
-            .collect();
         let path = dest.join(format!("{name}-{i:03}.bin"));
         let raw = fs::read(&path)?;
-        let encoded = compressed(&raw, &layout)?;
+        // Only T04, T05 and T08 include render-only modifiers.
+        let points = if manifest.chunk_mask(i) & ((1 << 14) | (1 << 15) | (1 << 18)) != 0 {
+            controls
+        } else {
+            &empty
+        };
+        let (encoded, part) = encode_pages(&raw, manifest.byte_ranges(i), points)?;
+        if decode(&encoded, raw.len())? != raw {
+            return Err(format!("Geometry reconstruction failed for {name} page {i}").into());
+        }
+        let layer = manifest.chunk_mask(i).trailing_zeros() as usize;
+        parents[layer] += part.parent_faces;
+        stats.parent_faces += part.parent_faces;
+        stats.vertices += part.vertices;
+        stats.generated_vertices += part.generated_vertices;
+        stats.controls += part.controls;
+        stats.normal_bytes += part.normal_bytes;
         totals.0 += raw.len();
         totals.1 += encoded.len();
         fs::write(path, encoded)?;
     }
-    println!("{name} fixed anatomy: {} -> {} bytes", totals.0, totals.1);
+    // Catch silent regressions where falling back to full captures
+    // produces identical pixels but discards the procedural representation.
+    if lod == Lod::Full {
+        for (layer, expected) in [(14, 1_995_332), (15, 26_847), (18, 273_398)] {
+            if parents[layer] != expected {
+                return Err(format!(
+                    "Unexpected generated face count in layer {layer}: {}",
+                    parents[layer]
+                )
+                .into());
+            }
+            println!("Layer {layer}: {expected} subdivided control faces");
+        }
+    }
+    println!(
+        "{name} fixed anatomy: {} -> {} bytes, {stats:?}",
+        totals.0, totals.1
+    );
     Ok(())
 }
 
@@ -161,7 +186,23 @@ fn bake(source: &mut Source, output: &Path, audit: bool) -> Result<()> {
     }
     pack.finish()?;
     drop(presets);
-    fixed(&body, Lod::Viewport, &dest, audit)?;
+    fixed(&body, Lod::Viewport, &dest, audit, &ControlPoints::new())?;
+    // The render supplement keeps each source vertex in its original slot
+    // and appends new edge and face points. Retain just the candidate cages
+    // during the upgrade, before draw splitting introduces page-local IDs.
+    let original: Vec<_> = body
+        .meshes
+        .iter()
+        .enumerate()
+        .filter(|(_, m)| {
+            !audit
+                && matches!(
+                    m.layer.split_whitespace().next(),
+                    Some("T04" | "T05" | "T08")
+                )
+        })
+        .map(|(i, m)| (i, m.vertices.clone()))
+        .collect();
     let render = String::from_utf8(read(source, "quality_mesh/render.json", 4 << 20)?)?;
     quality::apply_reader(
         &mut body,
@@ -175,7 +216,20 @@ fn bake(source: &mut Source, output: &Path, audit: bool) -> Result<()> {
         38_444_223,
         "c8e8cfd7aac7175a003be6af0901d17e122223b62e8ef135990abc67a1748d3d",
     )?);
-    fixed(&body, Lod::Full, &dest, audit)?;
+    let mut controls = ControlPoints::new();
+    for (id, points) in original {
+        let mesh = &body.meshes[id];
+        if mesh.normals.is_empty() {
+            continue;
+        }
+        if mesh.vertices.len() < points.len() {
+            return Err("Missing refined control vertices".into());
+        }
+        for (xyz, source) in mesh.vertices.iter().zip(points) {
+            controls.entry(xyz.map(f32::to_bits)).or_insert(source);
+        }
+    }
+    fixed(&body, Lod::Full, &dest, audit, &controls)?;
     for name in ["full.json", "viewport.json"] {
         println!("{name} {:x}", Sha256::digest(fs::read(dest.join(name))?));
     }

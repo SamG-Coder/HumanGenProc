@@ -9,7 +9,7 @@ import psutil
 from playwright.sync_api import sync_playwright
 
 
-def sample(browser, url):
+def sample(browser, url, mbps=0):
     context = browser.new_context(viewport={"width": 1536, "height": 980})
     page = context.new_page()
     page.set_default_timeout(90000)
@@ -17,6 +17,13 @@ def sample(browser, url):
     page.goto(url.rstrip("/") + "/#seed=838865")
     session = context.new_cdp_session(page)
     cdp = browser.new_browser_cdp_session()
+    if mbps:
+        # Apply the rate only to the model requests after loading the UI.
+        session.send("Network.enable")
+        session.send("Network.emulateNetworkConditions", {
+            "offline": False, "latency": 0, "downloadThroughput": mbps * 125_000,
+            "uploadThroughput": -1,
+        })
     renderers = [psutil.Process(p["id"]) for p in cdp.send("SystemInfo.getProcessInfo")["processInfo"]
                  if p["type"] == "renderer"]
 
@@ -68,6 +75,7 @@ def sample(browser, url):
             triangles:document.querySelector('#triangles').textContent,
             gpuGeometry:document.querySelector('#studio').dataset.gpuBytes,
           }))))""")
+        stats["modelDownloadMbps"] = mbps or None
         assert stats["vertices"] == "12,471,853" and stats["triangles"] == "24,886,457"
         session.send("HeapProfiler.collectGarbage")
         time.sleep(.4)
@@ -113,13 +121,17 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--url", default="http://127.0.0.1:8348")
     parser.add_argument("--runs", type=int, default=1)
+    parser.add_argument("--mbps", type=int, default=0,
+                        help="Edge download limit in decimal Mbit/s after the editor page loads")
     args = parser.parse_args()
+    if args.mbps < 0 or args.runs < 1:
+        parser.error("Use a nonnegative download limit and at least one run")
     if urlsplit(args.url).hostname not in {"localhost", "127.0.0.1"}:
         parser.error("Local studio only")
     with sync_playwright() as pw:
         for _ in range(args.runs):
             edge = pw.chromium.launch(channel="msedge", headless=True)
             try:
-                print(json.dumps(sample(edge, args.url), allow_nan=False), flush=True)
+                print(json.dumps(sample(edge, args.url, args.mbps), allow_nan=False), flush=True)
             finally:
                 edge.close()

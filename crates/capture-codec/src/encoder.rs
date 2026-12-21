@@ -38,7 +38,7 @@ fn pack_quads(source: &[u8], planes: &mut [u8]) {
     }
 }
 
-fn pack_words<const N: usize, const ORDER: u8>(source: &[u8], planes: &mut [u8]) {
+pub(super) fn pack_words<const N: usize, const ORDER: u8>(source: &[u8], planes: &mut [u8]) {
     let count = source.len() / N;
     for (lane, dst) in planes.chunks_exact_mut(count * 4).enumerate() {
         let mut prev = 0u32;
@@ -69,9 +69,9 @@ fn pack_words<const N: usize, const ORDER: u8>(source: &[u8], planes: &mut [u8])
     }
 }
 
-fn pack_vertex(source: &[u8], planes: &mut [u8]) {
+pub(super) fn pack_vertex<const ORDER: u8, const NORMALS: bool>(source: &[u8], planes: &mut [u8]) {
     let (positions, attributes) = planes.split_at_mut(source.len() / 2);
-    pack_words::<24, 1>(source, positions);
+    pack_words::<24, ORDER>(source, positions);
     for (lane, dst) in attributes.chunks_exact_mut(source.len() / 24).enumerate() {
         let mut prev = 0u8;
         for (row, out) in source.as_chunks::<24>().0.iter().zip(dst) {
@@ -79,13 +79,17 @@ fn pack_vertex(source: &[u8], planes: &mut [u8]) {
             if lane == 4 || lane == 6 {
                 word = word.wrapping_sub(row[17]);
             }
-            *out = word.wrapping_sub(prev);
+            *out = if NORMALS && lane < 3 {
+                word
+            } else {
+                word.wrapping_sub(prev)
+            };
             prev = word;
         }
     }
 }
 
-fn write_plane(src: &[u8], dst: &mut Vec<u8>) {
+pub(super) fn write_plane(src: &[u8], dst: &mut Vec<u8>) {
     if src.iter().all(|&b| b == src[0]) {
         dst.extend_from_slice(&0u32.to_le_bytes());
         dst.push(src[0]);
@@ -106,7 +110,7 @@ fn write_plane(src: &[u8], dst: &mut Vec<u8>) {
     dst.extend_from_slice(data);
 }
 
-fn block(src: &[u8], tag: u8) -> Vec<u8> {
+pub(super) fn block(src: &[u8], tag: u8) -> Vec<u8> {
     let mut result = Vec::new();
     result.push(tag);
     result.extend_from_slice(&(src.len() as u32).to_le_bytes());
@@ -116,7 +120,7 @@ fn block(src: &[u8], tag: u8) -> Vec<u8> {
     }
     let mut planes = vec![0; src.len()];
     match tag {
-        VERTEX => pack_vertex(src, &mut planes),
+        VERTEX => pack_vertex::<1, false>(src, &mut planes),
         POSITION => pack_words::<12, 1>(src, &mut planes),
         CURVE => pack_words::<12, 2>(src, &mut planes),
         CORRECTION => pack_words::<12, 0>(src, &mut planes),
