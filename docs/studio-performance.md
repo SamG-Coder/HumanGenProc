@@ -2,7 +2,52 @@
 
 The comparison uses seed 838865 at full detail in [the standalone editor](../README.md#standalone-studio). The original browser is commit `c5ce338`. The first compressed Rust build is `4621e8a`. The first procedural build is `12852e9`. The surface and material results use `2b64df2`. All four displayed 12,471,853 mesh vertices, 24,886,457 mesh triangles and 457 render subdivisions at 14% body fat and 175.8 cm. The [layer audit](layer-crosswalk.md) records the original and evaluated counts for every visibility control.
 
-## Procedural tissue update
+## Integrated build at cfa140a
+
+The calibrated Windows studio at `cfa140a` transferred **91,515,542 model bytes** on each of six fresh launches at Full detail. All six showed 12,471,853 vertices and 24,886,457 mesh triangles. The installed directory occupied 146,707,497 bytes including the 1,445,944-byte WebAssembly module, server, web files, both detail levels and all 21 compositions. The two levels shared 23 fixed files, saving 50,393,353 bytes on disk.
+
+| Model responses at seed 838865 | Bytes |
+|---|---:|
+| Full manifest | 278,660 |
+| 40 Full page files | 76,703,474 |
+| Editable rest body including guides | 12,007,346 |
+| Beard guides | 789,568 |
+| Selected 14% composition | 1,736,494 |
+| Initial model transfer | 91,515,542 |
+
+The [rest groom recipe](../crates/capture-codec/README.md#rest-groom) reduced the editable file from 19,283,362 to 12,007,346 bytes. That 7,276,016-byte saving accounts for the entire 7.37% decrease from the earlier 98,791,558-byte transfer. The [material controls archive](procedural-materials.md#compile-material-controls) reduces the inputs required by the native baker. Its size is separate from these response totals.
+
+| Browser measure | Loopback | 200 Mbit/s limit |
+|---|---:|---:|
+| Continue to ready, median of three | 2,573 ms | 5,065 ms |
+| Continue to ready, range | 2,412–2,741 ms | 5,054–5,070 ms |
+| Body composition change, median of twelve | 226.5 ms | 302.5 ms |
+| WASM linear memory capacity | 142.87 MB | 142.87 MB |
+| Renderer private after collection, median | 342.11 MB | 462.18 MB |
+| Peak sampled renderer private, median | 421.20 MB | 554.91 MB |
+| Reported GPU geometry | 543,466,108 B | 543,466,108 B |
+
+The [profiler](../scripts/profile_studio.py) launched three fresh headless Edge processes per condition with a 1536 × 980 viewport. It applied the download limit after page load with zero added latency. The response totals cover `/local/` bodies and exclude the web shell, WASM and headers. Times include two animation frames after readiness. Each process applied 31%, 17%, 28% and 14% in sequence. Memory uses decimal MB. The profiler sampled renderer processes every 20 ms during opening and measured again after requesting garbage collection. WASM capacity overlaps process memory. Geometry bytes exclude textures, render targets and driver overhead.
+
+Opening and edits were faster in both conditions than in the earlier tissue measurements below. Median private memory and sampled peaks increased in both conditions. The integrated build includes several changes. The [loader](../crates/host/src/studio/pack.rs) overlaps up to two ordered page requests with WebGPU setup and upload verification. The renderer reuses the skin palette during edits. Rust also changed the geometry predictors, entropy decoding and composition replay. The timings include system load and cannot isolate any one change.
+
+The full-body view submitted 275 draws and 27,113,885 indexed triangles including hair and the garment. The head view submitted 201 draws and 18,829,858 triangles. The [direct image comparison](procedural-materials.md#direct-comparison-between-builds) with `7486ac9` found 72 identical exports in 79 views and a maximum difference of one RGB level.
+
+### Hair ribbon buffers
+
+The [ribbon uploader](../crates/body-render/src/pages/fibres.rs) reuses local triangle indices across complete, uncut chunks with equal point counts. Shortened strands and partial chunks keep their own indices. A native Vulkan test on an RTX 5080 with driver 616.64 used the uncut rest groom with 62 pages. The vertex data occupied 68,810,016 bytes in both runs.
+
+| Native groom upload | Separate buffers | Shared buffers |
+|---|---:|---:|
+| Distinct index buffers | 62 | 20 |
+| Index bytes | 14,749,944 | 2,363,640 |
+| Vertex and index bytes | 83,559,960 | 71,173,656 |
+| Median upload call | 53.411 ms | 48.674 ms |
+| 95th percentile upload call | 57.046 ms | 50.489 ms |
+
+The local test alternated execution order, discarded two warmups and timed 41 calls per version. Timing stopped before queue submission and device synchronisation. These measurements cover the CPU upload call for the groom alone. Per-page bytes matched for the rest groom, active beard, trimmed and partial pages, and synthetic strands of 2, 8, 9 and 32 points.
+
+## Earlier procedural tissue update
 
 The [shader comparison](procedural-materials.md) used the same seed, browser version, detail and profiler. The normal-calibrated build transferred 98,791,558 model bytes, including the selected composition. Initial full-detail model transfer fell by 5,149,242 bytes relative to the 103,940,800-byte build. The local Windows directory was 153,950,613 bytes including 1,413,040 bytes of WASM. The two detail levels still share 23 files.
 
@@ -14,7 +59,7 @@ The [shader comparison](procedural-materials.md) used the same seed, browser ver
 | Renderer private after collection | 326.40 MB | 430.67 MB |
 | Peak sampled renderer private | 407.86 MB | 491.03 MB |
 
-The smaller transfer helped the bandwidth-limited opening. Local opening and edits took longer in these runs than in the earlier measurements below. The timings include the browser and local system load. They are descriptive rather than controlled GPU microbenchmarks.
+The bandwidth-limited opening was faster in these runs. Local opening and edits took longer in these runs than in the earlier measurements below. The timings include the browser and local system load. They describe end-to-end behaviour on this workstation.
 
 ## Earlier measurements in Edge
 
@@ -29,7 +74,7 @@ These are medians from three new headless Edge 159.0.4402.72 processes per versi
 | Sampled peak renderer private memory | 2,660.79 MB | 545.00 MB | 448.15 MB | 415.90 MB |
 | Body fat change to ready | 301.5 ms | 244 ms | 256 ms | 263 ms |
 
-The new reconstruction adds 213 ms to loopback startup compared with the first procedural build. With the same browser limited to 200 Mbit/s after loading the page, the median time to ready fell from 7,384 to 6,731 ms. The first compressed build took 11,008 ms under that limit. Edits at 200 Mbit/s took 339.5 ms in the current build, 354.5 ms in the first procedural build and 779.5 ms in the first compressed build. These are separate runs with no added latency. Public network conditions and machine load may differ.
+The `2b64df2` reconstruction added 213 ms to loopback startup compared with the first procedural build. With the same browser limited to 200 Mbit/s after loading the page, the median time to ready fell from 7,384 to 6,731 ms. The first compressed build took 11,008 ms under that limit. Edits at 200 Mbit/s took 339.5 ms in `2b64df2`, 354.5 ms in the first procedural build and 779.5 ms in the first compressed build. These are separate runs with no added latency. Public network conditions and machine load may differ.
 
 The [profiler](../scripts/profile_studio.py) sums encoded body sizes for requests under `/local/`, excluding the web shell, WASM binary and HTTP headers. It samples the isolated browser's renderer processes every 20 ms during opening, then asks the browser for garbage collection and measures private memory. WASM capacity overlaps process memory. Neither number measures GPU allocation. The last row pools 12 commits of the numeric field, cycling through 31%, 17%, 28% and 14% on each run. It includes fetching the selected composition.
 
@@ -41,6 +86,8 @@ The [profiler](../scripts/profile_studio.py) sums encoded body sizes for request
 * Rendering runs on demand. Disabled layers and static pages outside the camera frustum are skipped. The full-detail head view skipped 74 of 212 static draw calls. In the seeded browser view, indexed triangles including hair and the garment fell from 27,113,885 in full-body view to 18,829,858 in head view. The original submitted 27,113,885 for either view. Page splitting increases draw calls for a full-body view. All enabled layers load initially and the renderer can still submit covered organs inside the frustum.
 
 ## What Rust generates
+
+The size comparisons in this section end at `2b64df2`. See the [integrated measurements](#integrated-build-at-cfa140a) for the later recipe and [procedural materials](procedural-materials.md) for the shader changes.
 
 ### Bones, skin and materials
 
@@ -74,13 +121,22 @@ The [body surface code](../crates/assembly/src/states/surface_replay.rs) uses th
 
 ## Fidelity
 
+The checks below describe the earlier sampled-material builds. For `cfa140a`, see the [79-view calibrated comparison](procedural-materials.md#direct-comparison-between-builds).
+
 The [source audit](../scripts/audit_studio_sources.py) re-extracted nine files with BlenderCLI, including evaluated meshes and both sets of tissue samples. All hashes and the original scene digest matched. The independent [layer audit](layer-crosswalk.md#reproduce-the-audit) verified both raw bakes. The compressed baker checked every output byte against those inputs. Both levels restored all 331 fixed draw pages and the original 59,703,130-byte rest stream. The skin shader test separately measured a maximum absolute RGB component error of 1.20e-7 or less across both Blender settings, and zero roughness error.
 
 The native GPU check required identical RGBA output for every isolated layer at rest, additional mixed views and composition changes at both detail levels. The [browser check](../scripts/design_browser.py) separately compared 40 protected 1100 × 1200 PNG exports and their control readings against the original browser. All readings agreed. Of the 40 frames, 35 were byte-identical after PNG decoding in the installed build. Thirteen of 211,200,000 channel values differed by one level out of 255 across five frames. An earlier pass had twelve such differences across seven frames. All 26 isolated layers matched exactly. This measures agreement with the reference renderer under the tested settings. It cannot establish parity with every Blender solver, material or viewing condition.
 
 ## Reproduce locally
 
-Build the studios in separate directories. Start the original on port 8349, the first compressed build on 8350, the first procedural build on 8351 and the current one on 8348. The Windows browser checks use Edge, Python, Playwright, Pillow and psutil. Capture the original once, then compare the current version against those saved images. Keep captures in the ignored .local directory.
+To reproduce the integrated measurements, build the [calibrated studio](procedural-materials.md#build-and-compare) at `cfa140a`. Run its local server and use its printed address in place of port 8348 below. The Windows profiler requires Edge, Python, Playwright and psutil.
+
+~~~powershell
+python scripts/profile_studio.py --url http://127.0.0.1:8348/ --runs 3
+python scripts/profile_studio.py --url http://127.0.0.1:8348/ --runs 3 --mbps 200
+~~~
+
+For the earlier sampled-material comparison, build the studios in separate directories. Start the original on port 8349, the first compressed build on 8350, the first procedural build on 8351 and `2b64df2` on 8348. Install Pillow for image checks. Keep captures in the ignored `.local` directory.
 
 ~~~powershell
 python scripts/design_browser.py --capture-reference --url http://127.0.0.1:8349/

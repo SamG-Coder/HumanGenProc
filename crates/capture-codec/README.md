@@ -54,8 +54,13 @@ Bit 6 selects [tissue material reconstruction](src/materials.rs). A fixed
 ivory value or one of 16 ramp profiles replaces the RGB path. A profile,
 scalar colour coordinate and small signed corrections reproduce the
 quantised samples. The ramp code operates independently of the geometry.
-It preserves exceptions such as optical materials directly. The original
-per-point shader coordinates are unavailable on these fixed pages.
+It preserves exceptions such as optical materials directly. Bit 5 selects
+the compact material layout. For procedural subdivided pages, bit 4
+selects [grain reconstruction](src/surfaces/grain.rs) from the control
+cage and parent faces. The shader receives the corrected instruction
+and evaluates the [tissue profiles](../../docs/procedural-materials.md)
+during upload. The page digest covers the decoded instructions before
+the GPU evaluates them.
 
 The decoder computes vertex normals on triangles or quad pairs and adds
 byte corrections. The SHA-256 of each final page group must match the
@@ -64,21 +69,55 @@ indices. The bone transform needs up to 432 KiB of temporary storage.
 
 ## Editable anatomy
 
-The decoded `HGPEDR01` rest recipe occupies the same buffer as the older
-`HGPEDIT1` capture. The [texture pass](../assembly/src/editable/texture.rs)
-restores five skin fields and both adipose colour arrays from the retained
-rest coordinates. Its scratch fits in the vacant tissue area. The
-[geometry pass](../assembly/src/editable/generate.rs) restores the four
-editable meshes, including the adipose rim and both ocular grids.
-Generated spans are zero-filled in the recipe and use constant planes.
-The complete restored body must match the pinned digest before use.
+At `cfa140a` the browser decodes the capture frame and the
+[assembly crate](../assembly/src/editable.rs) restores its contents in
+place. The compact file occupies 12,007,346 bytes. The restored
+`HGPEDIT1` buffer occupies 59,703,130 bytes and must match its pinned
+SHA-256 before use. The reader supports the original capture and three
+recipe revisions.
+
+| Recipe | Reconstruction added |
+|---|---|
+| `HGPEDR01` | The [texture pass](../assembly/src/editable/texture.rs) regenerates five skin fields and both adipose colour arrays. The [geometry pass](../assembly/src/editable/generate.rs) restores four editable meshes including the adipose rim and ocular grids. |
+| `HGPEDR02` | The [driver pass](../assembly/src/editable/drivers.rs) predicts vascular response, pulse lag and orbital falloff from rest coordinates and lid margins, then restores their exact bits. |
+| `HGPEDR03` | The [groom pass](../assembly/src/editable/groom.rs) reconstructs guide attachments, positions and radii after restoring skin geometry. |
+
+### Rest groom
+
+The rest inventory contains 204,380 strands with 1,433,542 points in
+19 populated regions. Three dormant beard regions have no rest samples.
+Their activation data ships separately. The raw guide banks occupy
+27,841,792 bytes, including attachment triangles and weights.
+
+Each strand stores the ID of one ordered triangle on the T09 skin. Two barycentric weights
+predict the third. The restored weights and skin vertices predict the
+root. Seven-point body guides use a curve with linear, quadratic,
+sine and cosine terms relative to the root. Nine-point brows and
+ten-point lashes use cubic continuation. Each prediction uses the
+previously corrected samples. Radius follows a shared taper from
+the root to 3.5% at the tip.
+
+The encoder stores differences between the original and predicted
+32-bit float words, grouped by sample position within each region.
+The decoder adds the differences back with wrapping integer arithmetic.
+This preserves the exact words, including signed zero. A root more than
+one micrometre from its attachment or a non-root radius more than four
+representable float steps from the prediction fails validation. Those
+bounds check the predictor. All corrections within the bounds are applied.
+
+The compressed editable file fell from 19,283,362 bytes with `HGPEDR02`
+to 12,007,346 with `HGPEDR03`, a 37.73% reduction. The file still
+contains per-strand bindings and corrections. [Shared ribbon indices](../../docs/studio-performance.md#hair-ribbon-buffers)
+reduce GPU storage separately.
+
+### Composition changes
 
 `HGPRCP01` precedes an ordinary capture frame containing signed
 corrections for a specific composition. The assembly crate reconstructs
 the four surfaces before attaching the guides. A final digest check binds
 the resulting coordinates to the requested percentage. Earlier absolute
 captures remain readable. See the [measurements](../../docs/studio-performance.md)
-for the difference between the two builds.
+for transfer sizes and edit timings.
 
 ## Shared files
 
