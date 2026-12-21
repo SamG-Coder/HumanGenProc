@@ -152,13 +152,7 @@ impl Design {
     }
 
     pub(super) fn composition(&self) -> [f32; 4] {
-        // Fractional radius gain from a circular cross-section, length fixed.
-        [
-            12u32.saturating_sub(self.settings.fat) as f32,
-            (1.0 + self.settings.muscle_gain as f32 * 0.01).sqrt() - 1.0,
-            0.,
-            0.,
-        ]
+        self.settings.composition()
     }
 
     pub(super) fn reset_fat(&self) {

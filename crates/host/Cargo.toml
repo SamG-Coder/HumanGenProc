@@ -8,6 +8,7 @@ license = "MIT"
 crate-type = ["cdylib", "rlib"]
 
 [features]
+native-exterior = ["exterior", "dep:human-assembly", "dep:human-body-render", "dep:human-capture-codec", "human-body-render/native-exterior"]
 audit = []
 generated = ["dep:human-procedural", "human-body-render/generated"]
 exterior = ["generated"]
@@ -45,6 +46,10 @@ wasm-bindgen = "=0.2.130"
 wasm-bindgen-futures = "0.4"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+human-assembly = { path = "../assembly", optional = true }
+human-body-render = { path = "../body-render", optional = true }
+human-capture-codec = { path = "../capture-codec", optional = true }
+human-procedural = { path = "../procedural", optional = true }
 pollster = "1"
 png = "0.18"
 
@@ -55,3 +60,8 @@ human-assembly = { path = "../assembly" }
 name = "audit-chin"
 path = "src/bin/audit.rs"
 required-features = ["audit"]
+
+[[bin]]
+name = "export-exterior"
+path = "src/bin/exterior.rs"
+required-features = ["native-exterior"]

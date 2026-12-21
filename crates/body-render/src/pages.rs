@@ -139,7 +139,7 @@ impl Batch {
         let upload = |usage, contents: &[u8]| {
             device.create_buffer_init(&gpu::util::BufferInitDescriptor {
                 label: Some("Assembly page"),
-                usage,
+                usage: page_usage(usage),
                 contents,
             })
         };
@@ -901,5 +901,17 @@ mod tests {
             let start = [18, 21, 24, 12, 9, 15][i];
             assert_eq!(pixel[4].to_ne_bytes()[..3], data[start..start + 3]);
         }
+    }
+}
+
+// Only the opt-in native writer reads pages back. Keep ordinary buffer usage intact.
+fn page_usage(usage: gpu::BufferUsages) -> gpu::BufferUsages {
+    if cfg!(all(
+        feature = "native-exterior",
+        not(target_arch = "wasm32")
+    )) {
+        usage | gpu::BufferUsages::COPY_SRC
+    } else {
+        usage
     }
 }

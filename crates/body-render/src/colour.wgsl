@@ -136,3 +136,25 @@ fn iris_colour(v: Vertex, pixel: f32) -> vec3f {
     let pigment = camera.iris.rgb*(1.+fleck)*rim + core;
     return mix(v.colour,pigment,camera.iris.w);
 }
+
+// Kinds are registered at the source rest surface. Use exactly the same
+// lips, keratin plate, nail fold and cavity pigments in native exports.
+fn skin_albedo(v: Vertex, footprint: f32) -> vec3f {
+    let nail=smoothstep(0.24,0.88,v.fibre.y);
+    var albedo = complexion(v,footprint);
+    // The perionyx is a separate donor region. Retain the skin tone at
+    // its outer edge and shade the shallow fold at the plate boundary.
+    let fold=smoothstep(0.,0.24,v.fibre.y)*(1.-smoothstep(0.24,0.52,v.fibre.y));
+    let plate=albedo*vec3f(1.12,1.02,1.10)+vec3f(0.054,0.032,0.036);
+    albedo = mix(albedo*(1.-0.15*fold),plate,nail);
+    if v.fibre.y<0. {
+        let depth=saturate(-v.fibre.y);
+        let shadow=mix(vec3f(0.24,0.046,0.038),vec3f(0.011,0.0018,0.0012),smoothstep(0.,0.78,depth));
+        albedo=mix(albedo,shadow,smoothstep(0.,0.15,depth));
+    }
+    return albedo;
+}
+
+fn iris_albedo(v: Vertex, footprint: f32) -> vec3f {
+    return 0.43*iris_colour(v,footprint);
+}

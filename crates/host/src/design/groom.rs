@@ -1,7 +1,7 @@
 //! Style the existing guide banks in renderer coordinates (metres, Y up).
 //! Styled follicles come from the current skin. The longer shafts are
 //! procedural design choices beyond the original short groom.
-#[cfg(any(test, target_arch = "wasm32"))]
+#[cfg(any(test, target_arch = "wasm32", feature = "native-exterior"))]
 pub mod roots;
 use super::Groom;
 fn fade(x: f32, lo: f32, hi: f32) -> f32 {

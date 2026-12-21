@@ -19,6 +19,7 @@ __pycache__/
 *.wasm
 *.pyc
 *.hgp
+*.hge
 *.hgr
 *.hgrz
 *.hgf

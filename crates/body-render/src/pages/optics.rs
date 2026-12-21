@@ -63,7 +63,7 @@ impl Renderer {
                 .create_buffer_init(&gpu::util::BufferInitDescriptor {
                     label: Some("Exterior eyes"),
                     contents,
-                    usage,
+                    usage: super::page_usage(usage),
                 })
         };
         let mut rest = data;

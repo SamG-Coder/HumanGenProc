@@ -109,6 +109,34 @@ pub(super) struct Walk {
     drape: gpu::Buffer,
 }
 
+pub(super) fn bindings<'a>(
+    camera: &'a gpu::Buffer,
+    walk: &'a Walk,
+) -> [gpu::BindGroupEntry<'a>; 5] {
+    [
+        gpu::BindGroupEntry {
+            binding: 0,
+            resource: camera.as_entire_binding(),
+        },
+        gpu::BindGroupEntry {
+            binding: 3,
+            resource: walk.table.as_entire_binding(),
+        },
+        gpu::BindGroupEntry {
+            binding: 4,
+            resource: walk.roots.as_entire_binding(),
+        },
+        gpu::BindGroupEntry {
+            binding: 5,
+            resource: walk.output.as_entire_binding(),
+        },
+        gpu::BindGroupEntry {
+            binding: 9,
+            resource: walk.drape.as_entire_binding(),
+        },
+    ]
+}
+
 pub(super) fn group(
     device: &gpu::Device,
     pipeline: &gpu::RenderPipeline,
@@ -118,28 +146,7 @@ pub(super) fn group(
     device.create_bind_group(&gpu::BindGroupDescriptor {
         label: Some("Body camera and source walk"),
         layout: &pipeline.get_bind_group_layout(0),
-        entries: &[
-            gpu::BindGroupEntry {
-                binding: 0,
-                resource: camera.as_entire_binding(),
-            },
-            gpu::BindGroupEntry {
-                binding: 3,
-                resource: walk.table.as_entire_binding(),
-            },
-            gpu::BindGroupEntry {
-                binding: 4,
-                resource: walk.roots.as_entire_binding(),
-            },
-            gpu::BindGroupEntry {
-                binding: 5,
-                resource: walk.output.as_entire_binding(),
-            },
-            gpu::BindGroupEntry {
-                binding: 9,
-                resource: walk.drape.as_entire_binding(),
-            },
-        ],
+        entries: &bindings(camera, walk),
     })
 }
 

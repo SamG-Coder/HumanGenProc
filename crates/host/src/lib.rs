@@ -4,20 +4,22 @@ use sha2::{Digest, Sha256};
 
 #[cfg(any(target_arch = "wasm32", test))]
 mod agent;
-#[cfg(target_arch = "wasm32")]
+#[cfg(any(target_arch = "wasm32", feature = "native-exterior"))]
 mod body;
 #[cfg(any(target_arch = "wasm32", test))]
 mod camera;
-#[cfg(any(target_arch = "wasm32", test))]
+#[cfg(any(target_arch = "wasm32", test, feature = "native-exterior"))]
 mod design;
-#[cfg(any(target_arch = "wasm32", test))]
+#[cfg(any(target_arch = "wasm32", test, feature = "native-exterior"))]
 mod english;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 #[path = "studio/export.rs"]
 mod export;
+#[cfg(all(feature = "native-exterior", not(target_arch = "wasm32")))]
+pub mod exterior;
 #[cfg(any(target_arch = "wasm32", test))]
 mod head_compare;
-#[cfg(any(target_arch = "wasm32", test))]
+#[cfg(any(target_arch = "wasm32", test, feature = "native-exterior"))]
 mod identity;
 #[cfg(any(target_arch = "wasm32", test))]
 mod rig_export;

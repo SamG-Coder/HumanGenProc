@@ -139,6 +139,11 @@ fn stature_vertex(v:PosedVertex, rest:vec3f, material:u32)->PosedVertex {
 @vertex fn vs(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index) binding_id: u32,
               @location(0) position: vec3f, @location(1) normal: vec4f,
               @location(2) colour: vec4f, @location(3) params: vec4f) -> Vertex {
+    return studio_vertex(vertex_id,binding_id,position,normal,colour,params);
+}
+
+fn studio_vertex(vertex_id: u32, binding_id: u32, position: vec3f, normal: vec4f,
+                 colour: vec4f, params: vec4f) -> Vertex {
     let view = mat3x3f(camera.right.xyz, camera.up.xyz, camera.eye.xyz);
     var out: Vertex;
     out.rest = position;
@@ -231,25 +236,28 @@ fn stature_vertex(v:PosedVertex, rest:vec3f, material:u32)->PosedVertex {
     return out;
 }
 
+fn protected_point(v: Vertex) -> bool {
+    if v.material == 0u || v.material == 9u { return true; }
+    let arm = v.material == 1u && v.fibre.x > 0.999;
+    return !arm && v.material != 10u && camera.guard_high.y>0. &&
+        v.rest.y>camera.guard_low.y+0.015 && v.rest.y<camera.guard_high.y-0.015 &&
+        all(v.rest.xz>=camera.guard_low.xz) && all(v.rest.xz<=camera.guard_high.xz);
+}
+
 @fragment fn fs(v: Vertex, @builtin(front_facing) front: bool) -> @location(0) vec4f {
     let garment_pixel = fwidth(v.params.ba);
     let footprint = length(fwidth(v.rest));
     // Original tissue boxes are only fitting landmarks. Never shade their
     // surfaces or the interior of the protected volume under the underwear.
-    if v.material == 0u || v.material == 9u { discard; }
-    let arm = v.material == 1u && v.fibre.x > 0.999;
-    if !arm && v.material != 10u && camera.guard_high.y>0. &&
-        v.rest.y>camera.guard_low.y+0.015 && v.rest.y<camera.guard_high.y-0.015 &&
-        all(v.rest.xz>=camera.guard_low.xz) && all(v.rest.xz<=camera.guard_high.xz) { discard; }
+    if protected_point(v) { discard; }
     let n = unit(v.normal);
     let normal = select(-n,n,n.z >= 0.);
     let basis=mat3x3f(camera.right.xyz,camera.up.xyz,camera.eye.xyz);
     let light = unit((vec3f(-2.037,3.275,2.4656)-v.world)*basis);
     let h = normalize(light+vec3f(0.,0.,1.));
     let edge = pow(max(0.,1.-normal.z),4.);
-    let nail=smoothstep(0.24,0.88,v.fibre.y);
     var rough = clamp(v.params.r,0.08,1.);
-    if v.material == 1u {rough=mix(rough,0.32,nail);}
+    if v.material == 1u {rough=mix(rough,0.32,smoothstep(0.24,0.88,v.fibre.y));}
     if v.material == 10u {
         var cloth = v;
         cloth.fibre = garment_pixel;
@@ -316,18 +324,8 @@ fn stature_vertex(v:PosedVertex, rest:vec3f, material:u32)->PosedVertex {
     }
     var albedo = v.colour;
     if skin {
-        albedo = complexion(v,footprint);
-        // The perionyx is a separate donor region. Retain the skin tone at
-        // its outer edge and shade the shallow fold at the plate boundary.
-        let fold=smoothstep(0.,0.24,v.fibre.y)*(1.-smoothstep(0.24,0.52,v.fibre.y));
-        let plate=albedo*vec3f(1.12,1.02,1.10)+vec3f(0.054,0.032,0.036);
-        albedo = mix(albedo*(1.-0.15*fold),plate,nail);
-        if v.fibre.y<0. {
-            let depth=saturate(-v.fibre.y);
-            let shadow=mix(vec3f(0.24,0.046,0.038),vec3f(0.011,0.0018,0.0012),smoothstep(0.,0.78,depth));
-            albedo=mix(albedo,shadow,smoothstep(0.,0.15,depth));
-            gloss*=1.-depth;
-        }
+        albedo = skin_albedo(v,footprint);
+        gloss*=1.-saturate(-v.fibre.y);
     }
     let surface = albedo*diffuse*v.params.g + gloss;
     // The calibrated linear-light response compresses the red shoulder.
@@ -335,7 +333,7 @@ fn stature_vertex(v:PosedVertex, rest:vec3f, material:u32)->PosedVertex {
     let c = select(surface,surface*vec3f(1.005,1.025,1.07) /
         (1.+surface*vec3f(0.26,0.12,0.10)), skin);
     if v.material==3u || v.material==6u {
-        return vec4f(0.43*iris_colour(v,footprint)*diffuse,1.);
+        return vec4f(iris_albedo(v,footprint)*diffuse,1.);
     }
     return vec4f(c,1.);
 }
