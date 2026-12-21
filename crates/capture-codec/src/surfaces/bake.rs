@@ -67,6 +67,7 @@ fn page(
     control: &ControlPoints,
     rigid: bool,
     stats: &mut PageStats,
+    project: Option<crate::Projection<'_>>,
 ) -> Result<(), String> {
     let mut rows = vertices.to_vec();
     normals::transform(&mut rows, indices, true)?;
@@ -115,13 +116,22 @@ fn page(
         if grain::present(&rows) {
             flags |= GRAIN;
         }
+        let opcode = frame.len();
         frame.push(SUBDIVIDE | flags);
         stats.index_bytes += program.len();
         frame.extend_from_slice(&program);
         let control = encode_controls(frame, &faces, &source, stats)?;
-        let predicted = subdivision::generate(&control, &faces, n)?;
+        let mut predicted = subdivision::generate(&control, &faces, n)?;
+        let original = if let Some(project) = project {
+            project_positions(&mut predicted, project)?
+        } else {
+            Vec::new()
+        };
+        if !original.is_empty() {
+            frame[opcode] = REGISTERED | flags;
+        }
         if flags & GRAIN != 0 {
-            grain::transform(&mut rows, &control, &faces, &mut lanes[..n]);
+            grain::transform(&mut rows, &control, &faces, &mut lanes[..n], &original);
         }
         correct(&mut rows, &predicted, true);
         pack_vertex::<0, true>(&rows, &mut lanes, material);
@@ -179,6 +189,27 @@ pub fn encode_pages(
     control: &ControlPoints,
     rigid: bool,
 ) -> Result<(Vec<u8>, PageStats), String> {
+    encode_pages_inner(raw, pages, control, rigid, None)
+}
+
+/// Use the same field that registers the evaluated surface to predict
+/// subdivision points. Exact corrections include any triangle-area guards.
+pub fn encode_registered_pages(
+    raw: &[u8],
+    pages: impl IntoIterator<Item = (Range<usize>, Range<usize>)>,
+    control: &ControlPoints,
+    project: crate::Projection<'_>,
+) -> Result<(Vec<u8>, PageStats), String> {
+    encode_pages_inner(raw, pages, control, false, Some(project))
+}
+
+fn encode_pages_inner(
+    raw: &[u8],
+    pages: impl IntoIterator<Item = (Range<usize>, Range<usize>)>,
+    control: &ControlPoints,
+    rigid: bool,
+    project: Option<crate::Projection<'_>>,
+) -> Result<(Vec<u8>, PageStats), String> {
     if raw.is_empty() || raw.len() > MAX_SIZE {
         return Err("Invalid page stream size".into());
     }
@@ -208,7 +239,9 @@ pub fn encode_pages(
         {
             return Err("Invalid GPU page padding".into());
         }
-        page(&mut frame, &raw[v], &raw[t], control, rigid, &mut stats)?;
+        page(
+            &mut frame, &raw[v], &raw[t], control, rigid, &mut stats, project,
+        )?;
     }
     if cursor != raw.len() {
         return Err("Missing GPU pages".into());

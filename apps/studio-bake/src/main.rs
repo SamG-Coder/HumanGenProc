@@ -76,6 +76,7 @@ fn fixed(
     let mut skeleton = (0, 0, 0);
     let mut shaded = 0;
     let empty = ControlPoints::new();
+    let scalp = manifest.scalp()?;
     for i in 0..manifest.count() {
         let path = dest.join(format!("{name}-{i:03}.bin"));
         let raw = fs::read(&path)?;
@@ -98,8 +99,26 @@ fn fixed(
         // Skeleton groups 0 through 10, leg (23) and thorax (24).
         const RIGID: u32 = 0x7ff | (1 << 23) | (1 << 24);
         let rigid = manifest.chunk_mask(i) & RIGID != 0;
-        let (encoded, part) = encode_pages(&raw, manifest.byte_ranges(i), points, rigid)?;
-        if decode(&encoded, raw.len())? != raw {
+        let (encoded, part) = if let Some(field) = &scalp
+            && !points.is_empty()
+            && manifest.chunk_mask(i) == 1 << 14
+        {
+            human_capture_codec::encode_registered_pages(
+                &raw,
+                manifest.byte_ranges(i),
+                points,
+                &|p| field.map(p),
+            )?
+        } else {
+            encode_pages(&raw, manifest.byte_ranges(i), points, rigid)?
+        };
+        let restored = match &scalp {
+            Some(field) => {
+                human_capture_codec::decode_with(&encoded, raw.len(), Some(&|p| field.map(p)))?
+            }
+            None => decode(&encoded, raw.len())?,
+        };
+        if restored != raw {
             return Err(format!("Geometry reconstruction failed for {name} page {i}").into());
         }
         let layer = manifest.chunk_mask(i).trailing_zeros() as usize;

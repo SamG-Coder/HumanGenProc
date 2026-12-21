@@ -117,7 +117,8 @@ struct Document {
 pub struct BakeManifest(Document);
 
 impl BakeManifest {
-    pub(crate) fn scalp(&self) -> Result<Option<human_procedural::scalp::Scalp>, String> {
+    /// Projection shared by the editable renderer and registered surface codec.
+    pub fn scalp(&self) -> Result<Option<human_procedural::scalp::Scalp>, String> {
         if self.0.scalp.is_empty() {
             return Ok(None);
         }

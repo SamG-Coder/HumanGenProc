@@ -24,11 +24,15 @@ fn offset(delta: f32) -> u32 {
     ((halves + i32::from(halves >= 0)) >> 1) as u32 & 1023
 }
 
-fn apply(row: &mut [u8; 24], rest: Point) {
+fn apply(row: &mut [u8; 24], rest: Point, original: Point) {
     let words = row.as_chunks_mut::<4>().0;
     let mut displacement = 0;
     for axis in 0..3 {
-        let actual = f32::from_le_bytes(words[axis]);
+        let actual = if original == [0.; 3] {
+            f32::from_le_bytes(words[axis])
+        } else {
+            original[axis]
+        };
         displacement |= offset(rest[axis] - actual) << (10 * axis);
     }
     words[5] = (u32::from_le_bytes(words[5]) ^ displacement).to_le_bytes();
@@ -37,7 +41,13 @@ fn apply(row: &mut [u8; 24], rest: Point) {
 /// Call only after subdivision::generate checks all cage IDs and roles.
 /// Reuse the page's byte-plane scratch for shared corners and edges.
 /// Literal vertices without a parent patch keep their original word.
-pub(super) fn transform(vertices: &mut [u8], control: &[Point], faces: &[Face], seen: &mut [u8]) {
+pub(super) fn transform(
+    vertices: &mut [u8],
+    control: &[Point],
+    faces: &[Face],
+    seen: &mut [u8],
+    original: &[Point],
+) {
     let rows = vertices.as_chunks_mut::<24>().0;
     seen.fill(0);
     let mut visit = |id: u16, rest: Point| {
@@ -45,7 +55,11 @@ pub(super) fn transform(vertices: &mut [u8], control: &[Point], faces: &[Face], 
         if seen[i] == 0 {
             seen[i] = 1;
             if SHADERS.contains(&rows[i][19]) {
-                apply(&mut rows[i], rest);
+                apply(
+                    &mut rows[i],
+                    rest,
+                    original.get(i).copied().unwrap_or_default(),
+                );
             }
         }
     };
@@ -136,7 +150,7 @@ mod tests {
         rows[7][..4].copy_from_slice(&1.529_811_4_f32.to_le_bytes());
         let original = rows;
         let mut seen = [7; 12];
-        transform(rows.as_flattened_mut(), &controls, &faces, &mut seen);
+        transform(rows.as_flattened_mut(), &controls, &faces, &mut seen, &[]);
         let prediction = |i: usize| u32::from_le_bytes(rows[i][20..].try_into().unwrap()) ^ WORD;
         assert_eq!(prediction(0), 511 | (511 << 10));
         assert_eq!(prediction(1), 511 | (512 << 20));
@@ -145,7 +159,7 @@ mod tests {
         for i in [2, 5, 11] {
             assert_eq!(rows[i], original[i]); // Other classes and a literal vertex.
         }
-        transform(rows.as_flattened_mut(), &controls, &faces, &mut seen);
+        transform(rows.as_flattened_mut(), &controls, &faces, &mut seen, &[]);
         assert_eq!(rows, original);
     }
 
@@ -179,6 +193,29 @@ mod tests {
         raw.extend(indices);
         let (frame, stats) =
             encode_pages(&raw, [(0..split, split..raw.len())], &controls, false).unwrap();
+        let registered = |f: crate::Projection<'_>| {
+            crate::encode_registered_pages(&raw, [(0..split, split..raw.len())], &controls, f)
+        };
+        let project = |[x, y, z]: [f32; 3]| {
+            if x < 0.4 {
+                [x, y, z - 0.001]
+            } else {
+                [x, y, z]
+            }
+        };
+        let (moved, _) = registered(&project).unwrap();
+        assert!(
+            crate::decode(&moved, raw.len())
+                .unwrap_err()
+                .contains("Missing registration")
+        );
+        assert_eq!(
+            crate::decode_with(&moved, raw.len(), Some(&project)).unwrap(),
+            raw
+        );
+        assert_eq!(registered(&|p| p).unwrap().0, frame);
+        assert!(registered(&|_| [f32::NAN; 3]).is_err());
+        assert!(registered(&|_| [0.; 3]).is_err());
         assert_eq!(stats.parent_faces, 32);
         assert_eq!(&frame[..8], MAGIC);
         assert_eq!(crate::decode(&frame, raw.len()).unwrap(), raw);
@@ -196,10 +233,10 @@ mod tests {
         }
         let (raw, mut payload) = fixture(false, false);
         assert_eq!(payload[8], SUBDIVIDE);
-        assert_eq!(decode(&payload, raw.len(), true).unwrap(), raw);
+        assert_eq!(decode(&payload, raw.len(), true, None).unwrap(), raw);
         payload[8] |= GRAIN;
         assert_eq!(
-            decode(&payload, raw.len(), false).unwrap_err(),
+            decode(&payload, raw.len(), false, None).unwrap_err(),
             "Grain program has no shader vertices"
         );
     }
@@ -216,7 +253,7 @@ mod tests {
         ] {
             let page = [1, 0, 0, 0, 6, 0, 0, 0, mode | GRAIN];
             assert_eq!(
-                decode(&page, 32, legacy).unwrap_err(),
+                decode(&page, 32, legacy, None).unwrap_err(),
                 "Invalid surface program flags"
             );
         }

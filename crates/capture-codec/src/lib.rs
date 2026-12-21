@@ -19,7 +19,7 @@ mod patches;
 mod subdivision;
 mod surfaces;
 #[cfg(not(target_arch = "wasm32"))]
-pub use surfaces::{ControlPoints, PageStats, encode_pages};
+pub use surfaces::{ControlPoints, PageStats, encode_pages, encode_registered_pages};
 
 #[cfg(not(target_arch = "wasm32"))]
 mod encoder;
@@ -217,6 +217,20 @@ fn unpack_vertex<const ORDER: u8, const NORMALS: bool>(
 /// Decode a single frame. The caller supplies an independently trusted
 /// uncompressed length, never a size copied from the incoming frame.
 pub fn decode(input: &[u8], expected_size: usize) -> Result<Vec<u8>, String> {
+    decode_with(input, expected_size, None)
+}
+
+/// Position predictor derived from the authenticated surface manifest.
+pub type Projection<'a> = &'a dyn Fn([f32; 3]) -> [f32; 3];
+
+/// Project coarse subdivision positions before applying exact corrections.
+/// The stream checksum covers only the encoded bytes. As with all other
+/// programs, the caller verifies the final page against the manifest.
+pub fn decode_with(
+    input: &[u8],
+    expected_size: usize,
+    project: Option<Projection<'_>>,
+) -> Result<Vec<u8>, String> {
     if expected_size > MAX_SIZE || !(OVERHEAD..=expected_size + OVERHEAD).contains(&input.len()) {
         return Err("Invalid capture frame size".into());
     }
@@ -231,7 +245,7 @@ pub fn decode(input: &[u8], expected_size: usize) -> Result<Vec<u8>, String> {
         return Err("Corrupt capture checksum".into());
     }
     if surface {
-        return surfaces::decode(source, expected_size, magic == surfaces::LEGACY);
+        return surfaces::decode(source, expected_size, magic == surfaces::LEGACY, project);
     }
     if source.len() == expected_size {
         return Ok(source.to_vec());

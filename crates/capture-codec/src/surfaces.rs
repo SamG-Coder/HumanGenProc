@@ -39,6 +39,9 @@ mod adjacency;
 mod grain;
 const SUBDIVIDE: u8 = 1;
 const ADJOIN: u8 = 3;
+// Same subdivision program, with a registered position predictor. Earlier
+// decoders reject the new mode. Unaffected pages keep the original bytes.
+const REGISTERED: u8 = 4;
 type Point = [f32; 3];
 
 fn corners(faces: &[patches::Face], count: usize) -> Vec<bool> {
@@ -49,6 +52,34 @@ fn corners(faces: &[patches::Face], count: usize) -> Vec<bool> {
         }
     }
     used
+}
+
+// Only allocate a rest-grain override on a page that actually moves.
+// Preserving the unprojected predictor here avoids charging a second
+// displacement in the shader residual as well as the coordinate residual.
+fn project_positions(
+    predicted: &mut [Point],
+    project: crate::Projection<'_>,
+) -> Result<Vec<Point>, String> {
+    let n = predicted.len();
+    let mut original = Vec::new();
+    for (i, point) in predicted.iter_mut().enumerate() {
+        if *point == [0.; 3] {
+            continue;
+        }
+        let target = project(*point);
+        if target != *point {
+            if !target.iter().all(|v| v.is_finite()) || target == [0.; 3] {
+                return Err("Invalid projected subdivision position".into());
+            }
+            if original.is_empty() {
+                original.resize(n, [0.; 3]);
+            }
+            original[i] = *point;
+            *point = target;
+        }
+    }
+    Ok(original)
 }
 
 fn correct(vertices: &mut [u8], predicted: &[Point], encode: bool) {
@@ -110,7 +141,12 @@ fn decode_controls(
     Ok(control)
 }
 
-pub(super) fn decode(mut src: &[u8], size: usize, legacy: bool) -> Result<Vec<u8>, String> {
+pub(super) fn decode(
+    mut src: &[u8],
+    size: usize,
+    legacy: bool,
+    project: Option<crate::Projection<'_>>,
+) -> Result<Vec<u8>, String> {
     let mut bytes = vec![0; size];
     let mut output = bytes.as_mut_slice();
     let mut scratch = Vec::new();
@@ -137,18 +173,24 @@ pub(super) fn decode(mut src: &[u8], size: usize, legacy: bool) -> Result<Vec<u8
         let rigid = tag & BONE != 0;
         let material = tag & MATERIAL != 0;
         let has_grain = tag & GRAIN != 0;
+        let subdivided = matches!(mode, SUBDIVIDE | REGISTERED);
         if (compact && !material)
-            || (legacy && (mode != tag || mode == ADJOIN))
-            || (rigid && mode == SUBDIVIDE)
-            || (has_grain && (mode != SUBDIVIDE || compact))
+            || (legacy && (mode != tag || matches!(mode, ADJOIN | REGISTERED)))
+            || (rigid && subdivided)
+            || (has_grain && (!subdivided || compact))
         {
             return Err("Invalid surface program flags".into());
         }
         match mode {
-            SUBDIVIDE => {
+            SUBDIVIDE | REGISTERED => {
                 let faces = patches::decode(&mut src, indices, count)?;
                 let control = decode_controls(&mut src, &mut scratch, &faces, count)?;
-                let predicted = subdivision::generate(&control, &faces, count)?;
+                let mut predicted = subdivision::generate(&control, &faces, count)?;
+                let original = if mode == REGISTERED {
+                    project_positions(&mut predicted, project.ok_or("Missing registration field")?)?
+                } else {
+                    Vec::new()
+                };
                 vertex_planes(&mut src, &mut scratch[..nv], compact)?;
                 unpack_vertex::<0, true>(&scratch[..nv], vertices, material);
                 correct(vertices, &predicted, false);
@@ -156,7 +198,7 @@ pub(super) fn decode(mut src: &[u8], size: usize, legacy: bool) -> Result<Vec<u8
                     if !grain::present(vertices) {
                         return Err("Grain program has no shader vertices".into());
                     }
-                    grain::transform(vertices, &control, &faces, &mut scratch[..count]);
+                    grain::transform(vertices, &control, &faces, &mut scratch[..count], &original);
                 }
             }
             HIGH_WATER | QUADS | ADJOIN => {
@@ -197,4 +239,4 @@ pub(super) fn decode(mut src: &[u8], size: usize, legacy: bool) -> Result<Vec<u8
 #[cfg(not(target_arch = "wasm32"))]
 mod bake;
 #[cfg(not(target_arch = "wasm32"))]
-pub use bake::{ControlPoints, PageStats, encode_pages};
+pub use bake::{ControlPoints, PageStats, encode_pages, encode_registered_pages};

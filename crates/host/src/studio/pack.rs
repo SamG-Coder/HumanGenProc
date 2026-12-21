@@ -233,6 +233,7 @@ pub(super) async fn open(
         lod,
     )?;
     let inventory = manifest.inventory();
+    let scalp = manifest.scalp()?;
     progress("Loading skin, body composition and hair", 0.1);
     let (mut presets, beard, delta) = editable_body(signal, key).await?;
     let steps = uploads(&manifest, &beard)?;
@@ -263,7 +264,13 @@ pub(super) async fn open(
             Source::Network => {
                 let encoded = pages.next().await.ok_or("Missing static chunk")??;
                 check(signal)?;
-                let data = decode(encoded, step.bytes)?;
+                let data = if let Some(field) = &scalp {
+                    let bytes = encoded.to_vec();
+                    drop(encoded);
+                    human_capture_codec::decode_with(&bytes, step.bytes, Some(&|p| field.map(p)))?
+                } else {
+                    decode(encoded, step.bytes)?
+                };
                 prefetch_during(pages.as_mut(), renderer.upload_baked(step.first, &data)).await?;
                 check(signal)?;
             }
