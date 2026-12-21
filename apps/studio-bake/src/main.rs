@@ -12,6 +12,7 @@
 //!
 //! Omit --fit-head to keep the original geometry. The experimental archive
 //! omits captured grooming. All fixed pages remain available for comparison.
+mod eyes;
 mod generated;
 mod materials;
 use human_assembly::{beard, editable, load_reader, quality, states};
@@ -450,6 +451,10 @@ fn bake(
     fixed(&body, Lod::Full, &dest, audit, &controls, fields.as_ref())?;
     if !audit {
         share_fixed(&dest)?;
+        // Generated packs can be built without installing a web host.
+        if generated {
+            eyes::install(&dest)?;
+        }
     }
     for name in ["full.json", "viewport.json"] {
         println!("{name} {:x}", Sha256::digest(fs::read(dest.join(name))?));
@@ -462,13 +467,6 @@ fn bake(
 fn install_web(root: &Path, generated: bool) -> Result<()> {
     if !root.join("model.hgp").is_file() || !root.join("bake/edit.bin").is_file() {
         return Err("Build a compressed studio before refreshing its UI".into());
-    }
-    for lod in [Lod::Full, Lod::Viewport] {
-        let name = if lod == Lod::Full { "full" } else { "viewport" };
-        BakeManifest::verified(
-            &fs::read_to_string(root.join(format!("bake/{name}.json")))?,
-            lod,
-        )?;
     }
     let server = format!("human-studio-server{}", std::env::consts::EXE_SUFFIX);
     let source = std::env::current_exe()?.with_file_name(&server);
@@ -489,6 +487,7 @@ fn install_web(root: &Path, generated: bool) -> Result<()> {
         return Err("Run from the repository root after building the web bindings".into());
     }
     generated::check_web(root, generated)?;
+    eyes::install(&root.join("bake"))?;
     fs::create_dir_all(root.join("apps/web/pkg"))?;
     for name in FILES {
         fs::copy(name, root.join(name))?;

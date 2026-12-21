@@ -1,16 +1,16 @@
 """Private Edge smoke tests for the seeded full-detail studio."""
 import argparse
-from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
 import csv
-from io import BytesIO
 import os
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from io import BytesIO
 from urllib.parse import urlsplit
 
+from layer_crosswalk import PRESETS
 from PIL import Image, ImageChops
 from playwright.sync_api import sync_playwright
-
 from serve import ROOT
 
 
@@ -102,6 +102,21 @@ def wait_for_frame(page):
     page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
 
 
+def wait_for_preset(page, name):
+    """Layer checkboxes can change before a deferred read commits to the canvas."""
+    page.wait_for_selector("#layerPanel:not([aria-busy])", state="attached")
+    wait_for_frame(page)
+    status = page.text_content("#layerStatus")
+    assert not status.strip(), status
+    mask = PRESETS[name]
+    assert page.get_attribute("#studio", "data-layer-mask") == str(mask), name
+    assert page.get_attribute("#" + name, "aria-pressed") == "true", name
+    assert page.text_content("#visible") == f"{mask.bit_count()} / 26 visible"
+    selected = page.locator("#layers label:has(small) input:checked").evaluate_all(
+        "els => els.map(e => Number(e.value))")
+    assert sorted(selected) == [1 << i for i in range(26) if mask & (1 << i)], (name, selected)
+
+
 def change_fat(page, level):
     page.fill("#fatValue", str(level))
     page.press("#fatValue", "Tab")
@@ -180,9 +195,17 @@ def exercise(page, url):
         page.locator("#" + field).press("Tab")
 
     ready()
+    wait_for_preset(page, "skin")
     assert page.input_value("#seed") == "838865"
     assert page.is_visible("#fatValue") and page.is_visible("#heightCm")
     assert not page.locator("#state, #muscleFrame, #animationMode").count()
+    assert page.is_checked("#viewSimulation") and page.is_hidden("#motionPanel")
+    page.click("label[for=viewMotion]")
+    assert page.is_visible("#motionPanel") and page.is_hidden("#simulation")
+    assert page.get_attribute("#motionPanel", "data-state") == "playing"
+    page.click("label[for=viewSimulation]")
+    assert page.get_attribute("#motionPanel", "data-state") == "rest"
+    wait_for_preset(page, "skin")
     edit("seed", 334)
     page.click("#applySeed")
     ready()
@@ -197,6 +220,8 @@ def exercise(page, url):
     verify_replay(original, capture("repeated"))
     page.click("#reference")
     ready()
+    wait_for_preset(page, "skin")
+    assert page.url.endswith("#reference") and page.input_value("#seed") == ""
     assert page.inner_text("#strands") == "204,380"
     page.click("#expandAll")
     verify_regions(page)
@@ -237,16 +262,15 @@ def exercise(page, url):
     capture("fat32")
     page.click("label[for=viewLayers]")
     page.click("#muscles")
-    wait_for_frame(page)
-    assert page.get_attribute("#muscles","aria-pressed") == "true"
+    wait_for_preset(page, "muscles")
     capture("muscles")
     page.click("label[for=viewSimulation]")
     change_fat(page, 22)
     ready()
-    assert page.get_attribute("#muscles", "aria-pressed") == "true"
+    wait_for_preset(page, "muscles")
     capture("fat22")
     assert not errors, errors
-    print("Seed, reference reset, trims, regrowth, nutrition, height, fat and muscles passed.")
+    print("Seed, motion tabs, reference reset, trims, regrowth, nutrition, height, fat and muscles passed.")
 
 
 if __name__ == "__main__":

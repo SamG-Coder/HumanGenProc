@@ -62,7 +62,10 @@ class CrosswalkTests(unittest.TestCase):
                 self.assertLessEqual(retained, enabled)
                 self.assertEqual(count(triangles) == 0, retained == 0)
         self.assertEqual(presets[0][2::2], ["79 / 119", "138 / 212"])
-        self.assertEqual(presets[-1][2::2], ["0 / 0", "0 / 0"])
+        surface = [r for r in rows("layers") if r[1][:3] in ("T09", "T11", "T12") or r[1] == "Hair"]
+        self.assertEqual(len(surface), 4)
+        self.assertEqual(crosswalk.PRESETS["skin"], sum(1 << int(r[0]) for r in surface))
+        self.assertEqual(presets[-1][2:], ["2 / 2", "49,152", "2 / 2", "49,152"])
         for column in (1, 2):
             budget = rows("buffers")
             self.assertEqual(count(budget[-1][column]), sum(count(r[column]) for r in budget[2:-1]))

@@ -29,7 +29,10 @@ enum Route<'a> {
 }
 
 fn baked_file(name: &str) -> bool {
-    if matches!(name, "edit.bin" | "full.json" | "viewport.json") {
+    if matches!(
+        name,
+        "edit.bin" | "eyes.bin" | "full.json" | "viewport.json"
+    ) {
         return true;
     }
     name.strip_prefix("full-")

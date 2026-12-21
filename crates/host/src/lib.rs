@@ -14,9 +14,13 @@ mod design;
 #[path = "studio/export.rs"]
 mod export;
 #[cfg(any(target_arch = "wasm32", test))]
+mod identity;
+#[cfg(any(target_arch = "wasm32", test))]
 mod rig_export;
 #[cfg(target_arch = "wasm32")]
 mod studio;
+#[cfg(any(target_arch = "wasm32", test))]
+mod transport;
 #[cfg(target_arch = "wasm32")]
 mod web;
 

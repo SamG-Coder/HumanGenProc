@@ -1,7 +1,7 @@
 //! Optional WebMCP support. A single unlocked session owns both registrations.
 use super::{
     dom::{document, text, window},
-    with_editor,
+    stream, with_editor,
 };
 use crate::{
     agent::{Tool, response},
@@ -14,7 +14,7 @@ use std::{
     rc::Rc,
 };
 use wasm_bindgen::prelude::*;
-use wasm_bindgen_futures::{JsFuture, spawn_local};
+use wasm_bindgen_futures::{JsFuture, future_to_promise, spawn_local};
 use web_sys::{AbortController, AbortSignal};
 
 thread_local! {
@@ -50,21 +50,8 @@ fn request(input: &JsValue) -> Result<Value, JsValue> {
     Ok(request)
 }
 
-fn apply(next: Option<Value>) -> Option<Value> {
+fn snapshot(inspect: bool) -> Option<Value> {
     with_editor(|editor| {
-        let inspect = next.is_none();
-        if let Some(value) = next {
-            let next = View {
-                pan_x: editor.view.pan_x,
-                pan_y: editor.view.pan_y,
-                ..serde_json::from_value(value).ok()?
-            };
-            let previous = std::mem::replace(&mut editor.view, next);
-            if editor.draw().is_err() {
-                editor.view = previous;
-                return None;
-            }
-        }
         let view = serde_json::to_value(&editor.view).ok()?;
         response(&view, inspect.then_some((&editor.inventory, &editor.key)))
     })
@@ -81,12 +68,27 @@ fn aborted(options: &JsValue) -> bool {
 fn descriptor(tool: Tool, session: AbortSignal, ready: Rc<Cell<bool>>) -> Result<JsValue, JsValue> {
     let descriptor = JSON::parse(&tool.definition().to_string())?;
     let callback = Closure::<dyn Fn(JsValue, JsValue) -> Promise>::new(move |input, options| {
-        let reply = tool.execute(
-            || request(&input).ok(),
-            || !ready.get() || aborted(&options) || session.aborted(),
-            apply,
-        );
-        Promise::resolve(&JSON::parse(&reply.to_string()).expect("serialized WebMCP response"))
+        let ready = ready.clone();
+        let session = session.clone();
+        future_to_promise(async move {
+            let revoked = || !ready.get() || aborted(&options) || session.aborted();
+            let reply = tool
+                .execute(
+                    || request(&input).ok(),
+                    revoked,
+                    async |next| {
+                        if let Some(value) = next {
+                            let view: View = serde_json::from_value(value).ok()?;
+                            if !stream::set_view(view, revoked).await {
+                                return None;
+                            }
+                        }
+                        snapshot(tool == Tool::Inspect)
+                    },
+                )
+                .await;
+            JSON::parse(&reply.to_string())
+        })
     });
     // The browser may retain a function after unregistering it. Let JS own
     // its lifetime so old callers receive CANCELLED even after a new unlock.
@@ -101,7 +103,7 @@ async fn install(session: &AbortSignal, ready: &Rc<Cell<bool>>) -> Result<(), Js
     }
     let api = get(&document(), "modelContext")?;
     let register: Function = get(&api, "registerTool")?.dyn_into()?;
-    apply(None).ok_or(JsValue::NULL)?;
+    snapshot(true).ok_or(JsValue::NULL)?;
     let options = Object::new();
     Reflect::set(&options, &"signal".into(), session)?;
     let tools = [

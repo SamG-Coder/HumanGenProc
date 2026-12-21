@@ -68,7 +68,7 @@ const PROGRESS: [[u8; MAX_POINTS]; MAX_POINTS + 1] = {
 };
 
 #[inline]
-fn strand(
+pub(super) fn strand(
     batch: &mut Batch,
     points: &[[f32; 3]],
     radii: &[f32],

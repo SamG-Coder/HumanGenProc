@@ -266,6 +266,10 @@ impl BakeManifest {
         self.0.chunks.get(i).map_or(0, |chunk| chunk.bytes)
     }
 
+    pub fn chunk_sha256(&self, i: usize) -> Option<&str> {
+        self.0.chunks.get(i).map(|chunk| chunk.sha256.as_str())
+    }
+
     /// Ranges of interleaved GPU vertices and triangle indices in one baked
     /// file. Padding is excluded and remains literal during compression.
     #[cfg(not(target_arch = "wasm32"))]
@@ -317,19 +321,66 @@ impl BakeManifest {
             manifest: self,
             shader: None,
             next: 0,
+            resident: None,
         })
     }
 }
 
 pub(crate) struct Stream {
-    manifest: BakeManifest,
+    pub(super) manifest: BakeManifest,
     shader: Option<shader::Shader>,
     next: usize,
+    // None keeps the strict, sequential loader. In lazy mode next is the
+    // first missing file, even when later files are already on the GPU.
+    resident: Option<Vec<bool>>,
+}
+
+impl Stream {
+    fn accepts(&self, first: usize, count: usize) -> bool {
+        if count == 0 || count > self.manifest.count().saturating_sub(first) {
+            return false;
+        }
+        match &self.resident {
+            None => first == self.next,
+            Some(loaded) => !loaded[first..first + count].contains(&true),
+        }
+    }
+
+    // Publish a complete verified file or generated group. Stable ordering
+    // preserves overlaps within each file, including translucent draws.
+    fn commit(&mut self, pages: &mut [Page], first: usize, count: usize) {
+        if let Some(loaded) = &mut self.resident {
+            loaded[first..first + count].fill(true);
+            while loaded.get(self.next) == Some(&true) {
+                self.next += 1;
+            }
+            order_pages(pages);
+        } else {
+            self.next += count;
+        }
+    }
+}
+
+pub(super) fn order_pages(pages: &mut [Page]) {
+    // The reverse draw traversal must always encounter the garment first.
+    pages.sort_by_key(|p| {
+        let layer = if p.bit == 0 { u32::MAX } else { p.bit };
+        (layer, p.baked.as_ref().map_or(0, |s| s.chunk))
+    });
+}
+
+/// The digest and its exact bytes travel together until the active manifest
+/// authenticates them. No renderer borrow is needed while hashing.
+pub struct PreparedBake {
+    index: usize,
+    bytes: Vec<u8>,
+    digest: String,
 }
 
 /// All slices of a chunk share one GPU allocation. The offsets are in bytes.
 #[derive(Clone)]
 pub(crate) struct Slice {
+    chunk: usize,
     pub start: u64,
     pub indices: u64,
     pub end: u64,
@@ -341,11 +392,16 @@ impl Slice {
     /// Project the entire box onto the orthographic screen axes, using the
     /// final camera after pan, scale and aspect adjustment. Expand by 0.1 mm
     /// and a clip-space tolerance to retain edge samples under f32 rounding.
+    #[cfg(test)]
     pub(crate) fn visible(&self, camera: &[[f32; 4]; 4]) -> bool {
+        self.visible_with_margin(camera, 0.)
+    }
+
+    pub(crate) fn visible_with_margin(&self, camera: &[[f32; 4]; 4], margin: f32) -> bool {
         let offset = self.center - Vec3::from_slice(&camera[3]);
         camera[..2].iter().all(|axis| {
             let dir = Vec3::from_slice(axis);
-            let near = offset.dot(dir).abs() - self.extent.dot(dir.abs());
+            let near = offset.dot(dir).abs() - self.extent.dot(dir.abs()) - margin;
             near * axis[3].abs() <= 1.001
         })
     }
@@ -353,14 +409,63 @@ impl Slice {
 
 impl Renderer {
     pub(crate) fn require_ready(&self) -> Result<(), String> {
-        if self.loading.is_some() {
+        if self.loading.as_ref().is_some_and(|s| s.resident.is_none()) {
             return Err("Static geometry is still loading".into());
         }
         Ok(())
     }
 
-    /// Submit one file in manifest order. A failed digest does not advance
-    /// the cursor. No decoded CPU copy is kept after the upload.
+    /// Allow draws and edits on a fresh baked renderer before static anatomy
+    /// arrives. Each verified file or generated layer may arrive once in any
+    /// order. Finishing still requires the complete manifest.
+    pub fn enable_lazy(&mut self) -> Result<(), String> {
+        let stream = self
+            .loading
+            .as_mut()
+            .ok_or("No static upload in progress")?;
+        if stream.next != 0 || stream.resident.is_some() {
+            return Err("Lazy loading requires a fresh static stream".into());
+        }
+        stream.resident = Some(vec![false; stream.manifest.count()]);
+        Ok(())
+    }
+
+    /// Whether this file has been published, including as part of a group.
+    pub fn baked_resident(&self, i: usize) -> bool {
+        if let Some(stream) = &self.loading {
+            return stream
+                .resident
+                .as_ref()
+                .map_or(i < stream.next, |loaded| loaded.get(i) == Some(&true));
+        }
+        self.pages
+            .iter()
+            .any(|p| p.baked.as_ref().is_some_and(|s| s.chunk == i))
+    }
+
+    /// Hash an owned file without locking the editor across a browser await.
+    pub async fn prepare_baked(index: usize, bytes: Vec<u8>) -> Result<PreparedBake, String> {
+        if !(1..=MAX_CHUNK).contains(&bytes.len()) {
+            return Err("Invalid static chunk size".into());
+        }
+        #[cfg(target_arch = "wasm32")]
+        let digest = human_assembly::browser_digest(&bytes).await?;
+        #[cfg(not(target_arch = "wasm32"))]
+        let digest = format!("{:x}", Sha256::digest(&bytes));
+        Ok(PreparedBake {
+            index,
+            bytes,
+            digest,
+        })
+    }
+
+    /// Authenticate against this renderer before allocating a GPU buffer.
+    pub fn upload_prepared(&mut self, file: PreparedBake) -> Result<(), String> {
+        self.upload_checked(file.index, &file.bytes, &file.digest)
+    }
+
+    /// Submit one file. A failed digest does not advance the cursor.
+    /// No decoded CPU copy is kept after the upload.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn upload_baked(&mut self, i: usize, bytes: &[u8]) -> Result<(), String> {
         self.upload_checked(i, bytes, &format!("{:x}", Sha256::digest(bytes)))
@@ -385,7 +490,7 @@ impl Renderer {
             .chunks
             .get(i)
             .ok_or("Unexpected static chunk")?;
-        if i != stream.next || bytes.len() != chunk.bytes || digest != chunk.sha256 {
+        if !stream.accepts(i, 1) || bytes.len() != chunk.bytes || digest != chunk.sha256 {
             return Err(format!("Invalid or out-of-order static chunk {i}"));
         }
         // Dispatch only on tissue chunks. Ocular classes in the mixed
@@ -425,6 +530,7 @@ impl Renderer {
                 bit: 1 << p.layer,
                 transparent: p.transparent,
                 baked: Some(Slice {
+                    chunk: i,
                     start,
                     indices: start + (p.vertices * 24) as u64,
                     end,
@@ -434,7 +540,7 @@ impl Renderer {
             });
             start = end;
         }
-        stream.next += 1;
+        stream.commit(&mut self.pages, i, 1);
         Ok(())
     }
 
@@ -446,10 +552,9 @@ impl Renderer {
         if stream.next != stream.manifest.count() {
             return Err("Incomplete static upload".into());
         }
-        // Stable ordering within a layer preserves transparent overlaps and
-        // depth ties. The garment is drawn first by the reversed traversal.
-        self.pages
-            .sort_by_key(|p| if p.bit == 0 { u32::MAX } else { p.bit });
+        if stream.resident.is_none() {
+            order_pages(&mut self.pages);
+        }
         self.loading = None;
         Ok(())
     }

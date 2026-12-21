@@ -1,6 +1,6 @@
 # HumanGenProc model to Rust crosswalk
 
-The reference is **Groom.blend, REST, frame 240, 12% body fat**. The [frozen scene](../tools/reference/README.md) contains 2,164 anatomy objects and 22 groom regions. The renderer exposes 26 visibility bits. Bits 0–24 select anatomy collections, bit 25 selects the groom, and the fitted shorts always provide coverage.
+The reference is **Groom.blend, REST, frame 240, 12% body fat**. The [frozen scene](../tools/reference/README.md) contains 2,164 anatomy objects and 22 groom regions. The renderer exposes 26 visibility bits. Bits 0–24 select anatomy collections, bit 25 selects the groom, and the fitted boxer briefs always provide coverage.
 
 **The bake preserves the geometry drawn by the existing Rust renderer.** For each detail level the audit recovers the ordered XYZ bits of every static triangle corner from the bake and compares them with the evaluated exports after the same axis and unit conversion. It checks the editable arrays separately. The authored scene still supplies geometry, weights, attributes and control data. A matching bake cannot recover arbitrary modifier graphs, original floats in millimetres or Cycles shading.
 
@@ -201,11 +201,11 @@ The [groom replay](../tools/groom/README.md) checks all 22 pools under saved, wa
 
 [Shorts](../crates/body-render/src/pages/shorts.rs) are generated from the evaluated skin and coverage bounds. Two closed halves, each with 65 rings of 96 vertices and two cap centres, give **12,484 vertices and 24,960 triangles**. This is runtime geometry outside the 26 bits. [Renderer::draw_scaled](../crates/body-render/src/lib.rs) draws the opaque garment first even with mask zero. The shader also suppresses the original fitting geometry and protected interior. A visible-only path must retain the fitting inputs and coverage checks for every view.
 
-[Static page visibility](../crates/body-render/src/pages/bake.rs) uses the layer mask and conservative projected bounds. The audit checks every page bound against its packed vertex positions. The [studio loader](../crates/host/src/studio/pack.rs) fetches the selected level's files independently of draw rejection. Always retain transparent draw order, live skin attachments and coverage when filtering.
+[Static page visibility](../crates/body-render/src/pages/bake.rs) uses the layer mask and conservative projected bounds. The audit checks every page bound against its packed vertex positions. The [studio loader](../crates/host/src/studio/pack.rs) fetches the selected layers at the requested detail level. Camera bounds then determine which of their pages to draw.
 
-The [studio presets](../crates/host/src/camera.rs) group layers differently from the individual bits. Skeleton includes teeth. Muscles adds T01, T03 and T04 to Skeleton. Organs covers T05–T08, including the T07 globe parts. Skin selects T09 and Hair. T11 and T12 remain separately selectable.
+The [studio presets](../crates/host/src/camera.rs) group layers differently from the individual bits. Skeleton includes teeth. Bones & muscles adds T01, T03 and T04 to Skeleton. Organs covers T05–T08, including the T07 globe parts. Exterior (`skin`) selects T09, T11, T12 and Hair. The exterior also uses a small subset of the T07 eye geometry from `eyes.bin` when the full T07 layer is hidden.
 
-For the native regression's front head view at 480 × 800, zoom 6, focus 1.600 m and zero pan, pages show **retained / enabled** after conservative bounds testing. T counts all triangles in the retained static pages, including occluded triangles. Counts exclude the live surfaces, ribbons and garment. The skin preset therefore needs zero static draws. The native head check and this independent calculation agree on the all-layers page counts. The other rows are calculated from the same bounds and preset masks.
+For the native regression's front head view at 480 × 800, zoom 6, focus 1.600 m and zero pan, pages show **retained / enabled** after conservative bounds testing. T counts all triangles in the retained static pages, including occluded triangles. Counts exclude the live surfaces, ribbons, garment and separate eye subset. The two static pages for Exterior come from T12. The native head check and this independent calculation agree on the all-layers page counts. The other rows are calculated from the same bounds and preset masks.
 
 <!-- begin visibility -->
 
@@ -215,7 +215,7 @@ For the native regression's front head view at 480 × 800, zoom 6, focus 1.600 m
 | skeleton | 0x18007ff | 36 / 75 | 3,913,391 | 36 / 75 | 3,913,391 |
 | muscles | 0x1806fff | 56 / 95 | 6,232,135 | 106 / 177 | 12,436,541 |
 | organs | 0x0078000 | 19 / 20 | 1,915,430 | 28 / 31 | 3,151,086 |
-| skin | 0x2080000 | 0 / 0 | 0 | 0 / 0 | 0 |
+| skin | 0x2680000 | 2 / 2 | 49,152 | 2 / 2 | 49,152 |
 
 <!-- end visibility -->
 

@@ -3,7 +3,13 @@ import math
 
 from PIL import Image
 from serve import ROOT
-from studio_browser import browser_parser, run_browser, wait_for_design, wait_for_frame
+from studio_browser import (
+    browser_parser,
+    run_browser,
+    wait_for_design,
+    wait_for_frame,
+    wait_for_preset,
+)
 
 
 def capture_regions(page, url):
@@ -16,6 +22,10 @@ def capture_regions(page, url):
     page.check("#age")
     page.click("#continue")
     wait_for_design(page, "fat/17")
+    wait_for_preset(page, "skin")
+    page.click("label[for=viewLayers]")
+    page.click("#all")
+    wait_for_preset(page, "all")
     assert page.text_content("#resolution") == "457 / 457"
     assert page.text_content("#vertices") == "12,471,853"
     assert page.text_content("#triangles") == "24,886,457"
@@ -51,7 +61,6 @@ def capture_regions(page, url):
     # One step back keeps the tip of the nose in frame for the profile.
     page.click("#minus")
     save("wide", "side")
-    page.click('label[for="viewLayers"]')
     page.click("#skeleton")
     save("skull-wide", "side", "skeleton")
     page.click("#all")

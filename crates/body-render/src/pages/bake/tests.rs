@@ -11,6 +11,71 @@ use std::{
 };
 
 #[test]
+fn static_ranges_are_atomic_and_finish_only_after_the_last_hole() {
+    // Exercise stream bookkeeping without a GPU or private geometry.
+    let mut stream = Stream {
+        manifest: BakeManifest(Document {
+            version: VERSION,
+            lod: "full".into(),
+            inventory: Inventory {
+                layers: vec![],
+                regions: 0,
+                strands: 0,
+                points: 0,
+                geometry_bytes: 0,
+                upgraded: 0,
+                sampled_skin: false,
+                sampled_tissues: false,
+            },
+            chunks: (0..5)
+                .map(|_| Chunk {
+                    bytes: 0,
+                    sha256: String::new(),
+                    pages: vec![],
+                })
+                .collect(),
+            editable: vec![],
+            frames: vec![],
+            scalp: vec![],
+        }),
+        shader: None,
+        next: 0,
+        resident: None,
+    };
+    assert!(stream.accepts(0, 1));
+    assert!(!stream.accepts(2, 2));
+    stream.resident = Some(vec![false; stream.manifest.count()]);
+    assert!(!stream.accepts(0, 0));
+    assert!(!stream.accepts(4, 2));
+    assert!(!stream.accepts(usize::MAX, 1));
+    assert!(stream.accepts(2, 2));
+    stream.commit(&mut [], 2, 2);
+    assert_eq!(stream.next, 0);
+    for (first, count) in [(2, 1), (3, 1), (1, 2), (3, 2), (0, 5)] {
+        assert!(!stream.accepts(first, count));
+    }
+    stream.commit(&mut [], 4, 1);
+    stream.commit(&mut [], 0, 1);
+    assert_eq!(stream.next, 1);
+    assert!(stream.accepts(1, 1));
+    stream.commit(&mut [], 1, 1);
+    assert_eq!(stream.next, stream.manifest.count());
+    assert!((0..5).all(|i| !stream.accepts(i, 1)));
+}
+
+#[test]
+fn prepared_upload_keeps_the_digest_with_the_original_bytes() {
+    assert!(pollster::block_on(Renderer::prepare_baked(0, vec![])).is_err());
+    let file = pollster::block_on(Renderer::prepare_baked(7, b"abc".to_vec())).unwrap();
+    assert_eq!(file.index, 7);
+    assert_eq!(file.bytes, b"abc");
+    assert_eq!(
+        file.digest,
+        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    );
+}
+
+#[test]
 fn local_indices_preserve_every_packed_corner() {
     // Cross both the 16-bit limit and a seam shared by two pages.
     let vertices: Vec<_> = (0..65_541u32)
@@ -35,6 +100,7 @@ fn projection_rejects_only_outside_bounds() {
     let mut camera = crate::camera(0., 0., 1., 1., false, 0.);
     camera[0][3] = 1.;
     let mut page = Slice {
+        chunk: 0,
         start: 0,
         indices: 24,
         end: 32,
@@ -112,6 +178,133 @@ fn compare(cold: &mut Renderer, baked: &mut Renderer, layers: bool) {
         let different = a.iter().zip(&b).filter(|(x, y)| x != y).count();
         assert_eq!(different, 0, "mask {mask:#x}, zoom {zoom}");
     }
+}
+
+// The manifest counts the untrimmed index stream of every ribbon draw.
+// Shared groom layouts reduce allocation without removing any draw bytes.
+pub(super) fn assert_baked_inventory(gpu: &Renderer, bytes: u64) {
+    let mut logical = 0;
+    let mut shared = 0;
+    for (i, page) in gpu.pages.iter().enumerate() {
+        logical += match &page.baked {
+            Some(slice) => slice.end - slice.start,
+            None => page.vertex.size() + page.index.size(),
+        };
+        if page.bit == HAIR && gpu.pages[..i].iter().any(|p| p.index == page.index) {
+            shared += page.index.size();
+        }
+    }
+    assert_eq!(logical, bytes);
+    assert!(shared > 0);
+    assert_eq!(gpu.geometry_bytes(), bytes - shared);
+}
+
+#[test]
+#[ignore = "requires private fitted raw pages, fat capture and wgpu"]
+fn lazy_reverse_stream_matches_ordered_full_detail_during_edits() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.local");
+    let dir = root.join("fitted-e-raw/bake");
+    let raw = fs::read_to_string(dir.join("full.json")).unwrap();
+    let manifest = || BakeManifest::verified(&raw, Lod::Full).unwrap();
+    let file = |i| fs::read(dir.join(format!("full-{i:03}.bin"))).unwrap();
+    let body = editable::load(File::open(dir.join("edit.bin")).unwrap()).unwrap();
+    let mut presets = states::Presets::from_editable(body).unwrap();
+    let (rest, _) = presets.stage("", &[], &[]).unwrap();
+    let make = || pollster::block_on(Renderer::native_baked(320, 480, rest, manifest())).unwrap();
+    let (mut strict, mut lazy) = (make(), make());
+    lazy.enable_lazy().unwrap();
+    assert!(lazy.enable_lazy().is_err());
+    assert!(!lazy.baked_resident(usize::MAX));
+    lazy.replace_groom_regions(&rest.hair, &[]).unwrap();
+    lazy.draw(0., 0., 1., ALL).unwrap();
+    let exterior = lazy.read_rgba().unwrap();
+    let initial = lazy.geometry_bytes();
+    let mut corrupted = file(1);
+    corrupted[0] ^= 1;
+    let prepared = pollster::block_on(Renderer::prepare_baked(1, corrupted)).unwrap();
+    assert!(lazy.upload_prepared(prepared).is_err());
+    assert_eq!(lazy.geometry_bytes(), initial);
+    assert!(!lazy.baked_resident(1));
+
+    let m = manifest();
+    let mut steps = vec![];
+    let mut first = 0;
+    while first < m.count() {
+        #[cfg(feature = "generated")]
+        let n = m.generated_count(first);
+        #[cfg(not(feature = "generated"))]
+        let n = 0usize;
+        steps.push((first, n));
+        if n == 0 {
+            strict.upload_baked(first, &file(first)).unwrap();
+        }
+        #[cfg(feature = "generated")]
+        if n != 0 {
+            strict.generate_baked(first).unwrap();
+        }
+        if first == 0 {
+            assert!(strict.enable_lazy().is_err());
+            assert!(strict.draw(0., 0., 1., ALL).is_err());
+        }
+        first += n.max(1);
+    }
+    strict.finish_baked().unwrap();
+    let fat = fs::read(root.join("fat/32.bin")).unwrap();
+    let (patch, _) = presets.stage("fat/32", &fat, &[]).unwrap();
+    let look = crate::Appearance {
+        shape: [0.25, -0.1, 0.1, 0.15],
+        ..Default::default()
+    };
+    for &(i, n) in steps.iter().rev() {
+        let end = i + n.max(1);
+        let before = lazy.geometry_bytes();
+        let bytes = (i..end).map(|j| m.size(j) as u64).sum::<u64>();
+        if n == 0 {
+            let prepared = pollster::block_on(Renderer::prepare_baked(i, file(i))).unwrap();
+            lazy.upload_prepared(prepared).unwrap();
+        }
+        #[cfg(feature = "generated")]
+        if n != 0 {
+            lazy.generate_baked(i).unwrap();
+            assert!(lazy.generate_baked(i).is_err());
+        }
+        assert!((i..end).all(|j| lazy.baked_resident(j)));
+        assert_eq!(lazy.geometry_bytes(), before + bytes);
+        if end == m.count() {
+            assert!(lazy.finish_baked().is_err());
+            assert!(lazy.upload_baked(i, &file(i)).is_err());
+            assert_eq!(lazy.geometry_bytes(), before + bytes);
+            for gpu in [&mut lazy, &mut strict] {
+                gpu.replace_preset(patch).unwrap();
+                gpu.replace_groom_regions(&patch.hair, &[]).unwrap();
+                gpu.set_appearance(look);
+                gpu.set_pose(crate::Pose::Walk(0.38));
+            }
+            lazy.draw(0., 0., 1., ALL).unwrap();
+            assert!(lazy.read_rgba().unwrap() != exterior);
+        }
+        assert_eq!(lazy.pages.last().unwrap().bit, 0);
+        assert!(
+            lazy.pages
+                .iter()
+                .filter_map(|p| p.baked.as_ref())
+                .map(|slice| (slice.chunk, slice.start))
+                .is_sorted()
+        );
+    }
+    assert_eq!(lazy.geometry_bytes(), strict.geometry_bytes());
+    compare(&mut strict, &mut lazy, false);
+    lazy.finish_baked().unwrap();
+    assert!((0..m.count()).all(|i| lazy.baked_resident(i)));
+    assert!(!lazy.baked_resident(m.count()));
+    assert!(lazy.enable_lazy().is_err());
+    let (rest, _) = presets.stage("", &[], &[]).unwrap();
+    lazy.replace_preset(rest).unwrap();
+    lazy.set_appearance(Default::default());
+    lazy.set_pose(crate::Pose::Rest);
+    let editable = (0..m.count()).fold(ALL, |mask, i| mask & !m.chunk_mask(i));
+    lazy.draw(0., 0., 1., editable).unwrap();
+    assert!(lazy.read_rgba().unwrap() == exterior);
 }
 
 // Reconstruct the original untrimmed u32 guide indices independently of
@@ -207,7 +400,7 @@ fn baked_matches_cold_layers_masks_and_composition() {
             reference.geometry_bytes(),
             gpu.geometry_bytes()
         );
-        assert_eq!(gpu.geometry_bytes(), bytes);
+        assert_baked_inventory(&gpu, bytes);
         assert!(gpu.geometry_bytes() < reference.geometry_bytes());
         let camera = crate::camera(0., 0., 6., 480. / 800., true, 1.6);
         let static_draws: Vec<_> = gpu.pages.iter().filter_map(|p| p.baked.as_ref()).collect();

@@ -103,7 +103,7 @@ dd { text-align: right }
 .hint { font-size: 11px; padding: 0 8px }
 
 .switcher {
-  display: flex; gap: 22px; padding: 3px var(--pad) 0; border-bottom: 1px solid var(--line);
+  display: grid; grid-template-columns: repeat(3,1fr); gap: 8px; padding: 3px var(--pad) 0; border-bottom: 1px solid var(--line);
   position: sticky; top: 0; background: white; z-index: 2;
 }
 .switcher input { position: absolute; width: 1px; height: 1px; clip-path: inset(50%) }
@@ -113,8 +113,9 @@ dd { text-align: right }
 }
 .switcher label:hover { color: var(--ink) }
 .switcher input:checked + label { color: var(--accent); border-color: var(--accent) }
-#inspector:has(#viewLayers:checked) #simulation,
-#inspector:has(#viewSimulation:checked) #layerPanel { display: none }
+#inspector:not(:has(#viewSimulation:checked)) #simulation,
+#inspector:not(:has(#viewMotion:checked)) #motionPanel,
+#inspector:not(:has(#viewLayers:checked)) #layerPanel { display: none }
 #inspector :is(input, button, select, summary) { scroll-margin-block: 56px 14px }
 .seedPanel { padding: 15px var(--pad) 12px }
 .seedRow, .seedAction, .result { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 10px }
@@ -246,7 +247,56 @@ details[open] > summary::after { transform: rotate(135deg) }
 @media (prefers-reduced-motion:reduce) { #studio[aria-busy=true] #stage::after { animation: none } }
 #notice:not(:empty) { position: sticky; bottom: 0; background: #fff3ea; padding: 10px; border-radius: 6px }
 #simulation #heightResult, #compareHeight { margin: 6px 10px 10px }
-#animationPanel .fields { gap: 10px; padding-block: 15px }
+#motionPanel h2 { margin: 17px var(--pad) 14px }
+#motionPanel .fields { gap: 16px; padding-bottom: 22px }
+#motionPanel .track { background: var(--field); padding: 14px; border-radius: 10px }
+#motionPanel .track input { width: 100%; margin: 14px 0 16px }
+#motionPlay { color: white; background: var(--accent) }
+#motionPlay::before {
+  content: ""; box-sizing: border-box; width: 10px; height: 12px;
+  border: solid transparent; border-width: 6px 0 6px 10px; border-left-color: currentColor;
+}
+#motionPanel[data-state="playing"] #motionPlay::before { border: solid currentColor; border-width: 0 3px }
+#layerStatus:empty { display: none }
+#layerStatus:not(:empty) { color: #992600; background: #fff3ea; border-radius: 7px; padding: 8px 11px }
+#layerPanel[aria-busy="true"] #layerStatus { color: var(--accent); background: var(--selected) }
+#simulation .actions, #motionPanel .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px }
+#simulation .quiet { color: var(--accent); background: none; margin-top: 3px }
+#simulation .morph { display: grid; grid-template-columns: 81px minmax(0,1fr) 29px; min-height: 25px; gap: 6px }
+.morph input { min-width: 0; width: 100%; height: 22px }
+.morph output { text-align: right }
+.swatchName { color: var(--ink); font-weight: 550; display: flex; justify-content: space-between; margin-top: 3px }
+.swatchName span { color: var(--muted); font-weight: normal }
+.swatches { display: flex; justify-content: space-between; gap: 3px; padding: 3px 2px 8px }
+#simulation .swatches button {
+  width: min(12%,34px); aspect-ratio: 1; min-height: 0; padding: 2px;
+  border-radius: 50%; border: 2px solid white; box-shadow: 0 0 0 1px var(--line);
+  background: var(--chip);
+}
+#simulation .swatches button:hover { box-shadow: 0 0 0 1.5px #7c9c92 }
+#simulation .swatches button[aria-pressed=true] { box-shadow: 0 0 0 2px var(--accent) }
+#simulation #iris button { background: radial-gradient(circle, #182421 23%, transparent 26% 60%, #19221eaa 72%), var(--chip) }
+#iris0 { --chip: #4c6a66 } #iris1 { --chip: #5483ad } #iris2 { --chip: #82919b }
+#iris3 { --chip: #648766 } #iris4 { --chip: #8e773d } #iris5 { --chip: #70442b }
+#pigment0 { --chip: linear-gradient(135deg,#fff 45%,#acb9b4 47% 53%,#f5f6f6 55%) }
+#pigment1 { --chip: #201c1b } #pigment2 { --chip: #54331e } #pigment3 { --chip: #773923 }
+#pigment4 { --chip: #926338 } #pigment5 { --chip: #c19961 } #pigment6 { --chip: #a9a5a1 }
+#dye0 { --chip: #293543 } #dye1 { --chip: #333336 } #dye2 { --chip: #21473e }
+#dye3 { --chip: #204b7a } #dye4 { --chip: #643344 } #dye5 { --chip: #556378 }
+.variants { display: flex; gap: 6px; margin-bottom: 6px }
+.variants button, .variants label {
+  align-items: center; justify-content: center; flex-direction: column; gap: 3px;
+  flex: 1; min-width: 0; border-radius: 8px; padding: 8px 0;
+  cursor: pointer; font-weight: 550; border: 1px solid var(--line);
+}
+.variants svg { width: 38px; height: 38px; stroke-width: 1.65 }
+.variants button[aria-pressed=true], .clips input:checked + label { color: var(--accent); background: var(--selected); border-color: var(--accent) }
+.clips label { min-height: 84px; gap: 8px }
+.clips svg { width: 27px; height: 27px }
+.clips input { position: absolute; width: 1px; height: 1px; clip-path: inset(50%) }
+.clips input:focus-visible + label { outline: 2px solid var(--accent); outline-offset: 2px }
+@media(max-width:1120px) { .switcher label { gap: 4px } }
+@media(max-width:340px) { .switcher svg { display: none } }
 
 #studio[aria-busy=true] #notice { background: var(--selected); color: var(--accent) }
 #simulation .metrics p { line-height: 1.5 }

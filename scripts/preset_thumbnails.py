@@ -17,7 +17,7 @@ def verify(png, seen):
         for col in range(core.width):
             r, _, b = pixels[col, row]
             if r >= 110 or b <= r:
-                raise ValueError("Expected shorts missing")
+                raise ValueError("Expected boxer briefs missing")
     if png in seen:
         raise ValueError("Duplicate frame")
     seen.add(png)
@@ -27,7 +27,7 @@ def generate(page, url):
     out = ROOT / ".local/presets"
     out.mkdir(exist_ok=True)
     page.set_default_timeout(90000)
-    page.goto(url + "#reference", wait_until="networkidle")
+    page.goto(url + "#assembly", wait_until="networkidle")
     assert page.is_disabled("#continue")
     assert page.request.get(url + "local/bake/full.json").status == 403
     page.check("#age")

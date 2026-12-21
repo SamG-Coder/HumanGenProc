@@ -25,6 +25,12 @@
     <symbol id="cut" viewBox="0 0 24 24"><path d="M5 3a3 3 0 1 1 0 6 3 3 0 1 1 0-6ZM5 15a3 3 0 1 1 0 6 3 3 0 1 1 0-6ZM7 8l14 13M7 16 21 3"/></symbol>
     <symbol id="energy" viewBox="0 0 24 24"><path d="M14 2 4 14h7l-1 8 10-12h-7l1-8Z"/></symbol>
     <symbol id="measure" viewBox="0 0 24 24"><path d="M2 16 16 2l6 6L8 22zM6 12l3 3m1-7 3 3m1-7 3 3"/></symbol>
+    <symbol id="motionIcon" viewBox="0 0 24 24"><circle cx="14" cy="4" r="2"/><path d="m4 11 3-3 5-1 3 3 5 1m-8-4-2 7 5 2 1 6m-6-8-3 5-5 1"/></symbol>
+    <symbol id="eyeIcon" viewBox="0 0 24 24"><path d="M2 12Q12-2 22 12Q12 26 2 12Z"/><circle cx="12" cy="12" r="3.5"/></symbol>
+    <symbol id="faceIcon" viewBox="0 0 24 24"><path d="M4 8c0-8 16-8 16 0l-1 8-5 5h-4l-5-5zM7 10h2m6 0h2m-7 6h4"/></symbol>
+    <symbol id="briefIcon" viewBox="0 0 24 24"><path d="M3 5h18l1 14h-8l-2-5-2 5H2ZM3 8h18M8 8l2 7m6-7-2 7"/></symbol>
+    <symbol id="portraitBase" viewBox="0 0 48 48"><path d="M10 44q3-5 9-6v-4l-5-6-1-10Q14 7 24 7t11 11l-1 10-5 6v4q6 1 9 6M19 34l5 2 5-2M16 21h5m6 0h5M22 30h4"/></symbol>
+    <symbol id="briefBase" viewBox="0 0 48 48"><path fill="currentColor" d="M6 11h36l2 26H26l-2-8-2 8H4Z"/><path stroke="white" d="M6 16h36M5 34h16m6 0h16"/><path opacity=".55" stroke="white" d="M16 16q0 8 8 13 8-5 8-13"/></symbol>
     <symbol id="padlock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="12" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3M12 15v2"/></symbol>
     <symbol id="restore" viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 1 6M4 4v6h6"/></symbol>
   </svg>
@@ -42,7 +48,7 @@
         <button id="leave" type="button">Leave</button>
         <button class="primary" id="continue" disabled>Continue</button>
       </div>
-      <progress id="progress" aria-label="Loading the complete assembly" hidden></progress>
+      <progress id="progress" aria-label="Loading the character" hidden></progress>
       <div role="status" id="entryStatus"></div>
     </form>
   </main>
@@ -80,7 +86,7 @@
         <button type="button" id="pan" aria-pressed="false" title="Pan view (Shift + drag or middle mouse)">Pan</button>
         <button id="reset" aria-label="Reset camera" title="Reset camera (Home)"><svg><use href="#restore"/></svg></button>
       </div>
-      <canvas tabindex="0" id="viewport" width="1100" height="1200" aria-label="Full assembly. Shift + drag to pan. Use arrow keys to orbit, plus and minus to zoom, Home to reset."></canvas>
+      <canvas tabindex="0" id="viewport" width="1100" height="1200" aria-label="Character view. Shift + drag to pan. Use arrow keys to orbit, plus and minus to zoom, Home to reset."></canvas>
       <div class="bar">
         <select id="focus" aria-label="Camera focus">
           <option value="full">Full body</option>
@@ -100,6 +106,8 @@
       <div class="switcher" role="radiogroup" aria-label="Inspector view">
         <input type="radio" id="viewSimulation" name="inspectorView" aria-controls="simulation" checked>
         <label for="viewSimulation"><svg aria-hidden="true"><use href="#tune"/></svg>Design</label>
+        <input type="radio" id="viewMotion" name="inspectorView" aria-controls="motionPanel">
+        <label for="viewMotion"><svg aria-hidden="true"><use href="#motionIcon"/></svg>Motion</label>
         <input type="radio" id="viewLayers" name="inspectorView" aria-controls="layerPanel">
         <label for="viewLayers"><svg aria-hidden="true"><use href="#stack"/></svg>Layers</label>
       </div>
@@ -150,7 +158,65 @@
             </details>
           </div>
         </details>
-        <h3>Hair and grooming <button id="groomReset" type="button" title="Reset body hair and beard"><svg aria-hidden="true"><use href="#restore"/></svg>Reset both</button></h3>
+        <h3>Face and skin</h3>
+        <details id="faceSection">
+          <summary><svg aria-hidden="true"><use href="#faceIcon"/></svg>Face shape <span id="faceSummary"></span></summary>
+          <div class="fields">
+            <div class="actions">
+              <button id="inspectFace" type="button">View face</button>
+              <button id="randomFace" type="button"><svg aria-hidden="true"><use href="#shuffle"/></svg>New face</button>
+            </div>
+            <label class="morph" for="faceWidth">Face width<input id="faceWidth" type="range" min="-100" max="100" value="0"><output id="faceWidthOut" for="faceWidth">0</output></label>
+            <label class="morph" for="jawWidth">Jaw width<input id="jawWidth" type="range" min="-100" max="100" value="0"><output id="jawWidthOut" for="jawWidth">0</output></label>
+            <label class="morph" for="chinLength">Chin length<input id="chinLength" type="range" min="-100" max="100" value="0"><output id="chinLengthOut" for="chinLength">0</output></label>
+            <label class="morph" for="cheekbones">Cheekbones<input id="cheekbones" type="range" min="-100" max="100" value="0"><output id="cheekbonesOut" for="cheekbones">0</output></label>
+            <label class="morph" for="noseWidth">Nose width<input id="noseWidth" type="range" min="-100" max="100" value="0"><output id="noseWidthOut" for="noseWidth">0</output></label>
+            <label class="morph" for="noseDepth">Nose depth<input id="noseDepth" type="range" min="-100" max="100" value="0"><output id="noseDepthOut" for="noseDepth">0</output></label>
+            <label class="morph" for="browHeight">Brow height<input id="browHeight" type="range" min="-100" max="100" value="0"><output id="browHeightOut" for="browHeight">0</output></label>
+            <label class="morph" for="eyeSpacing">Eye spacing<input id="eyeSpacing" type="range" min="-100" max="100" value="0"><output id="eyeSpacingOut" for="eyeSpacing">0</output></label>
+            <button id="resetFace" type="button" class="quiet">Restore original face</button>
+          </div>
+        </details>
+        <details id="skinSection">
+          <summary><svg aria-hidden="true"><use href="#eyeIcon"/></svg>Skin and eyes <span id="skinSummary"></span></summary>
+          <div class="fields">
+            <div class="swatchName">Eye colour<span id="irisName"></span></div>
+            <div class="swatches" role="group" id="iris" aria-label="Eye colour"></div>
+            <label class="morph" for="skinTone">Brightness<input id="skinTone" type="range" min="-100" max="100" value="0"><output id="skinToneOut" for="skinTone">0</output></label>
+            <label class="morph" for="skinWarmth">Warmth<input id="skinWarmth" type="range" min="-100" max="100" value="0"><output id="skinWarmthOut" for="skinWarmth">0</output></label>
+            <label class="morph" for="freckles">Freckles<input id="freckles" type="range" min="0" max="100" value="0"><output id="frecklesOut" for="freckles">0</output></label>
+            <button id="resetSkin" type="button" class="quiet">Restore skin and eyes</button>
+          </div>
+        </details>
+        <h3>Styling</h3>
+        <details id="scalpSection">
+          <summary><svg aria-hidden="true"><use href="#cut"/></svg>Haircut and colour <span id="cutSummary"></span></summary>
+          <div class="fields">
+            <div class="variants" role="group" aria-label="Haircut">
+              <button id="cut0"><svg viewBox="0 0 48 48"><use href="#portraitBase"/></svg>Bare</button>
+              <button id="cut1"><svg viewBox="0 0 48 48"><use href="#portraitBase"/><path fill="currentColor" d="M13 20Q11 6 24 6T35 20l-3-7q-8-2-16 0Z"/></svg>Buzz</button>
+              <button id="cut2"><svg viewBox="0 0 48 48"><use href="#portraitBase"/><path fill="currentColor" d="M13 20 10 9l6 1-1-5 6 2 1-5 5 4 6-2-1 4 6 1-3 11-4-6-4 2-6-3-4 2-1-2Z"/></svg>Crop</button>
+              <button id="cut3"><svg viewBox="0 0 48 48"><use href="#portraitBase"/><path fill="currentColor" d="M13 20Q5 8 18 5 33 0 36 10l-1 10-6-10Q24 15 16 14Z"/><path stroke="white" d="M15 11Q21 10 26 7"/></svg>Swept</button>
+            </div>
+            <div class="swatchName">Hair and beard colour<span id="pigmentName"></span></div>
+            <div class="swatches" role="group" id="pigment" aria-label="Hair and beard colour"></div>
+            <button id="inspectHair" type="button">View haircut</button>
+          </div>
+        </details>
+        <details id="garmentSection">
+          <summary><svg aria-hidden="true"><use href="#briefIcon"/></svg>Boxer briefs <span id="knitSummary"></span></summary>
+          <div class="fields">
+            <div class="variants" role="group" aria-label="Boxer brief style">
+              <button id="knit0"><svg viewBox="0 0 48 48"><use href="#briefBase"/></svg>Classic</button>
+              <button id="knit1"><svg viewBox="0 0 48 48"><use href="#briefBase"/><path stroke="white" stroke-width="3" d="m12 16-3 18m27-18 3 18M6 13h36"/></svg>Sport</button>
+              <button id="knit2"><svg viewBox="0 0 48 48"><use href="#briefBase"/><path stroke="white" stroke-width="1" d="M10 16v18m5-18v18m5-18v18m4-18v11m4-11v18m5-18v18m5-18v18"/></svg>Stripe</button>
+            </div>
+            <div class="swatchName">Fabric colour<span id="dyeName"></span></div>
+            <div class="swatches" role="group" id="dye" aria-label="Fabric colour"></div>
+            <button id="showBody" type="button">View full body</button>
+          </div>
+        </details>
+        <h3>Body hair and beard <button id="groomReset" type="button" title="Reset body hair and beard"><svg aria-hidden="true"><use href="#restore"/></svg>Reset both</button></h3>
         <details>
           <summary><svg aria-hidden="true"><use href="#cut"/></svg>Body hair <span id="hairSummary"></span></summary>
           <div class="fields">
@@ -198,27 +264,56 @@
           </div>
         </details>
       </div>
+      <div id="motionPanel">
+        <h2>Preview motion</h2>
+        <div class="fields">
+          <div class="variants clips" role="radiogroup" aria-label="Motion clip">
+            <input id="motionWalk" type="radio" name="motionClip" checked>
+            <label for="motionWalk"><svg aria-hidden="true"><use href="#motionIcon"/></svg>Walk</label>
+            <input id="motionIdle" type="radio" name="motionClip">
+            <label for="motionIdle"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4" r="2"/><path d="M6 15 8 8q4-2 8 0l2 7M12 8v6l-3 8m3-8 3 8"/></svg>Idle</label>
+            <input id="motionLook" type="radio" name="motionClip">
+            <label for="motionLook"><svg aria-hidden="true"><use href="#eyeIcon"/></svg>Look</label>
+          </div>
+          <div class="track">
+            <div class="swatchName">Timeline<span id="motionTime">0.00 / 0.00 s</span></div>
+            <input id="motionScrub" type="range" min="0" max="1" step="0.001" value="0" aria-label="Clip position">
+            <div class="actions">
+              <button id="motionPlay" type="button"><span id="motionPlayLabel">Play</span></button>
+              <button id="motionStop" type="button">Rest pose</button>
+            </div>
+          </div>
+          <label class="frame">Playback speed<select id="motionSpeed">
+            <option value="0.5">0.5&times;</option><option value="1" selected>1&times;</option>
+            <option value="1.5">1.5&times;</option><option value="2">2&times;</option>
+          </select></label>
+          <label class="toggle">Loop clip<input id="motionLoop" type="checkbox" checked></label>
+          <p>Drag the timeline to inspect a pose. Use Layers to see the motion inside the body. Design returns to rest.</p>
+        </div>
+      </div>
       <div id="layerPanel">
-        <h2>Visibility</h2>
+        <h2>Layers</h2>
+        <p>Internal anatomy loads when selected. Body fat still shapes the skin with these layers off.</p>
         <div id="presets">
+          <button id="skin">Exterior</button>
           <button id="all">Full assembly</button>
           <button id="skeleton">Skeleton</button>
           <button id="muscles">Bones &amp; muscles</button>
           <button id="organs">Organs</button>
-          <button id="skin">Skin &amp; hair</button>
         </div>
-        <p>Choose which anatomy to display.</p>
+        <p id="layerStatus" role="status"></p>
         <div id="layers"></div>
         <div class="geometry">
           <section>
-        <h3>Loaded geometry</h3>
+        <h3>Model inventory</h3>
         <dl>
           <dt>Meshes</dt><dd id="meshes"></dd>
           <dt>Vertices</dt><dd id="vertices"></dd>
           <dt>Triangles</dt><dd id="triangles"></dd>
           <dt>Render subdivisions</dt><dd id="resolution"></dd>
           <dt>Hair regions</dt><dd id="regions"></dd>
-          <dt>Active strands</dt><dd id="strands"></dd>
+          <dt>Body and beard strands</dt><dd id="strands"></dd>
+          <dt>Scalp strands</dt><dd id="scalpStrands"></dd>
           <dt>Guide points</dt><dd id="points"></dd>
         </dl>
       </section>
@@ -236,7 +331,7 @@
       <span>Rust &middot; WebGPU</span>
       <span id="agent">WebMCP pending</span>
       <span id="visible"></span>
-      <span id="privacyStatus">Shorts on</span>
+      <span id="privacyStatus">Boxer briefs</span>
     </footer>
   </main>
 </body>

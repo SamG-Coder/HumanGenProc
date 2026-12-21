@@ -21,7 +21,7 @@ PRESETS = {
     "skeleton": BONES,
     "muscles": BONES | (0b1101 << 11),
     "organs": 15 << 15,
-    "skin": (1 << 25) | (1 << 19),
+    "skin": (1 << 19) | (1 << 21) | (1 << 22) | (1 << 25),  # T09, T11, T12 and hair
 }
 
 

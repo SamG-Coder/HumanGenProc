@@ -3,15 +3,23 @@ from math import ceil, floor
 from urllib.parse import urlsplit
 
 from PIL import Image, ImageChops
-
 from serve import ROOT
-from studio_browser import browser_parser, change_fat, run_browser, verify_gate, wait_for_design, wait_for_frame
+from studio_browser import (
+    browser_parser,
+    change_fat,
+    run_browser,
+    verify_gate,
+    wait_for_design,
+    wait_for_frame,
+    wait_for_preset,
+)
 
 
 def check_toolbars(page):
     """Project the protected model raster into the real CSS canvas at each size."""
     def view(preset):
         page.click("#" + preset)
+        wait_for_preset(page, preset)
         page.click("#exportMenu > button")
         with page.expect_download() as result:
             page.click('[data-format="png"]')
@@ -53,7 +61,7 @@ def exercise(page, url, tools, states):
     page.on("pageerror", lambda error: failures.append(str(error)))
     page.on("request", lambda r: requests.append(urlsplit(r.url).path))
     page.set_default_timeout(90000)
-    page.goto(url+"#reference", wait_until="networkidle")
+    page.goto(url+"#assembly", wait_until="networkidle")
     verify_gate(page, requests)
     assert page.request.get(url+"local/bake/full.json").status == 403
     if tools:
@@ -78,7 +86,9 @@ def exercise(page, url, tools, states):
 
     ready()
     print("First frame", page.inner_text("#visible"), flush=True)
-    assert "26 / 26" in page.inner_text("#visible")
+    wait_for_preset(page, "all")
+    assert "/local/bake/eyes.bin" not in requests
+    assert page.text_content("#privacyStatus") == "Boxer briefs"
     snapshots = [screenshot("all")]
     # Preserve the actual WebGPU raster size for the Cycles comparison.
     directory = ROOT / ".local/appearance"
@@ -97,9 +107,13 @@ def exercise(page, url, tools, states):
     page.click("label[for=viewLayers]")
     for name in ("skeleton", "muscles", "organs", "skin", "side", "back"):
         page.click("#"+name)
+        if name not in ("side", "back"):
+            wait_for_preset(page, name)
         snapshots.append(screenshot(name))
     assert len(set(snapshots)) >= 6, "Layer or camera command produced no visible change"
+    assert requests.count("/local/bake/eyes.bin") == 1
     page.click("#all")
+    wait_for_preset(page, "all")
     page.click("#front")
     assert screenshot("restore") == snapshots[0], "Original frame did not reproduce"
     if tools:

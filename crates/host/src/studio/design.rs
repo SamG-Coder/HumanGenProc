@@ -557,7 +557,7 @@ fn bind_groom() {
         commit_groom(Edit::RestoreBoth)
     });
     on(&el("inspectBeard"), "click", |_| {
-        el("all").click();
+        el("skin").click();
         el("front").click();
         let focus = select("focus");
         focus.set_value("head");

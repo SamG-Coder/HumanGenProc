@@ -3,8 +3,15 @@ import hashlib
 import json
 from pathlib import Path
 
-from studio_browser import (browser_parser, change_fat, frame_difference, run_browser,
-                            wait_for_design, wait_for_frame)
+from studio_browser import (
+    browser_parser,
+    change_fat,
+    frame_difference,
+    run_browser,
+    wait_for_design,
+    wait_for_frame,
+    wait_for_preset,
+)
 
 ANGLES = {"side": ("side", None, 0), "front": ("front", None, 0), "back": ("back", None, 0),
           "reverse": ("front", "ArrowLeft", 16), "oblique": ("front", "ArrowRight", 7),
@@ -65,8 +72,23 @@ def record(page, url, directory, check_all):
     assert page.text_content("#vertices") == "12,471,853"
     assert page.text_content("#triangles") == "24,886,457"
     assert page.text_content("#resolution") == "457 / 457"
+    if page.locator("#faceSection").count():
+        # Keep the original seed's body and grooming. A seeded portrait can
+        # move the skull, and added scalp hair can conceal a registration error.
+        page.click("#expandAll")
+        for control in ("resetFace", "resetSkin", "cut0", "pigment0"):
+            page.click("#" + control)
+        assert page.text_content("#faceSummary") == "Original"
+        assert page.text_content("#scalpStrands") == "0"
+        assert page.input_value("#seed") == "838865" and page.input_value("#fatValue") == "14"
     page.select_option("#focus", "head")
     page.click("label[for=viewLayers]")
+    # Load the same initial inventory as the pinned, eager reference.
+    if page.locator("#layerStatus").count():
+        wait_for_preset(page, "skin")
+        page.click("#all")
+        wait_for_preset(page, "all")
+    assert page.text_content("#visible") == "26 / 26 visible"
     for summary in page.locator("#layers details:not([open]) summary").all():
         summary.click()
     layers = {int(item.get_attribute("value")).bit_length() - 1: item

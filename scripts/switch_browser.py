@@ -5,9 +5,15 @@ from io import BytesIO
 from urllib.parse import urlsplit
 
 from PIL import Image, ImageChops
-
 from serve import ROOT
-from studio_browser import browser_parser, change_fat, run_browser, verify_replay, wait_for_design
+from studio_browser import (
+    browser_parser,
+    change_fat,
+    run_browser,
+    verify_replay,
+    wait_for_design,
+    wait_for_preset,
+)
 
 OUT = ROOT / ".local" / "switch"
 
@@ -36,6 +42,7 @@ def verify_seed_cycle(page):
     other, other_frame = apply(511)
     last, last_frame = apply(334)
     assert first == last, "Seed replay did not restore the complete character and controls"
+    assert other["controls"]["appearance"] != first["controls"]["appearance"]
     assert other["controls"] != first["controls"] and other_frame != first_frame
     verify_replay(first_frame, last_frame)
 
@@ -96,6 +103,7 @@ def exercise(page, url):
     page.click("#continue")
     page.wait_for_selector("#studio")
     wait_for_design(page, "fat/17")
+    wait_for_preset(page, "skin")
     reads = []
     page.on("request", lambda request: reads.append(urlsplit(request.url).path))
     page.select_option("#focus", "head")
@@ -212,7 +220,7 @@ def exercise(page, url):
             page.click('[data-format="png"]')
         result.value.save_as(OUT / f"hands-{angle}.png")
     # Pinned full-detail 28% side frame. The foreground fingers must retain
-    # distinct edges even directly in front of the shorts.
+    # distinct edges even directly in front of the boxer briefs.
     with Image.open(OUT / "hands-side.png") as frame:
         assert frame.size == (1100, 1200)
         luma = frame.convert("L")
@@ -223,7 +231,7 @@ def exercise(page, url):
         fingers = luma.crop((510, 650, 555, 720))
         adjacent = luma.crop((511, 650, 556, 720))
         edges = ImageChops.difference(fingers, adjacent).histogram()
-        assert sum(edges[15:]) >= 50, "Foreground fingers hidden by the shorts"
+        assert sum(edges[15:]) >= 50, "Foreground fingers hidden by the boxer briefs"
     assert page.is_checked("#beardEnable") and page.text_content("#strands") == "210,363"
     for source in ("fat/28", "seed", "recovery", "reference"):
         if source == "seed":
@@ -252,6 +260,7 @@ def exercise(page, url):
         assert result["devices"] == 0, f"WebGPU device recreated during {source} transitions"
         assert page.url.endswith("#seed=" + page.input_value("#seed"))
         wait_for_design(page)
+        wait_for_preset(page, "skin")
     # Lock while a read is pending. No response should repopulate the gate.
     change_fat(page, 20)
     pending = hold_edit(page, 25)

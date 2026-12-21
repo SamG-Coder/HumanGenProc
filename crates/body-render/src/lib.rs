@@ -1,9 +1,16 @@
 //! Full pinned rest assembly, with mandatory opaque privacy coverage.
+mod appearance;
+pub mod motion;
 mod pages;
+pub use appearance::{Appearance, Pose};
 use glam::Vec3;
 use gpu::{BufferUsages as Usage, TextureFormat as Format};
 use human_assembly::Assembly;
-pub use pages::{ALL, HAIR, bake::BakeManifest, layer_names};
+pub use pages::{
+    ALL, HAIR,
+    bake::{BakeManifest, PreparedBake},
+    layer_names,
+};
 #[cfg(not(target_arch = "wasm32"))]
 pub use pages::{
     bake::{bake_static, bake_with_fields},
@@ -126,6 +133,10 @@ pub struct Renderer {
     loading: Option<pages::bake::Stream>,
     display: pages::Display,
     camera: gpu::Buffer,
+    appearance: Appearance,
+    pose: Pose,
+    haircut: pages::haircut::Haircut,
+    optics: Vec<pages::Page>,
     targets: Targets,
     format: Format,
     width: u32,
@@ -141,12 +152,12 @@ pub struct Renderer {
 impl Renderer {
     #[cfg(not(target_arch = "wasm32"))]
     pub async fn native(width: u32, height: u32, body: &Assembly) -> Result<Self, String> {
-        Self::create(width, height, body, None).await
+        Self::create(width, height, body, None, false).await
     }
 
     #[cfg(target_arch = "wasm32")]
     pub async fn web(canvas: web_sys::HtmlCanvasElement, body: &Assembly) -> Result<Self, String> {
-        Self::create(canvas.width(), canvas.height(), body, None, canvas).await
+        Self::create(canvas.width(), canvas.height(), body, None, false, canvas).await
     }
 
     /// Check the caller's chosen geometry and material streams before upload.
@@ -173,7 +184,7 @@ impl Renderer {
     }
 
     /// Upload only editable geometry. Static pages must be streamed and
-    /// verified in full before drawing or changing the model.
+    /// verified in full unless the caller explicitly enables lazy streaming.
     #[cfg(not(target_arch = "wasm32"))]
     pub async fn native_baked(
         width: u32,
@@ -181,7 +192,7 @@ impl Renderer {
         body: &Assembly,
         manifest: BakeManifest,
     ) -> Result<Self, String> {
-        Self::create(width, height, body, Some(manifest)).await
+        Self::create(width, height, body, Some(manifest), false).await
     }
 
     #[cfg(target_arch = "wasm32")]
@@ -195,6 +206,25 @@ impl Renderer {
             canvas.height(),
             body,
             Some(manifest),
+            false,
+            canvas,
+        )
+        .await
+    }
+
+    /// Stream optional anatomy after the editable exterior is ready.
+    #[cfg(target_arch = "wasm32")]
+    pub async fn web_lazy(
+        canvas: web_sys::HtmlCanvasElement,
+        body: &Assembly,
+        manifest: BakeManifest,
+    ) -> Result<Self, String> {
+        Self::create(
+            canvas.width(),
+            canvas.height(),
+            body,
+            Some(manifest),
+            true,
             canvas,
         )
         .await
@@ -205,6 +235,7 @@ impl Renderer {
         height: u32,
         body: &Assembly,
         manifest: Option<BakeManifest>,
+        lazy: bool,
         #[cfg(target_arch = "wasm32")] canvas: web_sys::HtmlCanvasElement,
     ) -> Result<Self, String> {
         dimensions(width, height)?;
@@ -213,7 +244,11 @@ impl Renderer {
             .as_mut()
             .map(BakeManifest::take_edits)
             .unwrap_or_default();
-        let mut display = pages::Display::bind(body, edits)?;
+        let mut display = if lazy {
+            pages::Display::bind_lazy(body, edits)?
+        } else {
+            pages::Display::bind(body, edits)?
+        };
         if let Some(m) = &manifest {
             display.scalp = m.scalp()?;
         }
@@ -250,19 +285,30 @@ impl Renderer {
         // Preserve the pixel-centre sampling of the original unbaked and
         // revision-1 paths for the frozen browser regression. Both the
         // calibrated reference and procedural builds use the same centroids.
-        let shader = if display.edits.is_empty() {
-            let legacy =
-                include_str!("body.wgsl").replace("@interpolate(perspective, centroid) ", "");
-            device.create_shader_module(gpu::ShaderModuleDescriptor {
-                label: Some("Original studio shading"),
-                source: gpu::ShaderSource::Wgsl(legacy.into()),
-            })
-        } else {
-            device.create_shader_module(gpu::include_wgsl!("body.wgsl"))
-        };
+        let source = concat!(
+            include_str!("body.wgsl"),
+            "\n",
+            include_str!("portrait.wgsl"),
+            "\n",
+            include_str!("motion.wgsl"),
+            "\n",
+            include_str!("knit.wgsl"),
+            "\n",
+            include_str!("colour.wgsl"),
+        );
+        let shader = device.create_shader_module(gpu::ShaderModuleDescriptor {
+            label: Some("Studio anatomy and fabric"),
+            source: gpu::ShaderSource::Wgsl(if display.edits.is_empty() {
+                source
+                    .replace("@interpolate(perspective, centroid) ", "")
+                    .into()
+            } else {
+                source.into()
+            }),
+        });
         let camera = device.create_buffer(&gpu::BufferDescriptor {
             label: Some("camera"),
-            size: 112,
+            size: size_of::<appearance::Scene>() as u64,
             usage: Usage::UNIFORM | Usage::COPY_DST,
             mapped_at_creation: false,
         });
@@ -351,6 +397,7 @@ impl Renderer {
         } else {
             pages::build_pages(&device, body, None, &display)?
         };
+        let haircut = pages::haircut::Haircut::bind(body, &display)?;
         let targets = Targets::new(&device, width, height, format);
         Ok(Self {
             device,
@@ -363,6 +410,10 @@ impl Renderer {
             loading,
             display,
             camera,
+            appearance: Appearance::default(),
+            pose: Pose::Rest,
+            haircut,
+            optics: Vec::new(),
             targets,
             format,
             width,
@@ -384,19 +435,26 @@ impl Renderer {
         self.loading = None;
         self.display = pages::Display::default();
         self.pages.clear();
+        self.optics.clear();
+        self.haircut = pages::haircut::Haircut::bind(body, &self.display)?;
+        self.pose = Pose::Rest;
         self.pages = pages::build_pages(&self.device, body, None, &self.display)?;
         Ok(self)
     }
 
     pub fn geometry_bytes(&self) -> u64 {
-        self.pages
+        // Multiple material draws can refer to one baked allocation, and
+        // repeated groom layouts share index buffers. Count each buffer once.
+        let mut buffers: Vec<_> = self
+            .pages
             .iter()
-            .map(|p| {
-                p.baked
-                    .as_ref()
-                    .map_or_else(|| p.vertex.size() + p.index.size(), |s| s.end - s.start)
-            })
-            .sum()
+            .chain(&self.optics)
+            .chain(self.haircut.page())
+            .flat_map(|p| [&p.vertex, &p.index])
+            .collect();
+        buffers.sort_unstable();
+        buffers.dedup();
+        buffers.into_iter().map(gpu::Buffer::size).sum()
     }
 
     pub fn draw(&mut self, yaw: f32, pitch: f32, zoom: f32, mask: u32) -> Result<(), String> {
@@ -490,17 +548,20 @@ impl Renderer {
         let shift = up * (2. * pan[1] / camera[1][3]) - right * (2. * pan[0] / camera[0][3]);
         let origin = Vec3::from_slice(&camera[3]) + shift;
         camera[3][..3].copy_from_slice(&origin.to_array());
-        let scene = [
-            camera[0],
-            camera[1],
-            camera[2],
-            camera[3],
-            [self.width as f32, self.height as f32, 0., 0.],
-            Vec3::from(self.bounds[0]).extend(0.).to_array(),
-            Vec3::from(self.bounds[1]).extend(0.).to_array(),
-        ];
+        let scene = self.appearance.scene(
+            self.pose,
+            [
+                camera[0],
+                camera[1],
+                camera[2],
+                camera[3],
+                [self.width as f32, self.height as f32, 0., 0.],
+                Vec3::from(self.bounds[0]).extend(0.).to_array(),
+                Vec3::from(self.bounds[1]).extend(0.).to_array(),
+            ],
+        );
         self.queue
-            .write_buffer(&self.camera, 0, bytemuck::bytes_of(&scene));
+            .write_buffer(&self.camera, 0, bytemuck::cast_slice(&scene[..]));
 
         let mut encoder = self.device.create_command_encoder(&Default::default());
         {
@@ -530,14 +591,22 @@ impl Renderer {
             for (pipeline, blended) in [(&self.surfaces, false), (&self.transparent, true)] {
                 pass.set_pipeline(&pipeline.pipeline);
                 pass.set_bind_group(0, &pipeline.group, &[]);
-                for page in self.pages.iter().rev() {
+                // The full neural layer already contains the exact same optical surfaces.
+                let eyes = self.optics.iter().rev().filter(|_| mask & (1 << 17) == 0);
+                for page in self
+                    .pages
+                    .iter()
+                    .rev()
+                    .chain(eyes)
+                    .chain(self.haircut.page())
+                {
                     if (page.bit == HAIR || page.transparent) != blended
                         || (page.bit != 0 && mask & page.bit == 0)
                     {
                         continue;
                     }
                     if let Some(slice) = &page.baked {
-                        if !slice.visible(&camera) {
+                        if !slice.visible_with_margin(&camera, self.appearance.margin(self.pose)) {
                             continue;
                         }
                         pass.set_vertex_buffer(0, page.vertex.slice(slice.start..slice.indices));

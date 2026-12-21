@@ -8,7 +8,7 @@ use human_body_render::Renderer;
 use human_life::{beard, hair, height};
 
 pub(super) struct Body {
-    renderer: Renderer,
+    pub(crate) renderer: Renderer,
     presets: Presets,
     beard: BeardSource,
     guides: Vec<Hair>,
@@ -102,6 +102,10 @@ impl Body {
         self.renderer.geometry_bytes()
     }
 
+    pub(super) fn set_adipose(&mut self, enabled: bool) -> Result<(), String> {
+        self.renderer.set_adipose(&mut self.presets, enabled)
+    }
+
     /// The beard ceiling depends on the staged skin. Let the inspector
     /// prepare a candidate against it, without changing the current body.
     pub(super) fn preset<T>(
@@ -138,9 +142,17 @@ impl Body {
             };
             Ok::<_, String>((candidate, report))
         });
-        // Even a rejected candidate must return the rest vectors to scratch.
-        self.presets.release();
-        let committed = result?;
+        // Preserve the previous on-demand surfaces if the fit or upload failed.
+        let committed = match result {
+            Ok(value) => {
+                self.presets.commit_surfaces();
+                value
+            }
+            Err(error) => {
+                self.presets.release();
+                return Err(error);
+            }
+        };
         self.guides = guides;
         self.applied = applied;
         Ok(committed)

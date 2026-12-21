@@ -1,19 +1,23 @@
 //! At most two compressed pages in flight, with a single expanded page
 //! handed to the GPU at a time. No application-level cache of raw
 //! assembly data, render surfaces or previously applied compositions.
-use super::{dom::window, progress};
-use crate::body::{BeardSource, Body};
+use super::{dom::window, progress, stream::Layers};
+use crate::{
+    body::{BeardSource, Body},
+    camera,
+};
 use futures_util::{
     future::try_join,
     stream::{self, Peekable, Stream, StreamExt},
 };
 use human_assembly::{beard, editable, states};
-use human_body_render::{BakeManifest, Lod, Renderer};
+use human_body_render::{BakeManifest, Lod, PreparedBake, Renderer};
 use js_sys::Uint8Array;
 use serde_json::Value;
 use std::{
     future::poll_fn,
     pin::{Pin, pin},
+    rc::Rc,
 };
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::JsFuture;
@@ -173,30 +177,112 @@ async fn editable_body(
     Ok((presets, BeardSource::Captured(beard), delta))
 }
 
+// The pinned inventories use the same layer order at both detail levels.
+pub(super) const ADIPOSE: u32 = 1 << 12;
+const NEURAL: u32 = 1 << 17;
+const OCULAR: u32 = 1 << 21;
+pub(super) type Projection = Rc<dyn Fn([f32; 3]) -> [f32; 3]>;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum Source {
-    Network,
+    Network(usize),
+    Eyes,
     #[cfg(feature = "generated")]
-    Generated,
+    Generated(usize),
 }
 
-struct Upload {
-    first: usize,
-    bytes: usize,
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) struct Upload {
+    mask: u32,
+    pub(super) bytes: usize,
     source: Source,
+}
+
+pub(super) enum Prepared {
+    Baked(PreparedBake),
+    Eyes(Vec<u8>),
+    #[cfg(feature = "generated")]
+    Generated(usize),
+}
+
+impl Prepared {
+    pub(super) fn upload(self, renderer: &mut Renderer) -> Result<(), String> {
+        match self {
+            Self::Baked(file) => renderer.upload_prepared(file),
+            Self::Eyes(data) => renderer.upload_eyes(&data),
+            #[cfg(feature = "generated")]
+            Self::Generated(first) => renderer.generate_baked(first),
+        }
+    }
+}
+
+impl Upload {
+    pub(super) fn needed(self, mask: u32) -> bool {
+        // The full neural layer already includes all globe meshes.
+        self.mask & mask != 0 && (self.source != Source::Eyes || mask & NEURAL == 0)
+    }
+
+    pub(super) fn network(self) -> bool {
+        matches!(self.source, Source::Network(_) | Source::Eyes)
+    }
+
+    pub(super) async fn download(
+        self,
+        signal: &AbortSignal,
+        detail: &str,
+    ) -> Result<Uint8Array, String> {
+        let path = match self.source {
+            Source::Network(first) => format!("bake/{detail}-{first:03}.bin"),
+            Source::Eyes => "bake/eyes.bin".into(),
+            #[cfg(feature = "generated")]
+            Source::Generated(_) => return Err("Generated layer entered the network queue".into()),
+        };
+        fetch(signal, &path, self.bytes + human_capture_codec::OVERHEAD).await
+    }
+
+    pub(super) async fn prepare(
+        self,
+        encoded: Option<Uint8Array>,
+        project: Option<human_capture_codec::Projection<'_>>,
+    ) -> Result<Prepared, String> {
+        match self.source {
+            Source::Network(first) => {
+                let encoded = encoded.ok_or("Missing static chunk")?;
+                let bytes = encoded.to_vec();
+                drop(encoded);
+                let data = human_capture_codec::decode_with(&bytes, self.bytes, project)?;
+                drop(bytes);
+                Renderer::prepare_baked(first, data)
+                    .await
+                    .map(Prepared::Baked)
+            }
+            Source::Eyes => Ok(Prepared::Eyes(decode(
+                encoded.ok_or("Missing ocular data")?,
+                self.bytes,
+            )?)),
+            #[cfg(feature = "generated")]
+            Source::Generated(first) => Ok(Prepared::Generated(first)),
+        }
+    }
 }
 
 // Collapse a generated layer into one synchronous operation. Count every
 // replaced chunk for progress, but never put its path into the fetch queue.
 fn uploads(manifest: &BakeManifest, beard: &BeardSource) -> Result<Vec<Upload>, String> {
-    let mut steps = Vec::with_capacity(manifest.count());
+    let mut steps = Vec::with_capacity(manifest.count() + 1);
+    steps.push(Upload {
+        mask: OCULAR,
+        bytes: Renderer::EYES_BYTES,
+        source: Source::Eyes,
+    });
     let mut first = 0;
     while first < manifest.count() {
         let (count, source) = match beard {
-            BeardSource::Captured(_) => (1, Source::Network),
+            BeardSource::Captured(_) => (1, Source::Network(first)),
             #[cfg(feature = "generated")]
             BeardSource::Generated(_) => match manifest.generated_count(first) {
-                0 => (1, Source::Network),
-                n => (n, Source::Generated),
+                0 => (1, Source::Network(first)),
+                n => (n, Source::Generated(first)),
             },
         };
         if count > manifest.count() - first {
@@ -204,7 +290,7 @@ fn uploads(manifest: &BakeManifest, beard: &BeardSource) -> Result<Vec<Upload>, 
         }
         let bytes = (first..first + count).map(|i| manifest.size(i)).sum();
         steps.push(Upload {
-            first,
+            mask: manifest.chunk_mask(first),
             bytes,
             source,
         });
@@ -218,7 +304,8 @@ pub(super) async fn open(
     canvas: HtmlCanvasElement,
     detail: &str,
     key: &str,
-) -> Result<(Body, Value), String> {
+    mask: Option<u32>,
+) -> Result<(Body, Value, Layers), String> {
     let lod = match detail {
         "full" => Lod::Full,
         "viewport" => Lod::Viewport,
@@ -233,57 +320,49 @@ pub(super) async fn open(
         lod,
     )?;
     let inventory = manifest.inventory();
-    let scalp = manifest.scalp()?;
+    let mask = mask.unwrap_or(camera::Layers::from_inventory(&inventory)?.surface_mask);
+    let projection = manifest
+        .scalp()?
+        .map(|field| Rc::new(move |p| field.map(p)) as Projection);
     progress("Loading skin, body composition and hair", 0.1);
     let (mut presets, beard, delta) = editable_body(signal, key).await?;
-    let steps = uploads(&manifest, &beard)?;
+    check(signal)?;
+    let mut layers = Layers::new(mask, uploads(&manifest, &beard)?, projection.clone());
+    let steps = layers.required();
     let (sparse, guides) = beard.stage(&mut presets, key, delta)?;
     progress("Preparing the WebGPU viewport", 0.25);
     let total = steps.iter().map(|step| step.bytes).sum::<usize>();
     let mut uploaded = 0;
-    let network = steps
-        .iter()
-        .filter(|step| matches!(step.source, Source::Network));
+    let network = steps.iter().filter(|step| step.network());
     let pages = stream::iter(network)
-        .map(|step| async move {
-            let path = format!("bake/{detail}-{:03}.bin", step.first);
-            fetch(signal, &path, step.bytes + human_capture_codec::OVERHEAD).await
-        })
+        .map(|step| step.download(signal, detail))
         .buffered(2)
         .peekable();
     let mut pages = pin!(pages);
-    let mut renderer = prefetch_during(
-        pages.as_mut(),
-        Renderer::web_baked(canvas, sparse, manifest),
-    )
-    .await?;
-    presets.release();
+    let mut renderer =
+        prefetch_during(pages.as_mut(), Renderer::web_lazy(canvas, sparse, manifest)).await?;
+    renderer.enable_lazy()?;
+    presets.commit_surfaces();
     for step in &steps {
         check(signal)?;
-        match step.source {
-            Source::Network => {
-                let encoded = pages.next().await.ok_or("Missing static chunk")??;
-                check(signal)?;
-                let data = if let Some(field) = &scalp {
-                    let bytes = encoded.to_vec();
-                    drop(encoded);
-                    human_capture_codec::decode_with(&bytes, step.bytes, Some(&|p| field.map(p)))?
-                } else {
-                    decode(encoded, step.bytes)?
-                };
-                prefetch_during(pages.as_mut(), renderer.upload_baked(step.first, &data)).await?;
-                check(signal)?;
-            }
-            #[cfg(feature = "generated")]
-            Source::Generated => renderer.generate_baked(step.first)?,
-        }
+        let data = if step.network() {
+            Some(pages.next().await.ok_or("Missing static chunk")??)
+        } else {
+            None
+        };
+        check(signal)?;
+        let prepared =
+            prefetch_during(pages.as_mut(), step.prepare(data, projection.as_deref())).await?;
+        check(signal)?;
+        layers.upload(&mut renderer, *step, prepared)?;
         uploaded += step.bytes;
         progress(
-            "Loading anatomical layers",
+            "Loading visible layers",
             0.3 + 0.68 * uploaded as f64 / total as f64,
         );
     }
-    renderer.finish_baked()?;
     check(signal)?;
-    Ok((Body::new(renderer, presets, beard, guides), inventory))
+    let mut body = Body::new(renderer, presets, beard, guides);
+    body.set_adipose(mask & ADIPOSE != 0)?;
+    Ok((body, inventory, layers))
 }

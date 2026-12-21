@@ -1,0 +1,206 @@
+"""Build a new private HumanGenProc studio with the fitted model and generated host.
+
+python scripts/build_hybrid.py .local/hybrid
+python scripts/build_hybrid.py .local/hybrid --from-bake .local/column-lto
+
+Keep the complete output private. Run human-studio-server from the new package.
+"""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import zipfile
+
+from layer_crosswalk import ROOT, digest, require
+from zero_download import SHELL, WASM, check_generated_tables, embedded_tables, inspect_file
+
+LOCAL = ROOT / ".local"
+EXE = ".exe" if os.name == "nt" else ""
+BAKER = "human-studio-bake" + EXE
+SERVER = "human-studio-server" + EXE
+BINDGEN = "0.2.130"
+WEB = Path("apps/web")
+NOTICES = ("LICENSE", "THIRD_PARTY_NOTICES.txt")
+STATIC = (*NOTICES, WEB / "index.html", WEB / "assembly.css", WEB / "export.css", WEB / "assembly.js")
+# The Rust installer also accepts unfitted archives. This package requires both
+# fitted hashes from crates/body-render/src/pages/bake.rs.
+FITTED = {
+    "full": "41db0384122479a99a953c2189e9d5a519401cc2e3ae09c83da128e4cac20daf",
+    "viewport": "5ada6ff1596e025b2bb118857222012ee96d9f76b455545d592659e9294c56b9",
+}
+# The installer extracts the same visible T07 geometry for both detail levels.
+EYE_GEOMETRY = "c8a33bd6aee734377a44b4b5860ccb4ddf66f139704764f214fa330dd7eb29b1"
+EYE_BYTES = 71_718
+EYE_STREAM = "fb54c6ab77c96bc83866cbc4edb1f1230f901056f1b07057a6204dc9a347b90a"
+# --web-only skips the native round trip of compressed data. Check the private
+# inputs independently when reusing a bake. Both the original and registered
+# subdivision encodings of the fitted model reproduce the same manifests.
+MODEL = "dda0f51da303a1e30b2d5d77848020a0898d32ece61cc708dc712b97bea4ae01"
+COMPRESSED = {
+    "6116f5b52f0c346f5ab2f6f336ed448d59c7fb4e81481338a876d6d79d065cc1",
+    "aa5c6b48fa83b51b9b6c67d3f07c0d91049d38c825f4072e862a27c4d94b04d3",
+}
+
+
+def private_files(root, *, reused):
+    """Only the manifest-listed pages, the editable template and model archive."""
+    def checked(name):
+        path = root / name
+        require(path.is_file() and path.resolve() == path, f"Missing or linked private file {path}")
+        return path
+
+    model = checked("model.hgp")
+    with zipfile.ZipFile(model) as pack:
+        require(pack.comment == b"HumanGenProc/Generated1"
+                and pack.namelist() == [f"fat/{n}.bin" for n in range(13, 33)]
+                and all(i.compress_type == zipfile.ZIP_STORED for i in pack.infolist()),
+                "Expected a generated model.hgp with 20 stored composition recipes")
+    manifests = []
+    binaries = [checked("bake/edit.bin")]
+    for lod, expected in FITTED.items():
+        path = checked(f"bake/{lod}.json")
+        require(path.stat().st_size <= 512 * 1024, f"Oversized {lod} manifest")
+        raw = path.read_bytes()
+        require(hashlib.sha256(raw).hexdigest() == expected, f"Expected the fitted {lod} manifest")
+        manifests.append(path)
+        for index in range(len(json.loads(raw)["chunks"])):
+            binaries.append(checked(f"bake/{lod}-{index:03}.bin"))
+    if reused:
+        require(digest(model) == MODEL, "Unrecognised generated composition archive")
+        signature = hashlib.sha256()
+        for path in sorted(binaries):
+            signature.update(path.name.encode() + b"\0" + bytes.fromhex(digest(path)))
+        require(signature.hexdigest() in COMPRESSED, "Damaged or unknown compressed bake. Rebuild from controls.")
+    return [model, *manifests, *binaries]
+
+
+def copy_bake(source, package):
+    files = private_files(source, reused=True)
+    (package / "bake").mkdir(parents=True)
+    for path in files:
+        shutil.copyfile(path, package / path.relative_to(source))
+
+
+def cargo(*args):
+    # Use the paths Cargo actually built, including with CARGO_TARGET_DIR set.
+    result = subprocess.run(["cargo", "build", "--locked", "--message-format=json-render-diagnostics", *args],
+                            cwd=ROOT, check=True, stdout=subprocess.PIPE)
+    return {Path(name).name: (Path(name), item["features"])
+            for item in map(json.loads, result.stdout.splitlines()) if item["reason"] == "compiler-artifact"
+            for name in item["filenames"]}
+
+
+def build_tools(work):
+    version = subprocess.run(["wasm-bindgen", "--version"], cwd=ROOT, check=True,
+                             stdout=subprocess.PIPE, text=True).stdout.strip()
+    require(version == f"wasm-bindgen {BINDGEN}", f"Install wasm-bindgen-cli {BINDGEN} (found {version})")
+    native = cargo("--release", "-p", "human-studio-bake", "-p", "human-studio-server")
+    host = cargo("--profile", "web-procedural", "--target", "wasm32-unknown-unknown", "-p", "human-host",
+                 "--lib", "--no-default-features", "--features", "generated")
+    require(BAKER in native and SERVER in native and "human_host.wasm" in host, "Missing Cargo artifacts")
+    baker, server = native[BAKER][0], native[SERVER][0]
+    wasm, features = host["human_host.wasm"]
+    require(server == baker.with_name(SERVER), "The native server must be beside the baker")
+    require(features == ["generated"], f"Unexpected human-host features {features}")
+    # install_web reads its eight files relative to its working directory.
+    # Stage a clean tree so default and experimental bindings stay untouched.
+    (work / WEB / "pkg").mkdir(parents=True)
+    for name in STATIC:
+        shutil.copyfile(ROOT / name, work / name)
+    subprocess.run(["wasm-bindgen", "--target", "web", "--remove-name-section", "--remove-producers-section",
+                    "--out-dir", work / WEB / "pkg", wasm], cwd=ROOT, check=True)
+    return baker
+
+
+def check_install(work, package, baker):
+    # Older packages have no eye stream. Always use the newly installed one.
+    eyes = package / "bake/eyes.bin"
+    require(eyes.is_file() and eyes.resolve() == eyes and eyes.stat().st_size == EYE_BYTES
+            and digest(eyes) == EYE_STREAM,
+            "Missing or invalid bake/eyes.bin")
+    server = package / SERVER
+    require(os.access(server, os.X_OK) and digest(server) == digest(baker.with_name(SERVER)),
+            "Server installation failed")
+    for name in NOTICES:
+        require(digest(package / name) == digest(work / name), f"Installed file differs from source {name}")
+    shell = {}
+    for route in SHELL:
+        name = WEB / (route[1:] or "index.html")
+        body = (package / name).read_bytes()
+        require(body == (work / name).read_bytes(), f"Stale shell file {route}")
+        inspect_file(route, body)
+        shell[route] = body
+    check_generated_tables({route: {"embeddedTables": embedded_tables(body)} for route, body in shell.items()})
+    require(all(key in shell["/"] for key in (b'id="gate"', b'id="age"', b'id="continue"', b"./assembly.js"))
+            and b"start_studio()" in shell["/assembly.js"], "Missing age gate or studio entry point")
+    js, wasm = shell["/pkg/human_host.js"], shell[WASM]
+    for name in (b"start_studio", b"generated_studio"):
+        require(b"export function " + name + b"(" in js and bytes([len(name)]) + name + b"\0" in wasm,
+                f"Missing studio export {name.decode()}")
+    require(all(pin.encode() in wasm for pin in FITTED.values()), "Host lacks fitted model hashes")
+    require(EYE_GEOMETRY.encode() in wasm, "Host lacks the fitted eye geometry hash")
+
+
+def require_new(output):
+    require(not os.path.lexists(output), f"Choose a new output directory. Already exists {output}")
+
+
+def build(output, *, from_bake=None, controls=None, fields=None):
+    require_new(output)
+    output = output.resolve()
+    if from_bake is not None:
+        require(controls is None and fields is None, "--from-bake cannot be combined with --controls or --fields")
+        from_bake = from_bake.resolve(strict=True)
+        require(not output.is_relative_to(from_bake), "Keep the new package outside the source bake")
+    else:
+        controls = (controls or LOCAL / "material-controls.hgp").resolve(strict=True)
+        if fields is None:
+            fields = LOCAL / "reference.hgf"
+            if not fields.exists() and (LOCAL / "surf-calibrated.hgf").is_file():
+                fields = LOCAL / "surf-calibrated.hgf"
+        fields = fields.resolve(strict=True)
+        with zipfile.ZipFile(controls) as pack:
+            require(pack.comment == b"HumanGenProc/MaterialControls1", "Expected a material controls archive")
+        with fields.open("rb") as stream:
+            require(stream.read(12) == b"HGPCAP01" + (547_137).to_bytes(4, "little"),
+                    "Expected the calibrated surface fields")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".hybrid-", dir=output.parent) as scratch:
+        work = Path(scratch)
+        package = work / "studio"
+        if from_bake is not None:
+            copy_bake(from_bake, package)
+        baker = build_tools(work)
+        if from_bake is None:
+            subprocess.run([baker, controls, package, "--generated", "--calibrate-normals", fields, "--fit-head"],
+                           cwd=work, check=True)
+        subprocess.run([baker, "--web-only", package, "--generated"], cwd=work, check=True)
+        private_files(package, reused=from_bake is not None)
+        check_install(work, package, baker)
+        if os.name == "posix":
+            package.chmod(0o700)
+        require_new(output)
+        package.rename(output)
+    return output / SERVER
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("output", type=Path, help="New private package directory")
+    parser.add_argument("--from-bake", type=Path, help="Reuse a fitted generated studio's private files")
+    parser.add_argument("--controls", type=Path, help="Material archive (default .local/material-controls.hgp)")
+    parser.add_argument("--fields", type=Path, help="Calibrated .local/reference.hgf or .local/surf-calibrated.hgf")
+    args = parser.parse_args()
+    try:
+        server = build(**vars(args))
+    except (OSError, ValueError, zipfile.BadZipFile, subprocess.CalledProcessError) as error:
+        parser.error(str(error))
+    print(f"Built private HumanGenProc studio. Run {server}")
+
+
+if __name__ == "__main__":
+    main()

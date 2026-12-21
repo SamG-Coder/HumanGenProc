@@ -3,9 +3,15 @@ import json
 from urllib.parse import urlsplit
 
 from PIL import Image
-
 from serve import ROOT
-from studio_browser import browser_parser, frame_difference, run_browser, wait_for_design, wait_for_frame
+from studio_browser import (
+    browser_parser,
+    frame_difference,
+    run_browser,
+    wait_for_design,
+    wait_for_frame,
+    wait_for_preset,
+)
 
 OUT = ROOT / ".local" / "design"
 REFERENCE = OUT / "reference"
@@ -31,6 +37,14 @@ def capture(page, url, reference, *, output=None, inspect_layers=None):
     else:
         assert "/local/bake/full.json" in requests
         wait_for_design(page, "fat/14")
+        # Also support paired captures from the original, eager browser.
+        if page.locator("#layerStatus").count():
+            wait_for_preset(page, "skin")
+            page.click("label[for=viewLayers]")
+            page.click("#all")
+            wait_for_preset(page, "all")
+            page.click("label[for=viewSimulation]")
+    assert page.text_content("#visible") == "26 / 26 visible"
     assert page.input_value("#seed") == "838865"
     assert page.input_value("#fatValue") == "14"
     assert page.input_value("#heightCm") == "175.8"
@@ -70,6 +84,8 @@ def capture(page, url, reference, *, output=None, inspect_layers=None):
     page.click("label[for=viewLayers]")
     for preset in ("skeleton", "muscles", "organs", "skin"):
         page.click("#" + preset)
+        if page.locator("#layerStatus").count():
+            wait_for_preset(page, preset)
         save(preset)
     layers = page.locator("#layers label:has(small) input").all()
     assert len(layers) == 26

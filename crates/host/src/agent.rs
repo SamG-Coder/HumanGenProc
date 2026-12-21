@@ -93,11 +93,11 @@ impl Tool {
 
     /// Reading the input and redrawing the editor can both run browser code.
     /// Recheck the session after each boundary before applying or returning data.
-    pub(crate) fn execute(
+    pub(crate) async fn execute(
         self,
         request: impl FnOnce() -> Option<Value>,
         revoked: impl Fn() -> bool,
-        apply: impl FnOnce(Option<Value>) -> Option<Value>,
+        apply: impl AsyncFnOnce(Option<Value>) -> Option<Value>,
     ) -> Value {
         let cancelled = || failure("CANCELLED", "The request or studio session ended.", "");
         let failed = || failure("VIEW_FAILURE", "Check the assembly workspace.", "");
@@ -114,7 +114,7 @@ impl Tool {
         if revoked() {
             return cancelled();
         }
-        let reply = apply(next);
+        let reply = apply(next).await;
         if revoked() {
             return cancelled();
         }
@@ -208,6 +208,18 @@ pub(crate) fn response(view: &Value, inspect: Option<(&Value, &str)>) -> Option<
 mod tests {
     use super::{Tool::*, *};
     use crate::camera::{ALL, View};
+    use std::{
+        future::poll_fn,
+        pin::pin,
+        task::{Context, Poll, Waker},
+    };
+
+    fn completed(future: impl Future<Output = Value>) -> Value {
+        let Poll::Ready(value) = pin!(future).poll(&mut Context::from_waker(Waker::noop())) else {
+            panic!("Expected an immediate tool response");
+        };
+        value
+    }
 
     fn command() -> Value {
         json!({"v": 1, "project": "assembly", "focus": "head", "yaw": PI,
@@ -360,39 +372,55 @@ mod tests {
 
     #[test]
     fn cancelled_or_invalid_requests_never_reach_the_editor() {
-        let unexpected = |_| panic!("unexpected editor access");
-        let cancelled = SetView.execute(|| panic!("unexpected clone"), || true, unexpected);
+        let unexpected = async |_| panic!("unexpected editor access");
+        let cancelled =
+            completed(SetView.execute(|| panic!("unexpected clone"), || true, unexpected));
         assert_eq!(cancelled["error"]["code"], "CANCELLED");
         let ended = std::cell::Cell::new(false);
-        let reading = SetView.execute(
+        let reading = completed(SetView.execute(
             || {
                 ended.set(true);
                 Some(command())
             },
             || ended.get(),
             unexpected,
-        );
+        ));
         assert_eq!(reading, cancelled);
-        let invalid = Inspect.execute(|| Some(command()), || false, unexpected);
+        let invalid = completed(Inspect.execute(|| Some(command()), || false, unexpected));
         assert_eq!(invalid["error"]["code"], "INVALID_INPUT");
     }
 
     #[test]
     fn hide_draw_failures_and_discard_replies_after_lock() {
-        let failed = SetView.execute(|| Some(command()), || false, |_| None);
+        let failed = completed(SetView.execute(|| Some(command()), || false, async |_| None));
         assert_eq!(
             failed,
             failure("VIEW_FAILURE", "Check the assembly workspace.", "")
         );
         let ended = std::cell::Cell::new(false);
-        let locked = SetView.execute(
+        let mut pending = pin!(SetView.execute(
             || Some(command()),
             || ended.get(),
-            |next| {
-                ended.set(true);
+            async |next| {
+                poll_fn(|_| {
+                    if ended.get() {
+                        Poll::Ready(())
+                    } else {
+                        Poll::Pending
+                    }
+                })
+                .await;
                 response(&next.unwrap(), None)
             },
+        ));
+        assert!(
+            pending
+                .as_mut()
+                .poll(&mut Context::from_waker(Waker::noop()))
+                .is_pending()
         );
+        ended.set(true);
+        let locked = completed(pending);
         assert_eq!(locked["error"]["code"], "CANCELLED");
         assert!(locked.get("view").is_none());
     }

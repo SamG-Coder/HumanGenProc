@@ -1,6 +1,14 @@
 # HumanGenProc
 
-HumanGenProc is a Rust and WebGPU studio for designing adult male characters. Rust handles the browser editor, model changes, WebMCP commands, export, compression and local server. The web page uses HTML, CSS, a JavaScript loader and generated WebAssembly bindings. The native viewer shares the renderer. Both use fitted opaque shorts.
+HumanGenProc is a Rust and WebGPU studio for designing adult male characters. Rust handles the browser editor, model changes, WebMCP commands, export, compression and local server. The web page uses HTML, CSS, a JavaScript loader and generated WebAssembly bindings. The native viewer shares the renderer. Both use fitted opaque boxer briefs.
+
+## Working with the character
+
+The browser opens the **Exterior** view at the selected detail level. The first frame contains the skin, hair, fitted briefs and eyes. Body fat changes the outside shape even with internal anatomy hidden. In **Layers**, choose individual tissues, Skeleton, Bones & muscles, Organs or Full assembly. The last complete view stays on screen while the requested geometry loads. A detail change starts a new renderer. Changing a seed reuses the canvas and device.
+
+**Design** changes eight face proportions, pigmentation, eye colour, grooming and garment style. The original face is the neutral setting. **Motion** previews Walk, Idle and Look, with pause, scrubbing, speed and loop controls. Return to Design to restore the rest pose. Motion previews use the editor's skeletal transforms and a fitted skinning field. They do not add a baked animation to the reference rig export.
+
+Open `#reference` for the original character in Exterior or `#assembly` to check all 26 layers. Use `#seed=838865` to replay one preset.
 
 ## Procedural surfaces
 
@@ -24,7 +32,7 @@ cargo run --release --locked -p human-studio-bake -- .local/runtime/model.hgp .l
 
 Open the printed loopback address in a WebGPU browser. You can copy the entire ignored `.local/studio` directory to another trusted machine with the same OS and architecture. It contains the Rust server, browser files and compressed private data. Running the installed studio requires no source archive, Blender, Python or Rust installation. Keep both model archives and all baked files private.
 
-To refresh the web app after a code change, rebuild the WebAssembly and bindings above, then run `cargo run --release --locked -p human-studio-bake -- --web-only .local/studio`. Stop the old server first if you also rebuilt its executable. For smaller model files, bake a fresh directory with the current baker and server. A web-only refresh leaves existing model files unchanged.
+To refresh the web app after a code change, rebuild the WebAssembly and bindings above, then run `cargo run --release --locked -p human-studio-bake -- --web-only .local/studio`. Stop the old server first if you also rebuilt its executable. For smaller model files, bake a fresh directory with the current baker and server. A web-only refresh derives a separate eye stream from the original verified pages and preserves the source files.
 
 Age confirmation persists on this browser origin when storage is available. Lock revokes it. Use [seed replay](docs/seed.md) to restore a design, Shift-drag or middle-drag to pan and scroll to zoom. Design offers 21 evaluated body compositions from 12% to 32%, whole-body height scaling about the measured sole, regional grooming and a dietary energy estimate. Animation is separate from these controls.
 
@@ -36,7 +44,7 @@ Start with the [local build and audit](docs/whole-model.md), [feature map](docs/
 |---|---|
 | [Anatomy](docs/anatomy.md) | Which surfaces are measured, fitted or estimated? |
 | [Rendering](docs/rendering.md) | How will a 12.47 million vertex render assembly fit on the target hardware? |
-| [Editor](docs/editor.md) | How do sliders, age confirmation, opaque shorts and export work together? |
+| [Editor](docs/editor.md) | How do sliders, age confirmation, opaque boxer briefs and export work together? |
 | [WebMCP](docs/webmcp.md) | How can an agent propose a haircut, pose or bake and recover from an invalid request? |
 | [Grooming](docs/grooming.md) | How do regional growth, cuts, dye, brows and lashes stay attached? |
 | [Life history](docs/life-course.md) | How do height, diet, fat, ageing and sun exposure affect a character? |

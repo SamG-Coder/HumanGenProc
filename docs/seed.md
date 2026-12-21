@@ -1,6 +1,6 @@
 # Replaying a seed
 
-Enter a whole number from 0 through 999999 and apply it, or open the editor with a fragment such as `#seed=334`. A seed reproduces the starting controls. Manual changes after loading are outside that number. Use `#reference` to open the original assembly.
+Enter a whole number from 0 through 999999 and apply it, or open the editor with a fragment such as `#seed=334`. A seed reproduces the starting controls. Manual changes after loading are outside that number. Use `#reference` to open the original character in Exterior, or #assembly for the complete scene.
 
 The [Rust recipe](../crates/life/src/recipe.rs) gives each control a stable key. It mixes the seed with the key bytes using wrapping 32-bit arithmetic and scales the result to a choice index using the high half of a 64-bit product. Adding an independent control leaves existing choices unchanged. Replays depend on the same keys, choice tables and source measurements. The choices describe editor examples and carry no population probabilities.
 
@@ -11,6 +11,8 @@ The [Rust recipe](../crates/life/src/recipe.rs) gives each control a stable key.
 - **Beard** has an independent visibility switch, a 0 to 5 mm trim in 0.5 mm steps and 0 through 7 elapsed days. When enabled, the [regrowth calculation](beard-step.md) stops at each original tip. A disabled beard retains its settings without showing guides.
 - **Height** compares the [source span](height-step.md) with the 1758 mm England 2024 male mean by selecting one as the measurement target. This is a proportional preview.
 - **Diet** uses [label calculations](diet-step.md) for 1 through 7 days. Daily examples independently select 90, 100 or 110 g protein, 200, 225 or 250 g available carbohydrate and 60, 70 or 80 g fat. These editable examples make no intake recommendation and have no effect on body composition.
+
+The [identity controls](../crates/host/src/identity.rs) use independent integer channels for face width, jaw width, chin length, cheeks, nose width and projection, brow height, eye spacing, skin brightness, warmth and freckles. They also select eye pigment, a scalp cut, hair colour, fabric and dye. The original skin landmarks guide these variations. The settings are artistic choices. Character JSON includes the displayed settings under controls.appearance. Motion has a separate clock and does not change the saved character.
 
 ## Replay checks
 

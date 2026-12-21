@@ -24,6 +24,7 @@ fn requires_exact_host_and_same_origin_private_intent() {
     for path in [
         "/local/fat/32.bin",
         "/local/bake/edit.bin",
+        "/local/bake/eyes.bin",
         "/local/manifest.json",
     ] {
         for headers in [
@@ -79,6 +80,7 @@ fn rejects_duplicate_headers_bodies_and_pipelining() {
 fn only_editor_assets_are_routable() {
     for name in [
         "edit.bin",
+        "eyes.bin",
         "full.json",
         "viewport.json",
         "full-000.bin",
@@ -93,6 +95,9 @@ fn only_editor_assets_are_routable() {
         "/pkg/../model.hgp",
         "/local/%2e%2e/model.hgp",
         "/local/eyes/up.bin",
+        "/local/eyes.bin",
+        "/local/bake/eyes.bin:stream",
+        "/local/bake/eyes/up.bin",
         "/local/motion/1.bin",
         "/local/render_states/motion/1.bin",
         "/local/fat/12.bin",

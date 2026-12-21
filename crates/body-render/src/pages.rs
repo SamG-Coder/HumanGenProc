@@ -1,14 +1,18 @@
+mod adipose;
 pub(super) mod bake;
 pub(super) mod contact;
 mod fibres;
 pub(super) mod fields;
 #[cfg(not(target_arch = "wasm32"))]
 mod grain;
+pub(super) mod haircut;
+mod head_hair;
 mod polygon_normals;
 use fields::{Corrections, Shading};
 #[cfg(not(target_arch = "wasm32"))]
 mod limbus;
 mod ocular;
+pub(super) mod optics;
 mod shorts;
 mod tissue;
 #[cfg(not(target_arch = "wasm32"))]
@@ -151,6 +155,7 @@ pub(crate) struct Display {
     pub edits: Vec<Corrections>,
     pub scalp: Option<human_procedural::scalp::Scalp>,
     contacts: Vec<contact::Contact>,
+    adipose: Option<adipose::Layer>,
     skin: human_skin::PaletteCache,
 }
 
@@ -164,8 +169,7 @@ impl Display {
         Ok(Self {
             edits,
             contacts,
-            scalp: None,
-            skin: Default::default(),
+            ..Self::default()
         })
     }
 }
@@ -180,7 +184,7 @@ impl crate::Renderer {
     }
 
     /// Upload the final, possibly trimmed banks in the same transaction as
-    /// the four changed meshes. No untrimmed intermediate GPU pages are built.
+    /// the requested editable layers. No untrimmed intermediate GPU pages are built.
     pub fn replace_groomed_preset(&mut self, body: &Assembly, hair: &[Hair]) -> Result<(), String> {
         self.require_ready()?;
         if hair.len() != body.hair.len()
@@ -193,6 +197,13 @@ impl crate::Renderer {
         let bounds = privacy_bounds(body)?;
         let pages =
             build_groomed_pages(&self.device, body, hair, Some(&self.pages), &self.display)?;
+        // Stage the new scalp together with the garment so a failed fit
+        // cannot mix a previous haircut with the new body.
+        let haircut = haircut::Haircut::bind(body, &self.display)?;
+        if let Some(layer) = &mut self.display.adipose {
+            layer.key = body.state_key();
+        }
+        self.haircut = haircut;
         self.pages = pages;
         self.bounds = bounds;
         Ok(())
@@ -203,6 +214,25 @@ impl crate::Renderer {
 // Keeping page order identical matters for blended materials and fibres.
 fn preset_layer(name: &str) -> bool {
     matches!(name.split_whitespace().next(), Some("T02" | "T09" | "T11"))
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SurfacePass {
+    All,
+    Editable,
+    Exterior,
+    Adipose,
+}
+
+impl SurfacePass {
+    fn includes(self, name: &str) -> bool {
+        match self {
+            Self::All => true,
+            Self::Editable => preset_layer(name),
+            Self::Exterior => preset_layer(name) && !name.starts_with("T02 "),
+            Self::Adipose => name.starts_with("T02 "),
+        }
+    }
 }
 
 pub(super) fn build_pages(
@@ -234,10 +264,17 @@ fn build_groomed_pages(
     let [lo, hi] = privacy_bounds(body)?;
     let mut pages = vec![];
     let mut batch = Batch::default();
+    let pass = if resident.is_none() {
+        SurfacePass::All
+    } else if display.adipose.as_ref().is_some_and(|layer| !layer.enabled) {
+        SurfacePass::Exterior
+    } else {
+        SurfacePass::Editable
+    };
     surfaces(
         body,
         &names,
-        resident.is_some(),
+        pass,
         Shading::for_state(body, &display.edits)?.with_display(display),
         &display.skin,
         |bit, transparent, part| {
@@ -268,7 +305,7 @@ fn build_groomed_pages(
 fn surfaces(
     body: &Assembly,
     names: &[String],
-    editable_only: bool,
+    pass: SurfacePass,
     shading: Shading,
     cache: &human_skin::PaletteCache,
     mut emit: impl FnMut(u32, bool, &Batch) -> Result<(), String>,
@@ -285,6 +322,7 @@ fn surfaces(
     let skin = body
         .skin_attributes
         .as_ref()
+        .filter(|_| pass != SurfacePass::Adipose)
         .map(|samples| cache.get(samples))
         .transpose()?;
     let compact = human_assembly::editable::is_sparse(body);
@@ -324,7 +362,7 @@ fn surfaces(
     }
     for (k, name) in names.iter().enumerate() {
         let bit = 1 << k;
-        if editable_only && !preset_layer(name) {
+        if !pass.includes(name) {
             continue;
         }
         for (id, mesh) in body
@@ -333,7 +371,7 @@ fn surfaces(
             .enumerate()
             .filter(|(_, m)| &m.layer == name)
         {
-            if editable_only
+            if pass != SurfacePass::All
                 && (mesh.vertices.len() != mesh.original_vertices
                     || mesh.triangles.len() != mesh.original_triangles)
             {

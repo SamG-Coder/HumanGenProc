@@ -20,5 +20,6 @@ __pycache__/
 *.pyc
 *.hgp
 **/bake/edit.bin
+**/bake/eyes.bin
 **/bake/full-*.bin
 **/bake/viewport-*.bin

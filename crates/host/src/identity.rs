@@ -1,0 +1,85 @@
+//! Seeded design controls. These are artistic variations on one fitted
+//! reference, not measurements or predictions about another individual.
+use serde::Serialize;
+
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Identity {
+    /// Eight signed percentages in the same order as the portrait uniforms.
+    pub face: [i8; 8],
+    pub tone: i8,
+    pub warmth: i8,
+    pub freckles: u8,
+    pub iris: u8,
+    pub haircut: u8,
+    pub pigment: u8,
+    pub knit: u8,
+    pub dye: u8,
+}
+
+pub const IRIS: [&str; 6] = ["Original", "Blue", "Grey", "Green", "Hazel", "Brown"];
+pub const HAIR: [&str; 7] = [
+    "Original", "Black", "Chestnut", "Auburn", "Sandy", "Blond", "Silver",
+];
+pub const DYE: [&str; 6] = ["Ink", "Graphite", "Forest", "Marine", "Wine", "Slate"];
+pub const CUTS: [&str; 4] = ["Bare", "Buzz", "Crop", "Swept"];
+pub const PATTERNS: [&str; 3] = ["Classic", "Sport", "Stripe"];
+
+// Independent integer streams so extending a palette or inserting an option
+// cannot change the facial geometry of an existing seed.
+fn sample(seed: u32, channel: u32) -> u32 {
+    let mut v = seed ^ channel.wrapping_mul(0x9e3779b9);
+    v = (v ^ (v >> 16)).wrapping_mul(0x7feb352d);
+    v = (v ^ (v >> 15)).wrapping_mul(0x846ca68b);
+    v ^ (v >> 16)
+}
+
+impl Identity {
+    pub fn seeded(seed: Option<u32>) -> Self {
+        let Some(n) = seed else {
+            return Self::default();
+        };
+        let pick = |k: u32, choices: usize| (sample(n, k) % choices as u32) as u8;
+        Self {
+            face: Self::portrait(n),
+            tone: pick(9, 111) as i8 - 55,
+            warmth: pick(10, 121) as i8 - 60,
+            freckles: pick(11, 75),
+            iris: pick(12, IRIS.len()),
+            haircut: pick(13, CUTS.len()),
+            pigment: pick(14, HAIR.len()),
+            knit: pick(15, PATTERNS.len()),
+            dye: pick(16, DYE.len()),
+        }
+    }
+
+    pub fn portrait(seed: u32) -> [i8; 8] {
+        std::array::from_fn(|i| ((sample(seed, i as u32 + 1) % 181) as i32 - 90) as i8)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn original_and_seeds_are_distinct_and_repeatable() {
+        assert_eq!(Identity::seeded(None), Identity::default());
+        let first = Identity::seeded(Some(0));
+        assert_ne!(first, Identity::default());
+        assert_eq!(first.face, Identity::portrait(0));
+        assert_ne!(first.face, Identity::portrait(999999));
+        let mut choices = [0u32; 5];
+        for seed in 0..1000 {
+            let a = Identity::seeded(Some(seed));
+            assert!(a.face.iter().all(|x| (-90..=90).contains(x)));
+            for (i, v) in [a.iris, a.haircut, a.pigment, a.knit, a.dye]
+                .iter()
+                .enumerate()
+            {
+                choices[i] |= 1 << v;
+            }
+        }
+        assert_eq!(choices, [63, 15, 127, 7, 63]);
+    }
+}

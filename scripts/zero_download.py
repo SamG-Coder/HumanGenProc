@@ -32,6 +32,7 @@ TABLES = (RIG, "research/hair.csv", "crates/assembly/src/states.json")
 MANIFEST = "/local/bake/full.json"
 EDIT = "/local/bake/edit.bin"
 BEARD = "/local/beard/guides.bin"
+EYES = "/local/bake/eyes.bin"
 GENERATED_BITS = {4: "Foot", 5: "Hand", 24: "Thorax"}
 BONE_BITS = {**GENERATED_BITS, 0: "Arm and forearm", 2: "Dentition", 6: "Hyoid bone", 9: "Shoulder girdle"}
 SPINE_BITS = {**BONE_BITS, 10: "Spine"}
@@ -48,6 +49,10 @@ def allowed(base, url, method, phase, measure):
         return False
     if phase == "shell":
         return path in SHELL
+    if phase == "assembly":
+        return bool(measure and CHUNK.fullmatch(path))
+    if path == EYES:
+        return measure and phase == "startup"
     return bool(measure and phase in ("startup", "interaction")
                 and (path in (MANIFEST, EDIT, BEARD) or CHUNK.fullmatch(path) or FAT.fullmatch(path)))
 
@@ -160,6 +165,11 @@ def dependencies(manifest, sizes, generated=False):
         layers[bit]["bytes"] += sizes[path]
         seen.add(path)
     require(seen == {p for p in sizes if CHUNK.fullmatch(p)}, "Unlisted Full chunk")
+    if EYES in sizes:
+        require(len(layers) > 17 and layers[17]["name"].startswith("T07 "), "Missing T07 eye source")
+        layers[17]["files"].append(EYES)
+        layers[17]["bytes"] += sizes[EYES]
+        seen.add(EYES)
     if generated:
         require(generated_bits == expected.keys(), "Missing generated layer in manifest")
         if generated == "spine":
@@ -224,7 +234,8 @@ class Traffic:
             check_generated_tables(files)
 
     def summarize(self, report):
-        startup, edits = Counter(), Counter()
+        startup, assembly, edits = Counter(), Counter(), Counter()
+        phases = {"startup": startup, "assembly": assembly, "interaction": edits}
         manifest = None
         for phase, request in self.requests:
             if phase == "shell":
@@ -233,20 +244,29 @@ class Traffic:
             if not self.measure:
                 report.setdefault("attemptedAfterShell", []).append(path[:160])
                 continue
-            size = body_size(request)
-            (startup if phase == "startup" else edits)[path] += size
+            require(phase in phases, f"Unexpected model request in {phase}")
+            if phase != "interaction":
+                require(path not in phases[phase], f"Repeated {phase} file {path}")
+            phases[phase][path] += body_size(request)
             if path == MANIFEST:
                 manifest = request.response().json()
+        full = startup + assembly
         report.update(initialModelBytes=startup.total(), initialTotalBytes=report["appBytes"] + startup.total(),
+                      deferredModelBytes=assembly.total(), fullModelBytes=full.total(),
                       editModelBytes=edits.total(), requestsAfterShell=sum(p != "shell" for p, _ in self.requests),
-                      editBytesByFile=dict(edits), modelBytes=startup.total() + edits.total(),
-                      totalResponseBytes=report["appBytes"] + startup.total() + edits.total())
+                      editBytesByFile=dict(edits), modelBytes=full.total() + edits.total(),
+                      totalResponseBytes=report["appBytes"] + full.total() + edits.total())
         if self.generated:
             require(startup and all(FAT.fullmatch(p) for p in edits),
                     "Generated profile requires the Full manifest and composition-only edits")
-        if startup:
+        if full:
             require(manifest is not None, "Missing Full manifest for layer attribution")
-            report.update(dependencies(manifest, startup, self.generated))
+            exterior = {MANIFEST, EDIT, EYES, "/local/fat/14.bin", "/local/bake/full-037.bin"}
+            if not self.generated:
+                exterior.add(BEARD)
+            require(startup.keys() == exterior, "Unexpected initial exterior files")
+            require(not startup.keys() & assembly.keys(), "Repeated initial file for Full assembly")
+            report.update(dependencies(manifest, full, self.generated))
 
 
 def body_size(request):
@@ -260,7 +280,14 @@ def body_size(request):
 
 
 def exercise(page, traffic, report):
-    from studio_browser import change_fat, frame_difference, verify_gate, wait_for_design, wait_for_frame
+    from studio_browser import (
+        change_fat,
+        frame_difference,
+        verify_gate,
+        wait_for_design,
+        wait_for_frame,
+        wait_for_preset,
+    )
 
     page.set_default_timeout(90_000)
     page.goto(traffic.base + "#seed=838865", wait_until="networkidle")
@@ -274,6 +301,11 @@ def exercise(page, traffic, report):
     # buffers on the GPU. The screenshots used for comparisons stay in memory.
     page.evaluate("""() => {
         window.probe = {draws: 0, indices: 0};
+        const acquire = GPUCanvasContext.prototype.getCurrentTexture;
+        GPUCanvasContext.prototype.getCurrentTexture = function(...args) {
+            probe.draws = probe.indices = 0;
+            return acquire.apply(this, args);
+        };
         const original = GPURenderPassEncoder.prototype.drawIndexed;
         GPURenderPassEncoder.prototype.drawIndexed = function(...args) {
             probe.draws++;
@@ -288,11 +320,22 @@ def exercise(page, traffic, report):
     traffic.phase = "startup"
     page.click("#continue")
     wait_for_design(page, "fat/14")
-    wait_for_frame(page)
-    draw = page.evaluate("""() => ({draws: probe.draws, triangles: probe.indices / 3,
-        continueToReadyMs: Math.round(performance.now() - probe.start)})""")
+    wait_for_preset(page, "skin")
+
+    def drawing():
+        return page.evaluate("""() => ({draws: probe.draws, triangles: probe.indices / 3,
+            continueToReadyMs: Math.round(performance.now() - probe.start)})""")
+
+    exterior = drawing()
+    require(exterior["triangles"] >= 268_845 + 12_096 + 49_152, f"Incomplete exterior drawing {exterior}")
+    report["initialDraw"] = exterior
+    traffic.phase = "assembly"
+    page.click("label[for=viewLayers]")
+    page.click("#all")
+    wait_for_preset(page, "all")
+    draw = drawing()
     require(draw["triangles"] >= 24_886_457, f"Incomplete Full drawing {draw}")
-    report["initialDraw"] = draw
+    report["fullDraw"] = draw
     traffic.phase = "interaction"
     require(page.input_value("#seed") == "838865", "Wrong seed")
     require(page.input_value("#detail") == "full", "Wrong detail")
@@ -318,16 +361,16 @@ def exercise(page, traffic, report):
     page.click("#side")
     changed(head, "camera rotation")
     page.click("#reset")
-    page.click("label[for=viewLayers]")
     previous = frame()
     for name, mask in PRESETS.items():
         page.click("#" + name)
-        wait_for_frame(page)
+        wait_for_preset(page, name)
         selected = layers.evaluate_all("els => els.reduce((m,e) => e.checked ? m | Number(e.value) : m, 0)")
         require(selected == mask, f"Wrong visibility mask {name}")
         if name != "all":
             previous = changed(previous, name)
     page.click("#all")
+    wait_for_preset(page, "all")
     page.click("label[for=viewSimulation]")
     before_edit = frame()
     change_fat(page, 31)

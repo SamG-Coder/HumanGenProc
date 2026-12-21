@@ -1,13 +1,21 @@
 """Exercise protected studio downloads and detail changes in a temporary Edge profile."""
-from collections import Counter
 import csv
 import json
 import re
 import struct
+from collections import Counter
 from urllib.parse import urlsplit
 
+from layer_crosswalk import PRESETS
 from PIL import Image
-from studio_browser import browser_parser, run_browser, verify_gate, wait_for_design
+from studio_browser import (
+    browser_parser,
+    run_browser,
+    verify_gate,
+    wait_for_design,
+    wait_for_preset,
+)
+from zero_download import BEARD, EDIT, EYES, GENERATED_BITS, MANIFEST
 
 
 def check_image(path, extension, angle):
@@ -15,8 +23,9 @@ def check_image(path, extension, angle):
         assert image.format == extension.upper()
         assert image.size == (1100, 1200), image.size
         frame = image.convert("RGBA")
-        # Offset the side swatch to avoid sampling the foreground fingers.
-        x = 490 if angle == "side" else 540
+        # In profile the 20-pixel swatch sits between the sloping garment
+        # edge and the foreground fingers, clear of both antialiased edges.
+        x = 495 if angle == "side" else 540
         band = frame.crop((x, 642, x + 20, 656))
         pixels = band.load()
         for row in range(band.height):
@@ -41,7 +50,7 @@ def check_rig(data):
     assert model["accessors"][primitive["attributes"]["POSITION"]]["count"] == 972
 
 
-def exercise(page, url):
+def exercise(page, url, generated=False):
     errors, gets = [], Counter()
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.on("request", lambda r: gets.update([urlsplit(r.url).path]) if r.method == "GET" else None)
@@ -81,9 +90,29 @@ def exercise(page, url):
     }
     gets.clear()
     page.check("#age")
-    page.click("#continue")
+    with page.expect_response("**/local/bake/full.json") as first:
+        page.click("#continue")
 
-    common = {"/local/bake/edit.bin", "/local/beard/guides.bin", "/local/fat/14.bin"}
+    common = {EDIT, EYES, "/local/fat/14.bin"}
+    if not generated:
+        common.add(BEARD)
+
+    def model_requests():
+        return Counter({p: n for p, n in gets.items() if p.startswith("/local/")})
+
+    def chunks(response, detail, count):
+        manifest = response.value.json()
+        assert manifest["lod"] == detail and len(manifest["chunks"]) == count
+        expected, skipped = set(), set()
+        for i, chunk in enumerate(manifest["chunks"]):
+            layer, = {draw["layer"] for draw in chunk["pages"]}
+            if generated and layer in GENERATED_BITS:
+                skipped.add(layer)
+            else:
+                expected.add(f"/local/bake/{detail}-{i:03}.bin")
+        if generated:
+            assert skipped == GENERATED_BITS.keys()
+        return expected
 
     def ready(detail, vertices, triangles):
         wait_for_design(page, "fat/14")
@@ -100,18 +129,30 @@ def exercise(page, url):
         print(detail, vertices, triangles, flush=True)
 
     ready("full", "12,471,853", "24,886,457")
-    for path in common | {"/local/bake/full.json"}:
-        assert gets[path] == 1, (path, gets)
-    full = {path for path in gets if path.startswith("/local/bake/full-")}
-    assert full and all(gets[path] == 1 for path in full)
+    wait_for_preset(page, "skin")
+    # T12 is the only fixed layer in the exterior. The separate eye subset
+    # provides visible globe parts without downloading the whole neural layer.
+    exterior = common | {MANIFEST, "/local/bake/full-037.bin"}
+    assert model_requests() == Counter(exterior), model_requests()
+    full = chunks(first, "full", 40)
+    page.click("label[for=viewLayers]")
+    page.click("#all")
+    wait_for_preset(page, "all")
+    assert model_requests() == Counter(exterior | full), model_requests()
     assert not any(path.startswith("/local/bake/viewport") for path in gets)
-    page.select_option("#detail", "viewport")
+    with page.expect_response("**/local/bake/viewport.json") as second:
+        page.select_option("#detail", "viewport")
     ready("viewport", "6,730,790", "13,408,377")
-    viewport = {path for path in gets if path.startswith("/local/bake/viewport-")}
+    wait_for_preset(page, "all")
+    viewport = chunks(second, "viewport", 28)
+    assert {p for p in gets if p.startswith("/local/bake/viewport-")} == viewport
     assert viewport and gets["/local/bake/viewport.json"] == 1
     assert all(gets[path] == 1 for path in full | viewport)
     page.select_option("#detail", "full")
     ready("full", "12,471,853", "24,886,457")
+    wait_for_preset(page, "all")
+    assert {p for p in gets if p.startswith("/local/bake/full-")} == full
+    assert gets[EYES] == 1
     assert all(gets[path] <= 2 for path in full)
     assert all(gets[path] == 1 for path in viewport)
 
@@ -133,6 +174,8 @@ def exercise(page, url):
     recipe = json.loads(download("json").read_bytes())
     assert (recipe["version"], recipe["seed"], recipe["state"], recipe["detail"]) == (1, 334, "fat/14", "full")
     assert recipe["view"]["focus"] == "full" and recipe["view"]["yaw"] == 0
+    assert recipe["view"]["mask"] == PRESETS["all"]
+    assert len(recipe["controls"]["appearance"]["face"]) == 8 and "motion" not in recipe
     with download("csv").open(encoding="utf-8", newline="") as stream:
         rows = list(csv.DictReader(stream))
     assert len(rows) == 26 and rows[-1]["layer"] == "Hair"
@@ -142,11 +185,13 @@ def exercise(page, url):
     check_rig(download("glb").read_bytes())
     page.reload()
     ready("full", "12,471,853", "24,886,457")
+    wait_for_preset(page, "skin")
+    assert gets[EYES] == 2
     with page.expect_navigation():
         page.click("#lock")
-    locked = {path: count for path, count in gets.items() if path.startswith("/local/")}
+    locked = model_requests()
     page.reload(wait_until="networkidle")
-    assert locked == {path: count for path, count in gets.items() if path.startswith("/local/")}
+    assert locked == model_requests()
     assert page.is_visible("#gate") and page.is_hidden("#studio")
     assert not page.is_checked("#age") and page.is_disabled("#continue")
     assert page.request.get(url + "local/bake/full.json").status == 403
@@ -155,4 +200,7 @@ def exercise(page, url):
 
 
 if __name__ == "__main__":
-    run_browser(browser_parser(__doc__).parse_args(), exercise)
+    parser = browser_parser(__doc__)
+    parser.add_argument("--generated", action="store_true", help="Require generated Foot, Hand, Thorax and beard")
+    args = parser.parse_args()
+    run_browser(args, exercise, args.generated)

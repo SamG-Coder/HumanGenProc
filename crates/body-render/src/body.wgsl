@@ -6,6 +6,14 @@ struct Scene {
     viewport: vec4f,
     guard_low: vec4f,
     guard_high: vec4f,
+    shape: vec4f,
+    features: vec4f,
+    style: vec4f,
+    skin: vec4f,
+    iris: vec4f,
+    hair: vec4f,
+    motion: vec4f,
+    bones: array<vec4f, 40>,
 }
 @group(0) @binding(0) var<uniform> camera: Scene;
 @group(0) @binding(1) var resolved: texture_2d<f32>;
@@ -23,6 +31,7 @@ struct Vertex {
     @location(3) @interpolate(perspective, centroid) params: vec4f,
     @location(4) @interpolate(flat) material: u32,
     @location(5) @interpolate(linear, centroid) fibre: vec2f,
+    @location(6) @interpolate(perspective, centroid) rest: vec3f,
 }
 
 fn unit(n:vec3f) -> vec3f {
@@ -32,13 +41,22 @@ fn unit(n:vec3f) -> vec3f {
 @vertex fn vs(@location(0) position: vec3f, @location(1) normal: vec4f,
               @location(2) colour: vec4f, @location(3) params: vec4f) -> Vertex {
     let view = mat3x3f(camera.right.xyz, camera.up.xyz, camera.eye.xyz);
-    let p = (position - camera.origin.xyz) * view;
     var out: Vertex;
-    out.normal = normal.xyz * view;
+    out.rest = position;
+    out.material = u32(round(colour.w * 255.));
+    let shaped = portrait(position, normal.xyz, out.material, camera.shape, camera.features);
+    let posed = pose_vertex(shaped.position, shaped.normal, out.material, normal.w);
+    let p = (posed.position - camera.origin.xyz) * view;
+    out.normal = posed.normal * view;
     out.colour = colour.rgb;
     out.params = params;
-    out.world = position;
-    out.material = u32(round(colour.w * 255.));
+    if out.material == 10u {
+        // Unpack the high precision panel coordinate before interpolation.
+        let packed = u32(round(params.g*255.));
+        out.params.g = f32(packed >> 4u)/15.;
+        out.params.b = (round(params.b*255.)*16. + f32(packed & 15u))/4095.;
+    }
+    out.world = posed.position;
     let scale = vec2f(camera.right.w,camera.up.w);
     var xy = p.xy * scale;
     // Reconstruct signed width in metres before expanding each ribbon.
@@ -56,12 +74,14 @@ fn unit(n:vec3f) -> vec3f {
 }
 
 @fragment fn fs(v: Vertex, @builtin(front_facing) front: bool) -> @location(0) vec4f {
+    let garment_pixel = fwidth(v.params.ba);
+    let footprint = length(fwidth(v.rest));
     // Original tissue boxes are only fitting landmarks. Never shade their
-    // surfaces or the interior of the protected volume under the shorts.
+    // surfaces or the interior of the protected volume under the underwear.
     if v.material == 0u || v.material == 9u { discard; }
     if v.material != 10u && camera.guard_high.y>0. &&
-        v.world.y>camera.guard_low.y+0.015 && v.world.y<camera.guard_high.y-0.015 &&
-        all(v.world.xz>=camera.guard_low.xz) && all(v.world.xz<=camera.guard_high.xz) { discard; }
+        v.rest.y>camera.guard_low.y+0.015 && v.rest.y<camera.guard_high.y-0.015 &&
+        all(v.rest.xz>=camera.guard_low.xz) && all(v.rest.xz<=camera.guard_high.xz) { discard; }
     let n = unit(v.normal);
     let normal = select(-n,n,n.z >= 0.);
     let basis=mat3x3f(camera.right.xyz,camera.up.xyz,camera.eye.xyz);
@@ -70,16 +90,17 @@ fn unit(n:vec3f) -> vec3f {
     let edge = pow(max(0.,1.-normal.z),4.);
     let rough = clamp(v.params.r,0.08,1.);
     if v.material == 10u {
-        let diffuse = 0.43 + 0.64*max(dot(normal,light),0.);
-        let weave = 1.+0.025*sin(1800.*v.world.y)*sin(1650.*(v.world.x+v.world.z));
-        return vec4f(v.colour*(diffuse*weave+0.18*edge),1.);
+        var cloth = v;
+        cloth.fibre = garment_pixel;
+        return knit(cloth, normal, light, camera.style);
     }
     if v.material == 7u {
         let tangent_h = dot(n,h);
         let glint = pow(max(0.,1.-tangent_h*tangent_h),mix(48.,6.,rough));
         let shade = 0.62+0.38*sqrt(max(0.,1.-v.fibre.x*v.fibre.x));
-        let coverage = min(1.,v.fibre.y*1.58) * (1.-smoothstep(0.76,1.20,abs(v.fibre.x)));
-        return vec4f((v.colour + 0.047*glint)*shade,coverage);
+        let floorAlpha = select(0.,0.36*(1.-0.78*smoothstep(0.63,1.,v.params.b)),v.params.g < 0.998);
+        let coverage = clamp(v.fibre.y*1.58,floorAlpha,1.) * (1.-smoothstep(0.76,1.20,abs(v.fibre.x)));
+        return vec4f((strand_colour(v) + 0.047*glint)*shade,coverage);
     }
     if v.material == 2u || v.material == 5u {
         // The eye behind a clear cornea remains visible. Approximate softbox
@@ -128,13 +149,15 @@ fn unit(n:vec3f) -> vec3f {
         let spec=pow(clamp(dot(normal,reflected),0.,1.),1./spread);
         gloss+=rad*spec*(0.005+0.05*edge)/spread;
     }
-    let surface = v.colour*diffuse*v.params.g + gloss;
+    var albedo = v.colour;
+    if skin { albedo = complexion(v,footprint); }
+    let surface = albedo*diffuse*v.params.g + gloss;
     // The calibrated linear-light response compresses the red shoulder.
     // Stronger cool fill survives at grazing angles.
     let c = select(surface,surface*vec3f(1.005,1.025,1.07) /
         (1.+surface*vec3f(0.26,0.12,0.10)), skin);
     if v.material==3u || v.material==6u {
-        return vec4f(0.43*v.colour*diffuse,1.);
+        return vec4f(0.43*iris_colour(v,footprint)*diffuse,1.);
     }
     return vec4f(c,1.);
 }

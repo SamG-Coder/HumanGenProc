@@ -243,11 +243,29 @@ fn recipe_percent(key: &str) -> Result<u8, String> {
         .ok_or_else(|| "Unknown composition recipe".into())
 }
 
+// The T02 shell uses T09 as its contact surface. Both are already decoded
+// and verified together, so a later reveal needs neither a replay nor a copy.
+const CONTACT_IDS: [usize; 2] = [57, 1652];
+
+struct CommittedSurfaces {
+    key: &'static str,
+    vertices: [Vec<[f32; 3]>; 2],
+}
+
+impl CommittedSurfaces {
+    fn swap(&mut self, body: &mut Assembly) {
+        for (id, vertices) in CONTACT_IDS.into_iter().zip(&mut self.vertices) {
+            std::mem::swap(&mut body.meshes[id].vertices, vertices);
+        }
+    }
+}
+
 pub struct Presets {
     scratch: Assembly,
     /// Only populated while a non-rest preset is staged. The original
     /// vectors are moved here, never cloned, and returned by release().
     rest: Option<Positions>,
+    committed: Option<CommittedSurfaces>,
 }
 
 impl Presets {
@@ -268,6 +286,7 @@ impl Presets {
         Ok(Self {
             scratch: body,
             rest: None,
+            committed: None,
         })
     }
 
@@ -313,7 +332,40 @@ impl Presets {
                 quality_applied: false,
             },
             rest: None,
+            committed: None,
         })
+    }
+
+    /// After a successful upload, retain just the current T02 and T09 positions
+    /// for deferred display. At rest both already live in the template.
+    /// Call release() instead on failure to preserve the previous composition.
+    pub fn commit_surfaces(&mut self) {
+        self.committed = self.scratch.state_key.map(|key| CommittedSurfaces {
+            key,
+            vertices: CONTACT_IDS.map(|id| std::mem::take(&mut self.scratch.meshes[id].vertices)),
+        });
+        self.release();
+    }
+
+    /// Borrow the verified T02/T09 pair against the original topology and
+    /// samples. Only these surfaces are posed. Return both original arrays
+    /// to scratch before any subsequent composition edit, including on error.
+    pub fn with_adipose<T>(
+        &mut self,
+        render: impl FnOnce(&Assembly) -> Result<T, String>,
+    ) -> Result<T, String> {
+        if self.rest.is_some() {
+            return Err("Finish staging before requesting the adipose layer".into());
+        }
+        let Some(current) = &mut self.committed else {
+            return render(&self.scratch);
+        };
+        current.swap(&mut self.scratch);
+        self.scratch.state_key = Some(current.key);
+        let result = render(&self.scratch);
+        self.scratch.state_key = None;
+        current.swap(&mut self.scratch);
+        result
     }
 
     /// After GPU upload the staged positions are disposable. The returned
@@ -587,12 +639,20 @@ mod tests {
             .map(|&id| base.meshes[id].vertices.clone())
             .collect();
         let rest = base.hair.clone();
+        let mut last = None;
         for key in ["fat/13", "fat/32", "fat/17"] {
             let mut bytes = std::fs::read(dir.join(format!("{key}.bin"))).unwrap();
             base.state_key = None;
             apply(&mut base, key, &bytes).unwrap();
             bytes[0] ^= 1;
             assert!(presets.stage(key, &bytes, &[]).is_err());
+            // Failed staging must preserve the previous displayed composition.
+            presets
+                .with_adipose(|body| {
+                    assert_eq!(body.state_key(), last);
+                    Ok(())
+                })
+                .unwrap();
             bytes[0] ^= 1;
             let (patch, guides) = presets.stage(key, &bytes, &[]).unwrap();
             for &i in PRESET_IDS {
@@ -601,6 +661,25 @@ mod tests {
             for (g, r) in guides.iter().zip(&base.hair) {
                 assert_eq!(g.positions, r.positions);
             }
+            let positions = CONTACT_IDS.map(|id| patch.meshes[id].vertices.as_ptr());
+            presets.commit_surfaces();
+            last = Some(key);
+            assert!(
+                presets
+                    .with_adipose::<()>(|_| Err("Failed upload".into()))
+                    .is_err()
+            );
+            presets
+                .with_adipose(|body| {
+                    assert_eq!(body.state_key(), last);
+                    for (id, ptr) in CONTACT_IDS.into_iter().zip(positions) {
+                        assert_eq!(body.meshes[id].vertices.as_ptr(), ptr);
+                        assert_eq!(body.meshes[id].vertices, base.meshes[id].vertices);
+                    }
+                    Ok(())
+                })
+                .unwrap();
+            assert!(presets.scratch.state_key().is_none());
         }
         let (patch, guides) = presets.stage("", &[], &[]).unwrap();
         for (&i, original) in PRESET_IDS.iter().zip(expected) {
@@ -609,6 +688,8 @@ mod tests {
         for (g, r) in guides.iter().zip(&rest) {
             assert_eq!(g.positions, r.positions);
         }
+        presets.commit_surfaces();
+        assert!(presets.committed.is_none());
     }
 
     #[test]

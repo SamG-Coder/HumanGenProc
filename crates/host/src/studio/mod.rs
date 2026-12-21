@@ -6,10 +6,15 @@ mod design;
 mod dom;
 mod export;
 mod pack;
+mod playback;
+mod stream;
+mod style;
 use crate::body::Body;
+use crate::identity::Identity;
 use camera::View;
 use design::Design;
 use dom::{count, document, el, input, on, select, text, window};
+use human_body_render::Pose;
 use human_life::{fat, recipe};
 use serde_json::{Value, json};
 use std::cell::{Cell, RefCell};
@@ -25,6 +30,7 @@ thread_local! {
     static EDITOR:RefCell<Option<Editor>>=const{RefCell::new(None)};
     static LOAD:RefCell<Option<AbortController>>=const{RefCell::new(None)};
     static NEXT:Cell<u32>=const{Cell::new(0)};
+    static VIEW_CHANGED:Cell<bool>=const{Cell::new(false)};
     static QUEUED:Cell<bool>=const{Cell::new(false)};
 }
 
@@ -38,20 +44,34 @@ struct Editor {
     key: String,
     detail: String,
     modified: bool,
+    stream: stream::Layers,
+    playback: playback::Playback,
+    look: Identity,
 }
 
 impl Editor {
+    fn render(&mut self) -> Result<(), String> {
+        self.body.renderer.set_pose(match self.playback.frame() {
+            (1, t) => Pose::Walk(t),
+            (2, t) => Pose::Idle(t),
+            (3, t) => Pose::Look(t),
+            _ => Pose::Rest,
+        });
+        self.body.draw(&self.view, self.design.height_cm())
+    }
+
     fn draw(&mut self) -> Result<(), String> {
-        self.body.draw(&self.view, self.design.height_cm())?;
+        self.render()?;
         camera::sync(&self.view);
         Ok(())
     }
 
     fn snapshot(&self) -> Result<Value, String> {
-        let (controls, groom) = self.design.snapshot()?;
+        let (mut controls, groom) = self.design.snapshot()?;
+        controls["appearance"] = json!(self.look);
         Ok(
             json!({"version":1,"seed":self.seed,"state":self.key,"view":self.view,
-            "detail":self.detail,"groom":groom,"controls":controls}),
+            "detail":self.detail,"groom":groom,"controls":controls,"motion":self.playback.snapshot()}),
         )
     }
 
@@ -85,6 +105,9 @@ impl Editor {
                 ),
             );
         }
+        style::apply(self, self.look)?;
+        style::sync(&self.look);
+        self.playback.sync();
         self.draw()?;
         let dataset = el("studio").dataset();
         dataset.set("design", &self.key).unwrap_throw();
@@ -115,16 +138,29 @@ fn edited() {
 // During a pointer or slider drag, render only the final camera for each
 // presentation interval. A resting, hidden or locked page has no draw loop.
 fn request_draw() {
+    VIEW_CHANGED.set(true);
+    schedule_frame();
+}
+
+fn schedule_frame() {
     if QUEUED.replace(true) {
         return;
     }
-    let frame = Closure::once_into_js(|| {
+    let frame = Closure::once_into_js(|timestamp_ms: f64| {
         QUEUED.set(false);
-        if document().hidden() {
+        if document().hidden() || el("stage").inert() {
             return;
         }
-        if let Some(Err(error)) = with_editor(Editor::draw) {
-            lock(&error)
+        let update = VIEW_CHANGED.replace(false);
+        let result = with_editor(|e| {
+            let again = e.playback.advance(timestamp_ms);
+            let result = if update { e.draw() } else { e.render() };
+            result.map(|_| again)
+        });
+        match result {
+            Some(Ok(true)) => schedule_frame(),
+            Some(Err(error)) => lock(&error),
+            _ => {}
         }
     });
     if window()
@@ -249,7 +285,7 @@ impl Start {
     }
     fn initial() -> Self {
         let hash = window().location().hash().unwrap_or_default();
-        if hash == "#reference" {
+        if hash == "#reference" || hash == "#assembly" {
             return Self::from_seed(None);
         }
         if let Some(percent) = hash
@@ -271,6 +307,12 @@ impl Start {
         Self::from_seed(Some(seed))
     }
     fn link(&self) {
+        if self.seed.is_none()
+            && self.key.is_empty()
+            && window().location().hash().as_deref() == Ok("#assembly")
+        {
+            return;
+        }
         let hash = match self.seed {
             Some(seed) => format!("#seed={seed}"),
             None if self.key.is_empty() => "#reference".to_owned(),
@@ -307,6 +349,7 @@ fn inventory(data: &Value) -> Result<(), String> {
 fn open(start: Option<Start>) {
     let signal = begin();
     let detail = select("detail").value();
+    let mask = stream::opening_mask();
     let key = start
         .as_ref()
         .map(|s| s.key.clone())
@@ -314,16 +357,24 @@ fn open(start: Option<Start>) {
         .unwrap_or_default();
     el("entryStatus").set_class_name("");
     if start.is_none() {
+        with_editor(|e| e.playback.suspend());
         for name in ["stage", "inspector", "reference"] {
             el(name).set_inert(true);
         }
     }
     spawn_local(async move {
-        let loaded = pack::open(&signal, el("viewport").unchecked_into(), &detail, &key).await;
+        let loaded = pack::open(
+            &signal,
+            el("viewport").unchecked_into(),
+            &detail,
+            &key,
+            mask,
+        )
+        .await;
         if signal.aborted() {
             return;
         }
-        let result = loaded.and_then(|(body, data)| {
+        let result = loaded.and_then(|(body, data, stream)| {
             inventory(&data)?;
             let mut editor = if let Some(s) = &start {
                 let design = Design::new(&body, s.recipe.as_ref(), &key)?;
@@ -334,7 +385,13 @@ fn open(start: Option<Start>) {
                     body,
                     design,
                     inventory: data,
-                    view: View::default(),
+                    view: View {
+                        mask: stream.mask(),
+                        ..View::default()
+                    },
+                    stream,
+                    look: Identity::seeded(s.seed),
+                    playback: playback::Playback::default(),
                     key,
                     detail,
                     seed: s.seed,
@@ -343,6 +400,9 @@ fn open(start: Option<Start>) {
             } else {
                 let mut previous = EDITOR.take().ok_or("The studio was locked")?;
                 previous.body = body;
+                previous.playback.suspend();
+                previous.view.mask = stream.mask();
+                previous.stream = stream;
                 previous.inventory = data;
                 previous.detail = detail;
                 previous
@@ -359,6 +419,8 @@ fn open(start: Option<Start>) {
                 if let Some(s) = start {
                     s.link();
                     agent::register();
+                } else {
+                    request_draw();
                 }
             }
             Err(error) => lock(&error),
@@ -405,6 +467,7 @@ fn change(key: String, start: Option<Start>) {
             )?;
             if let Some(s) = &start {
                 e.seed = s.seed;
+                e.look = Identity::seeded(s.seed);
                 e.modified = false;
             } else {
                 e.modified = true;
@@ -469,6 +532,8 @@ pub fn start_studio() {
     }
     camera::bind();
     design::bind();
+    style::bind();
+    playback::bind();
     export::bind();
     on(&el("age"), "change", |_| {
         disable("continue", !input("age").checked())
@@ -508,6 +573,7 @@ pub fn start_studio() {
         }
     });
     on(&document(), "visibilitychange", |_| {
+        with_editor(|e| e.playback.suspend());
         if !document().hidden() {
             request_draw();
         }

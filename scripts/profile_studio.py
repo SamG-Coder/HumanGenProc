@@ -6,15 +6,17 @@ import time
 from urllib.parse import urlsplit
 
 import psutil
+from layer_crosswalk import PRESETS
 from playwright.sync_api import sync_playwright
 
 
-def sample(browser, url, mbps=0):
+def sample(browser, url, mbps=0, assembly=False):
     context = browser.new_context(viewport={"width": 1536, "height": 980})
     page = context.new_page()
     page.set_default_timeout(90000)
     page.on("pageerror", lambda e: print(str(e), flush=True))
-    page.goto(url.rstrip("/") + "/#seed=838865")
+    entry = "#assembly" if assembly else "#seed=838865"
+    page.goto(url.rstrip("/") + "/" + entry)
     session = context.new_cdp_session(page)
     cdp = browser.new_browser_cdp_session()
     if mbps:
@@ -52,7 +54,7 @@ def sample(browser, url, mbps=0):
       window.draws = [];
       const draw = GPURenderPassEncoder.prototype.drawIndexed;
       GPURenderPassEncoder.prototype.drawIndexed = function (...args) {
-        window.draws.push(args[0]);
+        window.draws.push(args[0] * (args[1] ?? 1));
         return draw.apply(this, args);
       };
       document.addEventListener('change', event => {
@@ -73,9 +75,15 @@ def sample(browser, url, mbps=0):
               .reduce((n,r) => n + r.encodedBodySize,0),
             vertices:document.querySelector('#vertices').textContent,
             triangles:document.querySelector('#triangles').textContent,
+            visible:document.querySelector('#visible').textContent,
+            layerMask:Number(document.querySelector('#studio').dataset.layerMask),
             gpuGeometry:document.querySelector('#studio').dataset.gpuBytes,
           }))))""")
         stats["modelDownloadMbps"] = mbps or None
+        stats["entry"] = entry
+        mask = PRESETS["all" if assembly else "skin"]
+        assert stats["visible"] == f"{mask.bit_count()} / 26 visible" and stats["layerMask"] == mask
+        # These labels report the catalog. The draw probe below counts submissions.
         assert stats["vertices"] == "12,471,853" and stats["triangles"] == "24,886,457"
         session.send("HeapProfiler.collectGarbage")
         time.sleep(.4)
@@ -121,6 +129,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--url", default="http://127.0.0.1:8348")
     parser.add_argument("--runs", type=int, default=1)
+    parser.add_argument("--assembly", action="store_true",
+                        help="Profile the original 26-layer assembly instead of the seeded exterior")
     parser.add_argument("--mbps", type=int, default=0,
                         help="Edge download limit in decimal Mbit/s after the editor page loads")
     args = parser.parse_args()
@@ -132,6 +142,6 @@ if __name__ == "__main__":
         for _ in range(args.runs):
             edge = pw.chromium.launch(channel="msedge", headless=True)
             try:
-                print(json.dumps(sample(edge, args.url, args.mbps), allow_nan=False), flush=True)
+                print(json.dumps(sample(edge, args.url, args.mbps, args.assembly), allow_nan=False), flush=True)
             finally:
                 edge.close()

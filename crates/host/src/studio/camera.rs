@@ -1,6 +1,6 @@
 //! Bind the camera once. Model changes can replace the editor without replacing the canvas.
 use super::dom::{count, create, el, on, select, text};
-use super::{request_draw, with_editor};
+use super::{request_draw, stream, with_editor};
 pub(super) use crate::camera::View;
 use crate::camera::{ALL, Layers};
 use serde_json::Value;
@@ -116,6 +116,21 @@ fn sync_toggle(input: &HtmlInputElement, visible: u32, bits: u32) {
     }
 }
 
+// Checkboxes represent the requested combination, including an in-flight
+// selection. The count and active preset always describe the rendered mask.
+pub(super) fn checks(mask: u32) {
+    let inputs = el("layers").query_selector_all("input").unwrap_throw();
+    for index in 0..inputs.length() {
+        let input = inputs
+            .item(index)
+            .unwrap_throw()
+            .unchecked_into::<HtmlInputElement>();
+        if let Ok(bits) = input.value().parse() {
+            sync_toggle(&input, mask, bits);
+        }
+    }
+}
+
 pub(super) fn sync(view: &View) {
     let focus = select("focus");
     if focus.value() != view.focus {
@@ -144,23 +159,20 @@ pub(super) fn sync(view: &View) {
         if view.mask == bar.mask {
             return;
         }
+        if bar.mask == 0 {
+            checks(view.mask);
+        }
         bar.mask = view.mask;
+        el("studio")
+            .dataset()
+            .set("layerMask", &view.mask.to_string())
+            .unwrap_throw();
         text(
             "visible",
             &format!("{} / 26 visible", view.mask.count_ones()),
         );
         for (id, bits) in bar.presets {
             pressed(id, view.mask == bits);
-        }
-        let inputs = el("layers").query_selector_all("input").unwrap_throw();
-        for index in 0..inputs.length() {
-            let input = inputs
-                .item(index)
-                .unwrap_throw()
-                .unchecked_into::<HtmlInputElement>();
-            if let Ok(bits) = input.value().parse() {
-                sync_toggle(&input, view.mask, bits);
-            }
         }
     });
 }
@@ -186,7 +198,7 @@ fn bind_layers() {
         let id = target.id();
         let preset = TOOLBAR.with_borrow(|bar| bar.presets.into_iter().find(|&(key, _)| key == id));
         if let Some((_, mask)) = preset.filter(|&(_, mask)| mask != 0) {
-            change(|view| view.mask = mask);
+            stream::select(mask);
         }
     });
     on(&el("layers"), "change", |event| {
@@ -202,18 +214,18 @@ fn bind_layers() {
         if !(1..=ALL).contains(&bits) {
             return;
         }
-        let changed = with_editor(|editor| {
-            if editor.view.toggle(bits, input.checked()) {
-                return true;
+        let next = with_editor(|editor| {
+            let mut requested = editor.view.clone();
+            requested.mask = editor.stream.mask();
+            if requested.toggle(bits, input.checked()) {
+                return Some(requested.mask);
             }
-            sync_toggle(&input, editor.view.mask, bits);
-            text("notice", "Keep at least one layer visible.");
-            false
+            sync_toggle(&input, requested.mask, bits);
+            text("layerStatus", "Keep at least one layer visible.");
+            None
         });
-        if changed == Some(true) {
-            // A preset may restore the previous mask before this frame is drawn.
-            TOOLBAR.with_borrow_mut(|bar| bar.mask = 0);
-            request_draw();
+        if let Some(Some(mask)) = next {
+            stream::select(mask);
         }
     });
 }

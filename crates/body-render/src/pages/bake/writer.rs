@@ -2,7 +2,7 @@
 //! of the existing renderer, including position bits and material seam normals.
 use super::*;
 use crate::pages::fields::{Shading, SurfaceFields};
-use crate::pages::{Batch, privacy_bounds, shorts, split_corners, surfaces};
+use crate::pages::{Batch, SurfacePass, privacy_bounds, shorts, split_corners, surfaces};
 use std::{fs, path::Path};
 
 struct Writer<'a> {
@@ -134,7 +134,7 @@ pub fn bake_with_fields(
     surfaces(
         body,
         &names,
-        false,
+        SurfacePass::All,
         Shading::for_bake(source),
         &human_skin::PaletteCache::default(),
         |bit, transparent, batch| {

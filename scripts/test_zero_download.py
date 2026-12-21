@@ -44,6 +44,51 @@ class ZeroDownloadTests(unittest.TestCase):
         for path in ("local/bake/viewport-123.bin", "local/fat/99.bin", "local/data.bin", "extra.css"):
             self.assertFalse(audit.allowed(URL, URL + path, "GET", "startup", True))
 
+    def test_exterior_and_deferred_reads_still_require_online_measurement(self):
+        eyes = URL[:-1] + audit.EYES
+        for phase in ("shell", "gate", "startup", "assembly", "interaction"):
+            self.assertFalse(audit.allowed(URL, eyes, "GET", phase, False))
+            self.assertEqual(audit.allowed(URL, eyes, "GET", phase, True), phase == "startup")
+        chunk = URL + "local/bake/full-001.bin"
+        self.assertTrue(audit.allowed(URL, chunk, "GET", "assembly", True))
+        self.assertFalse(audit.allowed(URL, chunk, "GET", "assembly", False))
+        self.assertFalse(audit.allowed(URL, URL[:-1] + audit.EDIT, "GET", "assembly", True))
+
+    def test_deferred_accounting_keeps_the_eye_subset_and_all_static_files(self):
+        layers = [{"name": str(n)} for n in range(25)]
+        layers[17]["name"] = "T07 Neural and sensory"
+        chunks = [{"pages": [{"layer": 17}]} for _ in range(37)] + [{"pages": [{"layer": 22}]}]
+        manifest = {"lod": "full", "inventory": {"layers": layers}, "chunks": chunks}
+
+        def request(path):
+            response = SimpleNamespace(status=200, headers={}, from_service_worker=False, json=lambda: manifest)
+            return SimpleNamespace(url=URL[:-1] + path, method="GET", response=lambda: response,
+                                   sizes=lambda: {"responseBodySize": 10})
+
+        traffic = audit.Traffic(URL, True)
+        for path in (audit.MANIFEST, audit.EDIT, audit.BEARD, audit.EYES,
+                     "/local/fat/14.bin", "/local/bake/full-037.bin"):
+            traffic.requests.append(("startup", request(path)))
+        for i in range(37):
+            traffic.requests.append(("assembly", request(f"/local/bake/full-{i:03}.bin")))
+        traffic.requests.append(("interaction", request("/local/fat/31.bin")))
+        report = {"appBytes": 50}
+        traffic.summarize(report)
+        self.assertEqual(report["initialModelBytes"], 60)
+        self.assertEqual(report["deferredModelBytes"], 370)
+        self.assertEqual(report["fullModelBytes"], 430)
+        self.assertEqual(report["editModelBytes"], 10)
+        self.assertEqual(report["totalResponseBytes"], 490)
+        self.assertIn(audit.EYES, report["layers"][17]["files"])
+        self.assertEqual(report["layers"][17]["bytes"], 380)
+        self.assertNotIn(audit.EYES, report["sharedBytesByFile"])
+        for phase, path in (("assembly", "/local/bake/full-037.bin"), ("startup", "/local/bake/full-001.bin"),
+                            ("assembly", "/local/bake/full-001.bin")):
+            traffic.requests.append((phase, request(path)))
+            with self.assertRaises(ValueError):
+                traffic.summarize({"appBytes": 50})
+            traffic.requests.pop()
+
     def test_blocked_attempt_is_a_failure_even_with_zero_bytes(self):
         traffic = audit.Traffic(URL, False)
         traffic.phase = "interaction"

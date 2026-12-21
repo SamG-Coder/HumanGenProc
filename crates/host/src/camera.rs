@@ -112,6 +112,7 @@ pub(crate) struct Layers {
     pub entries: Vec<Layer>,
     pub groups: [(&'static str, u32); 4],
     pub presets: [(&'static str, u32); 5],
+    pub surface_mask: u32,
 }
 
 impl Layers {
@@ -158,20 +159,22 @@ impl Layers {
                 .ok_or("Missing hair regions.")?,
             bit: HAIR,
         });
+        let surface_mask = skin | eyes;
         Ok(Self {
             entries,
+            surface_mask,
             groups: [
                 ("Skeleton", bones),
                 ("Support & movement", muscles | support),
                 ("Internal systems", organs),
-                ("Surface & eyes", skin | eyes),
+                ("Surface & eyes", surface_mask),
             ],
             presets: [
                 ("all", ALL),
                 ("skeleton", bones),
                 ("muscles", bones | muscles),
                 ("organs", organs),
-                ("skin", skin),
+                ("skin", surface_mask),
             ],
         })
     }
@@ -285,9 +288,10 @@ mod tests {
                 ("skeleton", bones),
                 ("muscles", bones | (0b1101 << 11)),
                 ("organs", 15 << 15),
-                ("skin", HAIR | (1 << 19)),
+                ("skin", HAIR | (1 << 19) | (3 << 21)),
             ]
         );
+        assert_eq!(layers.surface_mask, layers.presets[4].1);
         let mut view = View::default();
         assert!(view.toggle(ALL ^ HAIR, false));
         assert!(!view.toggle(HAIR, false));

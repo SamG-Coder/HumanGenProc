@@ -284,6 +284,7 @@ impl<I: ExactSizeIterator<Item = Result<Batch, String>>> Corners<I> {
 // Fill from the end to consume source triangles forwards without a layer
 // copy. The zero-filled tail of an odd triangle count supplies alignment.
 fn pack_chunk(
+    index: usize,
     chunk: &Chunk,
     pieces: &mut Corners<impl ExactSizeIterator<Item = Result<Batch, String>>>,
 ) -> Result<(Vec<u8>, Vec<Slice>), String> {
@@ -304,6 +305,7 @@ fn pack_chunk(
             return Err("Generated page bounds mismatch".into());
         }
         slices.push(Slice {
+            chunk: index,
             start: start as u64,
             indices: indices as u64,
             end: end as u64,
@@ -320,7 +322,7 @@ fn pack_chunk(
 }
 
 impl Renderer {
-    /// Generate and submit a complete rigid layer in stream order. All
+    /// Generate and submit a complete rigid layer as a single operation. All
     /// buffers remain local until every page passes validation. On failure
     /// dropping them leaves both the display and stream cursor untouched.
     pub fn generate_baked(&mut self, i: usize) -> Result<(), String> {
@@ -329,7 +331,7 @@ impl Renderer {
             .as_mut()
             .ok_or("No static upload in progress")?;
         let count = stream.manifest.generated_count(i);
-        if count == 0 || i != stream.next || cfg!(target_endian = "big") {
+        if !stream.accepts(i, count) || cfg!(target_endian = "big") {
             return Err(format!(
                 "Unsupported or out-of-order generated layer at {i}"
             ));
@@ -338,8 +340,9 @@ impl Renderer {
         let layer = doc.chunks[i].pages[0].layer;
         let mut parts = pieces(layer, &doc.inventory.layers[layer])?;
         let mut pending = Vec::new();
-        for chunk in doc.chunks[i..i + count].iter().rev() {
-            let (contents, slices) = pack_chunk(chunk, &mut parts)?;
+        for index in (i..i + count).rev() {
+            let chunk = &doc.chunks[index];
+            let (contents, slices) = pack_chunk(index, chunk, &mut parts)?;
             let buffer = self
                 .device
                 .create_buffer_init(&gpu::util::BufferInitDescriptor {
@@ -363,9 +366,10 @@ impl Renderer {
         if !parts.is_empty() {
             return Err("Unexpected trailing generated pages".into());
         }
+        drop(parts);
         pending.reverse();
         self.pages.extend(pending);
-        stream.next += count;
+        stream.commit(&mut self.pages, i, count);
         Ok(())
     }
 }
@@ -475,8 +479,12 @@ mod tests {
                 .into(),
             indices: vec![0, 1, 2],
         };
-        let (data, slices) =
-            pack_chunk(&chunk, &mut Corners::new(std::iter::once(Ok(triangle())))).unwrap();
+        let (data, slices) = pack_chunk(
+            0,
+            &chunk,
+            &mut Corners::new(std::iter::once(Ok(triangle()))),
+        )
+        .unwrap();
         assert_eq!(&data[72..], &[0, 0, 1, 0, 2, 0, 0, 0]);
         let page = &slices[0];
         assert_eq!((page.start, page.indices, page.end), (0, 72, 80));
@@ -484,8 +492,8 @@ mod tests {
         assert_eq!(page.extent, page.center + Vec3::splat(0.0001));
         let mut invalid = triangle();
         invalid.vertices[0][1] = f32::NAN.to_bits();
-        assert!(pack_chunk(&chunk, &mut Corners::new(std::iter::once(Ok(invalid)))).is_err());
-        assert!(pack_chunk(&chunk, &mut Corners::new(std::iter::empty())).is_err());
+        assert!(pack_chunk(0, &chunk, &mut Corners::new(std::iter::once(Ok(invalid)))).is_err());
+        assert!(pack_chunk(0, &chunk, &mut Corners::new(std::iter::empty())).is_err());
     }
 
     fn root() -> PathBuf {
@@ -518,7 +526,7 @@ mod tests {
                 let mut normal_peak = 0;
                 for j in (i..i + n).rev() {
                     let chunk = &m.0.chunks[j];
-                    let (actual, slices) = pack_chunk(chunk, &mut parts).unwrap();
+                    let (actual, slices) = pack_chunk(j, chunk, &mut parts).unwrap();
                     let path = root().join(format!("{}-{j:03}.bin", m.0.lod));
                     let expected = fs::read(path).unwrap();
                     assert_eq!(format!("{:x}", Sha256::digest(&expected)), chunk.sha256);
@@ -625,7 +633,7 @@ mod tests {
                 }
             }
             gpu.finish_baked().unwrap();
-            assert_eq!(gpu.geometry_bytes(), bytes);
+            super::super::tests::assert_baked_inventory(&gpu, bytes);
             views.map(|(layer, zoom, focus)| {
                 gpu.draw_at(0.35, 0.28, zoom, 1 << layer, focus).unwrap();
                 gpu.read_rgba().unwrap()
