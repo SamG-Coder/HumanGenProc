@@ -8,17 +8,30 @@
 use crate::patches::Face;
 
 type Point = [f32; 3];
-const NONE: u32 = u32::MAX;
-const NON_MANIFOLD: u32 = u32::MAX - 1;
 
-// A directed side is encoded as 3 * face + corner. Each generated point
-// needs just one record, including the two incidences of an interior edge.
+// Each interior edge links to the preceding edge of each incident face.
+// This lets each endpoint walk its fan directly, without a face lookup.
 #[derive(Clone, Copy)]
 enum Node {
     Empty,
     Centre,
-    Edge { first: u32, second: u32 },
-    Corner { first: u32, degree: u32 },
+    Open {
+        a: u16,
+        b: u16,
+        opposite: u16,
+        prev: u16,
+    },
+    Paired {
+        a: u16,
+        b: u16,
+        prev_a: u16,
+        prev_b: u16,
+    },
+    NonManifold(u16, u16),
+    Corner {
+        first: u16,
+        degree: u32,
+    },
     End(u16),
     Boundary(u16, u16),
     Pinned,
@@ -46,13 +59,19 @@ fn sum(a: Point, b: Point) -> Point {
     [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
 }
 
-fn triangle(faces: &[Face], side: u32) -> [u16; 3] {
-    let [a, b, c] = faces[side as usize / 3].corners;
-    match side % 3 {
-        0 => [a, b, c],
-        1 => [b, c, a],
-        _ => [c, a, b],
+// (A + B + F_left + F_right) / 4 expanded using both face centroids.
+// Keep the first face before the second for the ordered f32 prediction.
+fn interior_edge(control: &[Point], a: u16, b: u16, c: u16, d: u16) -> Point {
+    let opposite = 1. / 12.;
+    let endpoint = 0.25 + 2. * opposite;
+    let mut edge = sum(
+        weighted(mm(control[a as usize]), endpoint),
+        weighted(mm(control[b as usize]), endpoint),
+    );
+    for other in [c, d] {
+        edge = sum(edge, weighted(mm(control[other as usize]), opposite));
     }
+    edge
 }
 
 // Walk the fan in winding order from its first outgoing side. For n
@@ -60,10 +79,9 @@ fn triangle(faces: &[Face], side: u32) -> [u16; 3] {
 // weights below. Each neighbour occurs in two adjacent face centres.
 fn relaxed(
     control: &[Point],
-    faces: &[Face],
     nodes: &[Node],
     id: usize,
-    first: u32,
+    first: u16,
     degree: u32,
 ) -> Result<Point, String> {
     let n = degree as f32;
@@ -72,28 +90,25 @@ fn relaxed(
     let mut point = weighted(mm(control[id]), (n - 2.) / n + n * centre);
     let mut side = first;
     for seen in 1..=degree {
-        let face = &faces[side as usize / 3];
-        let i = side as usize % 3;
-        let next = face.corners[(i + 1) % 3];
+        let Node::Paired {
+            a,
+            b,
+            prev_a,
+            prev_b,
+        } = nodes[side as usize]
+        else {
+            return Err("Incomplete interior fan".into());
+        };
+        let (next, prev) = if a as usize == id {
+            (b, prev_a)
+        } else {
+            (a, prev_b)
+        };
         point = sum(
             point,
             weighted(mm(control[next as usize]), edge + 2. * centre),
         );
-        let prev = (i + 2) % 3;
-        let incoming = side - i as u32 + prev as u32;
-        let Node::Edge {
-            first: a,
-            second: b,
-        } = nodes[face.edges[prev] as usize]
-        else {
-            return Err("Missing fan edge".into());
-        };
-        // Both incident corners of every open, non-manifold or unoriented
-        // edge were handled before this pass. Only paired sides remain.
-        side = if incoming == a { b } else { a };
-        if side >= NON_MANIFOLD {
-            return Err("Incomplete interior fan".into());
-        }
+        side = prev;
         if side == first && seen < degree {
             // Disconnected rings sharing a vertex cannot be averaged as a single fan.
             return Ok(mm(control[id]));
@@ -114,93 +129,105 @@ pub(super) fn generate(
     }
     let mut nodes = vec![Node::Empty; count];
     let mut points = vec![[0.; 3]; count];
-    for (fi, face) in faces.iter().enumerate() {
+    for face in faces {
         if face.centre as usize >= count || !matches!(nodes[face.centre as usize], Node::Empty) {
             return Err("Invalid or reused face centre".into());
+        }
+        // Closing an edge reads the opposite control immediately, even
+        // when that corner has not yet been visited in the loop below.
+        if face.corners.iter().any(|&v| v as usize >= count) {
+            return Err("Invalid subdivision side".into());
         }
         nodes[face.centre as usize] = Node::Centre;
         let mut centre = [0.; 3];
         for i in 0..3 {
-            let side = (3 * fi + i) as u32;
-            let v = face.corners[i] as usize;
+            let a = face.corners[i];
+            let b = face.corners[(i + 1) % 3];
+            let prev = face.edges[(i + 2) % 3];
+            let v = a as usize;
             let e = face.edges[i] as usize;
-            let next = face.corners[(i + 1) % 3];
-            if v >= count || e >= count || v == next as usize {
+            if e >= count || a == b {
                 return Err("Invalid subdivision side".into());
             }
             match &mut nodes[v] {
                 Node::Empty => {
                     nodes[v] = Node::Corner {
-                        first: side,
+                        first: face.edges[i],
                         degree: 1,
                     };
                 }
                 Node::Corner { degree, .. } => *degree += 1,
                 _ => return Err("Conflicting subdivision corner".into()),
             }
-            match &mut nodes[e] {
-                Node::Empty => {
-                    nodes[e] = Node::Edge {
-                        first: side,
-                        second: NONE,
+            let opposite = face.corners[(i + 2) % 3];
+            nodes[e] = match nodes[e] {
+                Node::Empty => Node::Open {
+                    a,
+                    b,
+                    opposite,
+                    prev,
+                },
+                Node::Open {
+                    a: x,
+                    b: y,
+                    opposite: c,
+                    prev: prev_a,
+                } if x == b && y == a => {
+                    points[e] = interior_edge(control, x, y, c, opposite);
+                    Node::Paired {
+                        a: x,
+                        b: y,
+                        prev_a,
+                        prev_b: prev,
                     }
                 }
-                Node::Edge { first, second } => {
-                    let [a, b, _] = triangle(faces, *first);
-                    if a == next && b as usize == v {
-                        *second = if *second == NONE { side } else { NON_MANIFOLD };
-                    } else if a as usize == v && b == next {
-                        *second = NON_MANIFOLD;
-                    } else {
+                Node::Open { a: x, b: y, .. }
+                | Node::Paired { a: x, b: y, .. }
+                | Node::NonManifold(x, y) => {
+                    if !(x == a && y == b || x == b && y == a) {
                         return Err("Inconsistent subdivision edge endpoints".into());
                     }
+                    Node::NonManifold(x, y)
                 }
                 _ => return Err("Conflicting subdivision edge".into()),
-            }
+            };
             centre = sum(centre, weighted(mm(control[v]), 1. / 3.));
         }
         points[face.centre as usize] = centre;
     }
 
+    // A third incidence invalidates the interior prediction. Overwrite
+    // those midpoints and mark all open fans before relaxing any corners.
     for id in 0..count {
-        let Node::Edge { first, second } = nodes[id] else {
-            continue;
-        };
-        let [a, b, c] = triangle(faces, first);
-        let (u, v) = (mm(control[a as usize]), mm(control[b as usize]));
-        if second < NON_MANIFOLD {
-            let [_, _, d] = triangle(faces, second);
-            // (A + B + F_left + F_right) / 4, expanded using both
-            // triangle centroids. Keep the first face before the second.
-            let opposite = 1. / 12.;
-            let endpoint = 0.25 + 2. * opposite;
-            let mut edge = sum(weighted(u, endpoint), weighted(v, endpoint));
-            for other in [c, d] {
-                edge = sum(edge, weighted(mm(control[other as usize]), opposite));
-            }
-            points[id] = edge;
-        } else {
-            points[id] = weighted(sum(u, v), 0.5);
-            if second == NONE {
+        let (a, b) = match nodes[id] {
+            Node::Open { a, b, .. } => {
                 nodes[a as usize].boundary(b);
                 nodes[b as usize].boundary(a);
-            } else {
+                (a, b)
+            }
+            Node::NonManifold(a, b) => {
                 nodes[a as usize] = Node::Pinned;
                 nodes[b as usize] = Node::Pinned;
+                (a, b)
             }
-        }
+            _ => continue,
+        };
+        points[id] = weighted(sum(mm(control[a as usize]), mm(control[b as usize])), 0.5);
     }
     for (id, node) in nodes.iter().enumerate() {
         points[id] = match *node {
-            Node::Corner { first, degree } => relaxed(control, faces, &nodes, id, first, degree)?,
+            Node::Corner { first, degree } => relaxed(control, &nodes, id, first, degree)?,
             Node::Boundary(a, b) => {
                 let adjacent = sum(mm(control[a as usize]), mm(control[b as usize]));
                 sum(weighted(mm(control[id]), 0.75), weighted(adjacent, 0.125))
             }
             Node::End(_) | Node::Pinned => mm(control[id]),
-            _ => points[id],
-        }
-        .map(|x| x / 1000.);
+            _ => continue,
+        };
+    }
+    // Convert all coordinates in one contiguous pass.
+    for x in points.as_flattened_mut() {
+        *x /= 1000.;
     }
     Ok(points)
 }
@@ -278,6 +305,22 @@ mod tests {
     }
 
     #[test]
+    fn disconnected_closed_fans_pin_their_shared_corner() {
+        let mut cage = [[0.; 3]; 19];
+        cage[0] = [0.5, 0.25, 1.];
+        let faces = [
+            face([0, 1, 2], [7, 8, 9], 10),
+            face([0, 2, 1], [9, 8, 7], 11),
+            face([0, 3, 4], [12, 13, 14], 15),
+            face([0, 4, 3], [14, 13, 12], 16),
+        ];
+        let p = generate(&cage, &faces, cage.len()).unwrap();
+        assert_eq!(p[0], cage[0]);
+        assert_ne!(p[1], cage[1]);
+        assert_ne!(p[3], cage[3]);
+    }
+
+    #[test]
     fn rejects_bad_ids_conflicting_roles_and_reused_centres() {
         let control = [[0.; 3]; 12];
         let f = face([0, 1, 2], [3, 4, 5], 6);
@@ -287,6 +330,7 @@ mod tests {
             face([0, 0, 2], [3, 4, 5], 10),
             face([0, 1, 2], [7, 8, 9], 12),
             face([0, 1, 12], [3, 4, 5], 10),
+            face([1, 0, 12], [3, 8, 9], 10),
             face([0, 1, 2], [3, 4, 12], 10),
             face([0, 1, 3], [7, 8, 9], 10),
             face([0, 1, 2], [3, 5, 4], 10),

@@ -16,15 +16,20 @@ pub(super) fn present(vertices: &[u8]) -> bool {
         .any(|row| SHADERS.contains(&row[19]))
 }
 
+// Quantise in half units so truncation keeps the tie bit. Arithmetic
+// shift rounds negative half-steps down. Add one first for positive
+// half-steps to round ties away from zero, matching f32::round.
+fn offset(delta: f32) -> u32 {
+    let halves = ((delta * 512_000.) as i32).clamp(-1024, 1022);
+    ((halves + i32::from(halves >= 0)) >> 1) as u32 & 1023
+}
+
 fn apply(row: &mut [u8; 24], rest: Point) {
     let words = row.as_chunks_mut::<4>().0;
     let mut displacement = 0;
     for axis in 0..3 {
         let actual = f32::from_le_bytes(words[axis]);
-        let units = ((rest[axis] - actual) * 256_000.)
-            .round()
-            .clamp(-512., 511.);
-        displacement |= (units as i32 as u32 & 1023) << (10 * axis);
+        displacement |= offset(rest[axis] - actual) << (10 * axis);
     }
     words[5] = (u32::from_le_bytes(words[5]) ^ displacement).to_le_bytes();
 }
@@ -69,6 +74,31 @@ mod tests {
         ADJOIN, BONE, COMPACT, ControlPoints, GRAIN, HIGH_WATER, MAGIC, MATERIAL, QUADS, SUBDIVIDE,
         decode, encode_pages,
     };
+
+    #[test]
+    fn packed_offsets_match_rounding_at_every_half_step() {
+        let check = |delta: f32| {
+            let expected = (delta * 256_000.).round().clamp(-512., 511.) as i32;
+            assert_eq!(offset(delta), expected as u32 & 1023, "{delta:?}");
+        };
+        for whole in -513..=511 {
+            let tie = (whole as f32 + 0.5) / 256_000.;
+            for delta in [tie.next_down(), tie, tie.next_up()] {
+                check(delta);
+            }
+        }
+        for delta in [
+            0.,
+            -0.,
+            f32::MIN,
+            f32::MAX,
+            f32::NAN,
+            f32::INFINITY,
+            f32::NEG_INFINITY,
+        ] {
+            check(delta);
+        }
+    }
 
     #[test]
     fn shared_edges_use_the_unsmoothed_cage_once() {

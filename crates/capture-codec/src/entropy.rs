@@ -51,6 +51,33 @@ pub(super) fn pack(src: &[u8], limit: usize) -> Option<Vec<u8>> {
     (dst.len() < limit).then_some(dst)
 }
 
+fn refill(x: &mut u32, words: &mut &[u8]) -> Result<(), String> {
+    if *x < START {
+        let (rest, &word) = words
+            .split_last_chunk::<2>()
+            .ok_or("Truncated capture entropy stream")?;
+        *x = (*x << 16) | u16::from_le_bytes(word) as u32;
+        *words = rest;
+    }
+    Ok(())
+}
+
+// Four lanes consume at most four little-endian words in reverse.
+// Peek once. Each lane advances by 0 or 16 bits, so the last
+// shift is at most 48 even when all four need a word.
+#[inline]
+fn refill_batch(states: &mut [u32; 4], batch: [u8; 8]) -> usize {
+    let batch = u64::from_le_bytes(batch);
+    let mut bits = 0;
+    for x in states {
+        let refill = u32::from(*x < START);
+        let word = ((batch << bits) >> 48) as u32;
+        *x = (*x << (refill * 16)) | (word & 0u32.wrapping_sub(refill));
+        bits += refill * 16;
+    }
+    (bits / 8) as usize
+}
+
 pub(super) fn unpack(src: &[u8], dest: &mut [u8]) -> Result<(), String> {
     if src.len() < 528 || !src.len().is_multiple_of(2) {
         return Err("Invalid capture entropy stream".into());
@@ -79,7 +106,10 @@ pub(super) fn unpack(src: &[u8], dest: &mut [u8]) -> Result<(), String> {
     if pos != table.len() {
         return Err("Incomplete capture frequency table".into());
     }
-    let mut words = data.as_chunks::<2>().0.iter().rev();
+    // When more than one in ten symbols needs a word, the individual
+    // refill branches are costly. Sparse planes favour the scalar path.
+    let frequent_refills = data.len() > dest.len() / 5;
+    let mut words = data;
     let (chunks, tail) = dest.as_chunks_mut::<4>();
     for out in chunks {
         // Decode four independent states before refilling.
@@ -89,10 +119,12 @@ pub(super) fn unpack(src: &[u8], dest: &mut [u8]) -> Result<(), String> {
             out[j] = entry as u8;
             states[j] = (x / SCALE) * ((entry >> 8) & 4095) + (entry >> 20);
         }
-        for x in &mut states {
-            if *x < START {
-                let word = words.next().ok_or("Truncated capture entropy stream")?;
-                *x = (*x << 16) | u16::from_le_bytes(*word) as u32;
+        if let (true, Some(&batch)) = (frequent_refills, words.last_chunk::<8>()) {
+            let consumed = refill_batch(&mut states, batch);
+            words = &words[..words.len() - consumed];
+        } else {
+            for x in &mut states {
+                refill(x, &mut words)?;
             }
         }
     }
@@ -100,13 +132,60 @@ pub(super) fn unpack(src: &[u8], dest: &mut [u8]) -> Result<(), String> {
         let entry = table[(*x % SCALE) as usize];
         *b = entry as u8;
         *x = (*x / SCALE) * ((entry >> 8) & 4095) + (entry >> 20);
-        if *x < START {
-            let word = words.next().ok_or("Truncated capture entropy stream")?;
-            *x = (*x << 16) | u16::from_le_bytes(*word) as u32;
-        }
+        refill(x, &mut words)?;
     }
-    if words.len() != 0 || states != [START; 4] {
+    if !words.is_empty() || states != [START; 4] {
         return Err("Invalid capture entropy terminator".into());
     }
     Ok(())
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn batch_matches_scalar_for_every_refill_mask() {
+        let batch = [0x12, 0x34, 0x56, 0x78, 0x9a, 0xbc, 0xde, 0xf0];
+        for mask in 0..16 {
+            let mut states = std::array::from_fn(|i| {
+                if mask & (1 << i) == 0 {
+                    START + i as u32
+                } else {
+                    START - 1 - i as u32
+                }
+            });
+            let mut expected = states;
+            let mut words = batch.as_slice();
+            for x in &mut expected {
+                refill(x, &mut words).unwrap();
+            }
+            assert_eq!(refill_batch(&mut states, batch), batch.len() - words.len());
+            assert_eq!(states, expected);
+        }
+    }
+
+    #[test]
+    fn dense_and_sparse_planes_require_exact_word_count() {
+        for alphabet in [2, 64] {
+            let raw: Vec<_> = (0..8195).map(|i| (i % alphabet) as u8).collect();
+            let mut packed = pack(&raw, raw.len()).unwrap();
+            let mut out = vec![0; raw.len()];
+            unpack(&packed, &mut out).unwrap();
+            assert_eq!(out, raw);
+
+            // Preserve the frequency table and initial states, changing only
+            // the number of words available at the end of decoding.
+            packed.splice(512..512, [0, 0]);
+            assert_eq!(
+                unpack(&packed, &mut out).unwrap_err(),
+                "Invalid capture entropy terminator"
+            );
+            packed.drain(512..516);
+            assert_eq!(
+                unpack(&packed, &mut out).unwrap_err(),
+                "Truncated capture entropy stream"
+            );
+        }
+    }
 }

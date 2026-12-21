@@ -84,7 +84,9 @@ impl Topology {
         Self {
             next: 0,
             heads: vec![u32::MAX; count],
-            edges: Vec::with_capacity(count / 2),
+            // Midpoints account for about half the vertices. Leave room
+            // for cropped fans before growing the buffer at page seams.
+            edges: Vec::with_capacity(count.div_ceil(2) + count / 64),
         }
     }
 
@@ -271,16 +273,17 @@ pub(super) fn decode(
     {
         return Err("Invalid subdivision program dimensions".into());
     }
-    let mut op = vec![0; n];
-    let mut lo = vec![0; n * 3];
-    let mut hi = vec![0; n * 3];
-    for lane in [&mut op, &mut lo, &mut hi] {
-        plane(src, lane)?;
-    }
+    // One instruction byte and three little-endian corner IDs per operation.
+    let mut lanes = vec![0; n * 7];
+    let (op, ids) = lanes.split_at_mut(n);
+    let (lo, hi) = ids.split_at_mut(n * 3);
+    plane(src, op)?;
+    plane(src, lo)?;
+    plane(src, hi)?;
     let mut state = Topology::new(count);
     let mut faces = Vec::with_capacity(indices.len() / 36);
     let mut rest = indices;
-    for (i, tag) in op.into_iter().enumerate() {
+    for (i, &tag) in op.iter().enumerate() {
         let code: [u16; 3] =
             std::array::from_fn(|k| u16::from_le_bytes([lo[i * 3 + k], hi[i * 3 + k]]));
         let (dest, tail) = rest
