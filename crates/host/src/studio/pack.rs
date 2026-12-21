@@ -446,6 +446,7 @@ pub(super) async fn open(
     let mut layers = Layers::new(mask, uploads(&manifest, &beard)?, projection.clone());
     let steps = layers.required();
     let (sparse, guides) = beard.stage(&mut presets, key, delta)?;
+    let layout = Body::layout(sparse)?;
     progress("Preparing the WebGPU viewport", 0.25);
     let total = steps.iter().map(|step| step.bytes).sum::<usize>();
     let mut uploaded = 0;
@@ -478,7 +479,7 @@ pub(super) async fn open(
         );
     }
     check(signal)?;
-    let mut body = Body::new(renderer, presets, beard, guides);
+    let mut body = Body::new(renderer, presets, beard, guides, layout);
     body.set_adipose(mask & ADIPOSE != 0)?;
     Ok((body, inventory, layers))
 }

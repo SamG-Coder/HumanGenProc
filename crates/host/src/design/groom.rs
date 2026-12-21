@@ -1,7 +1,13 @@
 //! Style the existing guide banks in renderer coordinates (metres, Y up).
-//! Follicles and attachment order never change. The longer shafts are
+//! Styled follicles come from the current skin. The longer shafts are
 //! procedural design choices beyond the original short groom.
+#[cfg(any(test, target_arch = "wasm32"))]
+pub mod roots;
 use super::Groom;
+fn fade(x: f32, lo: f32, hi: f32) -> f32 {
+    let t = ((x - lo) / (hi - lo)).clamp(0., 1.);
+    t * t * (3. - 2. * t)
+}
 use human_life::hair::REGIONS;
 
 pub const BANKS: [&str; 3] = ["Cheeks", "Jaw and chin", "Upper lip"];
@@ -11,6 +17,8 @@ pub struct Style {
     density: u8,
     thickness: u8,
     shape: u8,
+    grain: u8,
+    pattern: u8,
     beard: Option<usize>,
 }
 impl Style {
@@ -23,6 +31,8 @@ impl Style {
             } else {
                 0
             },
+            grain: 0,
+            pattern: 0,
             beard: None,
         }
     }
@@ -31,6 +41,8 @@ impl Style {
             density: g.beard_density[i],
             thickness: 100,
             shape: g.beard_style,
+            grain: g.grain,
+            pattern: g.pattern,
             beard: Some(i),
         }
     }
@@ -44,14 +56,19 @@ impl Style {
             .enumerate()
         {
             let root = curve[0];
-            if noise(i, 0) >= f32::from(self.density) * 0.01 {
+            let fraction = if self.shape != 0 && self.beard.is_some() {
+                growth(self.pattern, root)
+            } else {
+                1.
+            };
+            if noise(i, 0) >= f32::from(self.density) * 0.01 * fraction {
                 curve.fill(root);
                 continue;
             }
             let mut thickness = f32::from(self.thickness) * 0.01;
             if self.shape != 0 {
                 thickness *= match self.beard {
-                    Some(bank) => grow(curve, i, bank, self.shape, mm.min(65.) as f32),
+                    Some(bank) => grow(curve, i, bank, self.shape, self.grain, mm.min(65.) as f32),
                     None => comb(curve, self.shape),
                 };
             }
@@ -96,7 +113,33 @@ fn comb(curve: &mut [[f32; 3]], style: u8) -> f32 {
     thickness
 }
 
-fn grow(curve: &mut [[f32; 3]], i: usize, bank: usize, shape: u8, mm: f32) -> f32 {
+// Correlate coverage across neighbouring follicles independently of trim.
+fn growth(pattern: u8, root: [f32; 3]) -> f32 {
+    let [x, y, z] = root.map(|v| v * 1000.);
+    let a = x.abs();
+    let cheek = fade(y, 1516., 1538.) * fade(a, 19., 34.);
+    match pattern {
+        1 => 1. - cheek * fade(y - 0.32 * a, 1515., 1530.),
+        2 => 1. - 0.88 * cheek,
+        3 => {
+            1. - fade(a, 16., 24.)
+                * fade(36. - a, 0., 8.)
+                * fade(y, 1519., 1527.)
+                * fade(1553. - y, 0., 10.)
+        }
+        4 => {
+            0.08 + 0.92
+                * fade(
+                    (x * 0.19 + z * 0.07).sin() + (y * 0.22 - x * 0.08).cos(),
+                    -0.8,
+                    0.6,
+                )
+        }
+        _ => 1.,
+    }
+}
+
+fn grow(curve: &mut [[f32; 3]], i: usize, bank: usize, shape: u8, grain: u8, mm: f32) -> f32 {
     let root = curve[0];
     let side = (root[0] / 0.055).clamp(-1., 1.);
     let lateral = side.abs();
@@ -118,40 +161,68 @@ fn grow(curve: &mut [[f32; 3]], i: usize, bank: usize, shape: u8, mm: f32) -> f3
     }
     // Integrate equal arc steps. Sample the source tangent at each root,
     // then blend outwards and down, parting lip strands away from the mouth.
-    let step = length * (0.78 + 0.22 * noise(i, 1)) * 0.001 / (curve.len() - 1) as f32;
-    let delta: [f32; 3] = std::array::from_fn(|j| curve[1][j] - root[j]);
-    let norm = delta.iter().map(|v| v * v).sum::<f32>().sqrt().max(1e-9);
-    let phase = noise(i, 2) * std::f32::consts::TAU;
-    let drift = (noise(i, 3) - 0.5) * 0.52;
-    let forward = (noise(i, 4) - 0.5) * 0.56;
-    // Transition from a forward-facing chin to a downward-facing underside.
-    let front = ((root[2] - 0.074) / 0.044).clamp(0., 1.);
+    let [x, y, z] = root.map(|v| v * 1000.);
+    let cheek = fade(x.abs(), 26., 65.);
+    let under = fade(1510. - y, 0., 27.);
+    let patch = (0.26 * x + 0.08 * y).sin() * (0.17 * y + 0.21 * z).sin();
+    let variation = 0.83 + 0.06 * patch + 0.22 * (noise(i, 1) - 0.5);
+    let taper = if lip {
+        1.
+    } else {
+        1. - 0.38 * cheek
+            - 0.23 * fade(x.abs(), 54., 72.)
+            - 0.28 * fade(90. - z, 0., 52.) * (1. - cheek)
+    };
+    let step = length * taper * variation * 0.001 / (curve.len() - 1) as f32;
+    let normal = std::array::from_fn::<_, 3, _>(|j| (curve[1][j] - root[j]) * 1000.);
+    let (wave, frequency) = match grain {
+        1 => (0.06, 190.),
+        2 => (0.58, 320.),
+        3 => (0.96, 375.),
+        _ => (0.26, 245.),
+    };
+    let phase = 0.3 * x + 0.24 * z + 0.09 * y + noise(i, 2) * 4.8;
+    let drift = (noise(i, 3) - 0.5) * 0.45;
+    let forward = (noise(i, 4) - 0.5) * 0.49;
+    let chin = fade(z, 75., 110.) * fade(1530. - y, 0., 12.);
     for k in 1..curve.len() {
         let arc = (k as f32 - 0.5) * step;
-        let bend = 1. / (1. + arc * 125.);
-        let wave = phase + arc * 410.;
-        let outward = if lip {
-            (root[0] / 0.012).clamp(-1., 1.) * 1.28
+        let bend = 1. / (1. + arc * 180.);
+        let (sin, cos) = (phase + arc * frequency).sin_cos();
+        let sweep = if lip {
+            (x / 14.).clamp(-1., 1.) * (0.46 + 0.55 * fade(arc, 0.003, 0.018))
         } else {
-            side * (bend - 0.36)
+            -side * (0.10 + 0.34 * cheek + 0.37 * fade(arc, 0.008, 0.055))
         };
         let mut d = [
-            outward + drift + 0.13 * wave.sin(),
-            if lip { -0.62 } else { -1. },
-            (front * 0.86 - 0.26) * bend + forward + 0.25 * wave.cos(),
+            sweep + drift + wave * sin,
+            -1.,
+            forward + wave * cos + 0.24 * cheek + 0.17 * under + chin * (0.48 * bend - 0.16),
         ];
         for j in 0..3 {
-            d[j] += delta[j] / norm * bend * 0.46;
+            d[j] += normal[j] * bend * if lip { 1.0 } else { 1.25 - 0.48 * cheek };
         }
-        let scale = step / d.iter().map(|v| v * v).sum::<f32>().sqrt();
+        let scale = step / d.iter().map(|v| v * v).sum::<f32>().sqrt().max(1e-6);
         curve[k] = std::array::from_fn(|j| curve[k - 1][j] + scale * d[j]);
     }
-    1.24
+    1.12
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn patterns_distinguish_cheeks_and_connectors() {
+        let cheek = [0.045, 1.55, 0.090];
+        let corner = [0.025, 1.535, 0.111];
+        assert_eq!(growth(0, cheek), 1.);
+        assert!(growth(1, cheek) < 0.1);
+        assert!(growth(2, cheek) < 0.2);
+        assert_eq!(growth(3, corner), 0.);
+        assert_eq!(growth(3, cheek), 1.);
+        assert_ne!(growth(4, cheek), growth(4, corner));
+    }
+
     #[test]
     fn stable_roots_and_limits() {
         let mut g = Groom::original(8.);
@@ -173,7 +244,7 @@ mod tests {
                         .sqrt()
                 })
                 .sum();
-            assert!((0.018..=0.06501).contains(&length));
+            assert!((0.015..=0.06501).contains(&length));
             if bank == 2 {
                 assert!(length <= 0.02401);
             }

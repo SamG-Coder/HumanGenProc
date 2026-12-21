@@ -235,7 +235,28 @@ def exercise(page, url):
     assert page.inner_text("#strands") == "204,380"
     edit("beardDays", 3)
     assert page.inner_text("#strands") == "210,363"
-    assert capture("regrowth") != clean
+    regrowth = capture("regrowth")
+    assert regrowth != clean
+    assert page.is_disabled("#beardPattern") and page.is_disabled("#beardGrain")
+    page.select_option("#beardStyle", "1")
+    edit("beardValue", 58)
+    def variants(field, count):
+        images = set()
+        for i in range(count):
+            page.select_option("#" + field, str(i))
+            wait_for_frame(page)
+            images.add(page.locator("#viewport").screenshot())
+        assert len(images) == count, field
+        page.select_option("#" + field, "0")
+    variants("beardPattern", 5)
+    variants("beardGrain", 4)
+    page.select_option("#beardGrain", "3")
+    change_fat(page, 32)
+    assert page.input_value("#beardGrain") == "3"
+    change_fat(page, 12)
+    page.select_option("#beardStyle", "0")
+    edit("beardValue", 0)
+    verify_replay(regrowth, capture("stubble-restored"))
     page.click("#groomReset")
     verify_replay(clean, capture("restored"))
     edit("dietDays", 7)

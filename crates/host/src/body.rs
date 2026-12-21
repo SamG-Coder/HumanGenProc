@@ -1,7 +1,7 @@
 //! Mutable surfaces and groom. Fixed anatomy exists only in device buffers.
 use crate::design::{
     Groom,
-    groom::{BANKS, Style},
+    groom::{BANKS, Style, roots::Layout},
 };
 use human_assembly::{
     Assembly, Hair,
@@ -16,6 +16,7 @@ pub(super) struct Body {
     beard: BeardSource,
     guides: Vec<Hair>,
     applied: Vec<Region>,
+    layout: Layout,
 }
 
 pub(super) enum BeardSource {
@@ -25,7 +26,6 @@ pub(super) enum BeardSource {
 }
 
 impl BeardSource {
-    #[cfg(feature = "generated")]
     fn skin(body: &Assembly) -> Result<&human_assembly::Mesh, String> {
         body.meshes
             .get(1652)
@@ -90,11 +90,20 @@ pub(super) struct GroomReport {
 }
 
 impl Body {
+    pub(super) fn layout(body: &Assembly) -> Result<Layout, String> {
+        let skin = BeardSource::skin(body)?;
+        Ok(crate::design::groom::roots::sample(
+            &skin.vertices,
+            &skin.triangles,
+        ))
+    }
+
     pub(super) fn new(
         renderer: Renderer,
         presets: Presets,
         beard: BeardSource,
         guides: Vec<Hair>,
+        layout: Layout,
     ) -> Self {
         Self {
             renderer,
@@ -102,6 +111,7 @@ impl Body {
             beard,
             applied: vec![Region::default(); guides.len()],
             guides,
+            layout,
         }
     }
 
@@ -150,7 +160,9 @@ impl Body {
             }
         };
         let mut applied = vec![Region::default(); guides.len()];
+        let mut layout = Layout::default();
         let result = prepare(maximum_beard(&guides)).and_then(|(candidate, groom)| {
+            layout = Self::layout(patch)?;
             let report = if groom.enabled || groom.trimmed() != 0 {
                 Self::upload_groom(
                     &mut self.renderer,
@@ -158,6 +170,7 @@ impl Body {
                     &mut applied,
                     &groom,
                     Some(patch),
+                    &layout,
                 )?
             } else {
                 self.renderer.replace_preset(patch)?;
@@ -180,6 +193,7 @@ impl Body {
                 return Err(error);
             }
         };
+        self.layout = layout;
         self.guides = guides;
         self.applied = applied;
         Ok(committed)
@@ -196,12 +210,62 @@ impl Body {
             &mut self.applied,
             groom,
             None,
+            &self.layout,
         )
     }
 
     /// Build replacements only for banks whose cap changed. Restore original
     /// positions immediately after upload so extending a trim is lossless.
     fn upload_groom(
+        renderer: &mut Renderer,
+        guides: &mut [Hair],
+        applied: &mut Vec<Region>,
+        groom: &Groom,
+        preset: Option<&Assembly>,
+        layout: &Layout,
+    ) -> Result<GroomReport, String> {
+        // Styled banks temporarily replace the captured stubble. Always
+        // restore the unedited source, including on a failed GPU upload.
+        let mut saved = Vec::new();
+        if groom.enabled && groom.beard_style != 0 {
+            for (i, source) in guides.iter_mut().enumerate() {
+                let Some(bank) = BANKS.iter().position(|&s| s == source.name) else {
+                    continue;
+                };
+                let roots = &layout[bank];
+                let points = if groom.grain == 3 { 21 } else { 13 };
+                let mut positions = Vec::with_capacity(roots.len() * points);
+                let mut radii = Vec::with_capacity(roots.len() * points);
+                for (j, r) in roots.iter().enumerate() {
+                    let radius = source.radii[j % source.anchors.len() * source.points];
+                    positions.extend(std::iter::repeat_n(r.point, points));
+                    let base = j * points;
+                    positions[base + 1] = std::array::from_fn(|k| r.point[k] + 0.001 * r.normal[k]);
+                    radii.extend(
+                        (0..points).map(|k| {
+                            radius * (1. - 0.92 * (k as f32 / (points - 1) as f32).powi(3))
+                        }),
+                    );
+                }
+                let styled = Hair {
+                    name: source.name.clone(),
+                    points,
+                    positions,
+                    radii,
+                    anchors: roots.iter().map(|r| r.ids).collect(),
+                    weights: roots.iter().map(|r| r.weights).collect(),
+                };
+                saved.push((i, std::mem::replace(source, styled)));
+            }
+        }
+        let result = Self::upload_banks(renderer, guides, applied, groom, preset);
+        for (i, source) in saved {
+            guides[i] = source;
+        }
+        result
+    }
+
+    fn upload_banks(
         renderer: &mut Renderer,
         guides: &mut [Hair],
         applied: &mut Vec<Region>,
@@ -221,7 +285,7 @@ impl Body {
         let ceiling = beard::limit_mm(trim, days)?;
         let mut next = applied.clone();
         let mut staged = Vec::new();
-        for (i, source) in guides.iter().enumerate() {
+        for (i, source) in guides.iter_mut().enumerate() {
             let beard_index = BANKS.iter().position(|&name| name == source.name);
             let (cap, style) = if let Some(index) = beard_index {
                 if enabled {
@@ -252,15 +316,15 @@ impl Body {
             };
             let (mut positions, mut radii) = (Vec::new(), Vec::new());
             if let Some(limit) = cap {
-                // Longer styles fan additional shafts out of the same attached
-                // follicles. Keep the captured stubble and body banks untouched.
-                let copies = match (beard_index, groom.beard_style) {
-                    (_, 0) | (None, _) => 1,
-                    (Some(2), _) => 4,
-                    _ => 3,
-                };
-                positions = source.positions.repeat(copies);
-                radii = source.radii.repeat(copies);
+                if expanded {
+                    // Temporary styled buffers are already disposable. Reuse
+                    // them instead of copying a second full beard per edit.
+                    positions = std::mem::take(&mut source.positions);
+                    radii = std::mem::take(&mut source.radii);
+                } else {
+                    positions = source.positions.clone();
+                    radii = source.radii.clone();
+                }
                 style.apply(source.points, &mut positions, &mut radii, limit);
                 hair::trim_guides(source.points, &mut positions, &mut radii, limit)?;
                 for curve in positions.chunks_exact(source.points) {
@@ -274,17 +338,10 @@ impl Body {
                 }
             }
             next[i] = bank;
-            staged.push((i, positions, radii, source.anchors.len()));
+            staged.push((i, positions, radii));
         }
         if !staged.is_empty() {
-            for (i, p, r, n) in &mut staged {
-                let guide = &mut guides[*i];
-                if let Some(copies) = (p.len() / guide.points).checked_div(*n) {
-                    for _ in 1..copies {
-                        guide.anchors.extend_from_within(..*n);
-                        guide.weights.extend_from_within(..*n);
-                    }
-                }
+            for (i, p, r) in &mut staged {
                 std::mem::swap(&mut guides[*i].positions, p);
                 std::mem::swap(&mut guides[*i].radii, r);
             }
@@ -297,9 +354,7 @@ impl Body {
                     .collect();
                 renderer.replace_groom_regions(guides, &dirty)
             };
-            for (i, p, r, n) in staged {
-                guides[i].anchors.truncate(n);
-                guides[i].weights.truncate(n);
+            for (i, p, r) in staged {
                 guides[i].positions = p;
                 guides[i].radii = r;
             }

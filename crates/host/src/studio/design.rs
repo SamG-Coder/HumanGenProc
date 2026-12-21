@@ -471,6 +471,10 @@ impl Design {
             groom.trim,
             groom.ceiling(self.beard_max),
         );
+        select("beardPattern").set_disabled(groom.beard_style == 0);
+        select("beardPattern").set_value(&groom.pattern.to_string());
+        select("beardGrain").set_disabled(groom.beard_style == 0);
+        select("beardGrain").set_value(&groom.grain.to_string());
         select("beardStyle").set_disabled(self.beard_max == 0.);
         select("beardStyle").set_value(&groom.beard_style.to_string());
         for (id, n) in DENSITIES.into_iter().zip(groom.beard_density) {
@@ -545,6 +549,8 @@ impl Design {
                     next.trim = 24.;
                 }
                 next.beard_style = style;
+                next.pattern = select("beardPattern").selected_index() as u8;
+                next.grain = select("beardGrain").selected_index() as u8;
                 next.enabled = true;
                 next.restrict_beard(self.beard_max);
             }
@@ -652,6 +658,29 @@ fn bind_groom() {
     populate_regions();
     on(&el("browStyle"), "change", |_| commit_groom(Edit::Brows));
     on(&el("shaveBody"), "click", |_| commit_groom(Edit::ShaveBody));
+    for (id, names) in [
+        (
+            "beardPattern",
+            &[
+                "Continuous",
+                "Low cheek line",
+                "Sparse cheeks",
+                "Disconnected",
+                "Patchy",
+            ][..],
+        ),
+        ("beardGrain", &["Natural", "Straight", "Wavy", "Curly"][..]),
+    ] {
+        let menu = select(id);
+        for (i, name) in names.iter().enumerate() {
+            let option = create("option");
+            option.set_attribute("value", &i.to_string()).unwrap_throw();
+            option.set_text_content(Some(name));
+            menu.append_child(&option).unwrap_throw();
+        }
+    }
+    on(&el("beardPattern"), "change", |_| commit_groom(Edit::Style));
+    on(&el("beardGrain"), "change", |_| commit_groom(Edit::Style));
     on(&el("beardStyle"), "change", |_| commit_groom(Edit::Style));
     for id in DENSITIES {
         on(&el(id), "change", |_| commit_groom(Edit::BeardProfile));

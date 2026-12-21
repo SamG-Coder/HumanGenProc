@@ -195,7 +195,11 @@ impl crate::Renderer {
         self.require_ready()?;
         if hair.len() != body.hair.len()
             || hair.iter().zip(&body.hair).any(|(bank, original)| {
-                bank.name != original.name || bank.points != original.points
+                // Only the procedural beard changes its sampling stride.
+                // Fibre upload still validates each root and point buffer.
+                let styled = matches!(bank.name.as_str(), "Cheeks" | "Jaw and chin" | "Upper lip")
+                    && matches!(bank.points, 13 | 21);
+                bank.name != original.name || (!styled && bank.points != original.points)
             })
         {
             return Err("Mismatched composition guide banks".into());

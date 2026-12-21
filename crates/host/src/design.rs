@@ -36,6 +36,8 @@ pub(crate) struct Groom {
     pub thickness: [u8; REGIONS.len()],
     pub brow_style: u8,
     pub beard_style: u8,
+    pub grain: u8,
+    pub pattern: u8,
     pub beard_density: [u8; 3],
     pub enabled: bool,
     pub trim: f64,
@@ -50,6 +52,8 @@ impl Groom {
             thickness: [100; REGIONS.len()],
             brow_style: 0,
             beard_style: 0,
+            grain: 0,
+            pattern: 0,
             beard_density: [100; 3],
             enabled: false,
             trim: beard_max,
@@ -134,6 +138,8 @@ impl Settings {
         groom.enabled = recipe.beard;
         groom.brow_style = recipe.brow_style;
         groom.beard_style = recipe.beard_style;
+        groom.pattern = recipe.beard_pattern;
+        groom.grain = recipe.beard_grain;
         groom.trim = f64::from(recipe.beard_step) / 2.;
         groom.days = recipe.beard_days;
         groom.restrict_beard(beard_max);
@@ -167,6 +173,8 @@ impl Settings {
                 "thicknessPercent": groom.thickness,
                 "browStyle": groom.brow_style,
                 "beardStyle": groom.beard_style,
+                "beardPattern":groom.pattern,
+                "beardGrain":groom.grain,
                 "beardDensityPercent": groom.beard_density,
             }),
         )

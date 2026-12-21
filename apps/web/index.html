@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="color-scheme" content="light">
-  <title>HumanGenProc Â· Character editor</title>
+  <title>HumanGenProc · Character editor</title>
   <link rel="stylesheet" href="./export.css">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="./assembly.css">
@@ -94,9 +94,9 @@
           <option value="torso">Torso</option>
           <option value="legs">Legs / feet</option>
         </select>
-        <span class="hint">Shift + drag to pan Â· Scroll to zoom</span>
+        <span class="hint">Shift + drag to pan · Scroll to zoom</span>
         <div class="row">
-          <button id="minus" aria-label="Zoom out">âˆ’</button>
+          <button id="minus" aria-label="Zoom out">−</button>
           <output id="zoom" aria-label="Zoom"></output>
           <button id="plus" aria-label="Zoom in">+</button>
         </div>
@@ -163,7 +163,7 @@
             </div>
             <details class="metrics">
               <summary>Height and leg measurements</summary>
-              <p>Estimated segment lengths from the original rig and British adult proportions. Beyond 162.5â€“185.5 cm the estimates extrapolate.</p>
+              <p>Estimated segment lengths from the original rig and British adult proportions. Beyond 162.5–185.5 cm the estimates extrapolate.</p>
               <output id="heightResult" for="heightCm"></output>
               <button id="compareHeight" type="button">Use England male mean (2024)</button>
               <dl id="legLengths"></dl>
@@ -182,59 +182,59 @@
             <div class="actions"><button id="seedFace" type="button">Seed face</button><button id="classicFace" type="button">Classic seed</button></div>
             <details class="faceRegion" name="faceRegion" open><summary>Head and proportions</summary>
               <label class="morph" for="faceWidth">Face width<input id="faceWidth" type="range" min="-100" max="100" value="0"><output id="faceWidthOut" for="faceWidth">0</output></label>
-              <label class="morph" id="region0Label" for="region0">Face length</label>
-              <label class="morph" id="region1Label" for="region1">Face depth</label>
-              <label class="morph" id="region2Label" for="region2">Head width</label>
-              <label class="morph" id="region3Label" for="region3">Head depth</label>
+        <label class="morph" id="region0Label" for="region0">Face length</label>
+        <label class="morph" id="region1Label" for="region1">Face depth</label>
+        <label class="morph" id="region2Label" for="region2">Head width</label>
+        <label class="morph" id="region3Label" for="region3">Head depth</label>
             </details>
             <details class="faceRegion" name="faceRegion"><summary>Forehead and brows</summary>
-              <label class="morph" id="region4Label" for="region4">Crown height</label>
-              <label class="morph" id="region5Label" for="region5">Forehead slope</label>
-              <label class="morph" id="region6Label" for="region6">Temple width</label>
+        <label class="morph" id="region4Label" for="region4">Crown height</label>
+        <label class="morph" id="region5Label" for="region5">Forehead slope</label>
+        <label class="morph" id="region6Label" for="region6">Temple width</label>
               <label class="morph" for="browHeight">Brow height<input id="browHeight" type="range" min="-100" max="100" value="0"><output id="browHeightOut" for="browHeight">0</output></label>
-              <label class="morph" id="region7Label" for="region7">Brow ridge</label>
-              <label class="morph" id="region11Label" for="region11">Brow tilt</label>
+        <label class="morph" id="region7Label" for="region7">Brow ridge</label>
+        <label class="morph" id="region11Label" for="region11">Brow tilt</label>
             </details>
             <details class="faceRegion" name="faceRegion"><summary>Eyes</summary>
               <label class="morph" for="eyeSpacing">Eye spacing<input id="eyeSpacing" type="range" min="-100" max="100" value="0"><output id="eyeSpacingOut" for="eyeSpacing">0</output></label>
-              <label class="morph" id="region8Label" for="region8">Eye height</label>
-              <label class="morph" id="region9Label" for="region9">Eye depth</label>
-              <label class="morph" id="region10Label" for="region10">Eye tilt</label>
+        <label class="morph" id="region8Label" for="region8">Eye height</label>
+        <label class="morph" id="region9Label" for="region9">Eye depth</label>
+        <label class="morph" id="region10Label" for="region10">Eye tilt</label>
             </details>
             <details class="faceRegion" name="faceRegion"><summary>Nose</summary>
               <label class="morph" for="noseWidth">Nose width<input id="noseWidth" type="range" min="-100" max="100" value="0"><output id="noseWidthOut" for="noseWidth">0</output></label>
               <label class="morph" for="noseDepth">Nose depth<input id="noseDepth" type="range" min="-100" max="100" value="0"><output id="noseDepthOut" for="noseDepth">0</output></label>
-              <label class="morph" id="region12Label" for="region12">Bridge width</label>
-              <label class="morph" id="region13Label" for="region13">Bridge depth</label>
-              <label class="morph" id="region14Label" for="region14">Nose length</label>
-              <label class="morph" id="region15Label" for="region15">Tip lift</label>
+        <label class="morph" id="region12Label" for="region12">Bridge width</label>
+        <label class="morph" id="region13Label" for="region13">Bridge depth</label>
+        <label class="morph" id="region14Label" for="region14">Nose length</label>
+        <label class="morph" id="region15Label" for="region15">Tip lift</label>
             </details>
             <details class="faceRegion" name="faceRegion"><summary>Cheeks</summary>
               <label class="morph" for="cheekbones">Cheekbones<input id="cheekbones" type="range" min="-100" max="100" value="0"><output id="cheekbonesOut" for="cheekbones">0</output></label>
-              <label class="morph" id="region16Label" for="region16">Fullness</label>
-              <label class="morph" id="region17Label" for="region17">Cheek height</label>
+        <label class="morph" id="region16Label" for="region16">Fullness</label>
+        <label class="morph" id="region17Label" for="region17">Cheek height</label>
             </details>
             <details class="faceRegion" name="faceRegion"><summary>Jaw and chin</summary>
               <label class="morph" for="jawWidth">Jaw width<input id="jawWidth" type="range" min="-100" max="100" value="0"><output id="jawWidthOut" for="jawWidth">0</output></label>
-              <label class="morph" id="region18Label" for="region18">Jaw angle</label>
-              <label class="morph" id="region19Label" for="region19">Jaw depth</label>
+        <label class="morph" id="region18Label" for="region18">Jaw angle</label>
+        <label class="morph" id="region19Label" for="region19">Jaw depth</label>
               <label class="morph" for="chinLength">Chin length<input id="chinLength" type="range" min="-100" max="100" value="0"><output id="chinLengthOut" for="chinLength">0</output></label>
-              <label class="morph" id="region20Label" for="region20">Chin width</label>
-              <label class="morph" id="region21Label" for="region21">Chin depth</label>
+        <label class="morph" id="region20Label" for="region20">Chin width</label>
+        <label class="morph" id="region21Label" for="region21">Chin depth</label>
             </details>
             <details class="faceRegion" name="faceRegion"><summary>Mouth and lips</summary>
-              <label class="morph" id="region22Label" for="region22">Mouth width</label>
-              <label class="morph" id="region23Label" for="region23">Mouth height</label>
-              <label class="morph" id="region24Label" for="region24">Upper lip</label>
-              <label class="morph" id="region25Label" for="region25">Lower lip</label>
-              <label class="morph" id="region26Label" for="region26">Corner lift</label>
-              <label class="morph" id="region27Label" for="region27">Mouth depth</label>
+        <label class="morph" id="region22Label" for="region22">Mouth width</label>
+        <label class="morph" id="region23Label" for="region23">Mouth height</label>
+        <label class="morph" id="region24Label" for="region24">Upper lip</label>
+        <label class="morph" id="region25Label" for="region25">Lower lip</label>
+        <label class="morph" id="region26Label" for="region26">Corner lift</label>
+        <label class="morph" id="region27Label" for="region27">Mouth depth</label>
             </details>
             <details class="faceRegion" name="faceRegion"><summary>Ears</summary>
-              <label class="morph" id="region28Label" for="region28">Ear flare</label>
-              <label class="morph" id="region29Label" for="region29">Ear length</label>
-              <label class="morph" id="region30Label" for="region30">Ear height</label>
-              <label class="morph" id="region31Label" for="region31">Ear position</label>
+        <label class="morph" id="region28Label" for="region28">Ear flare</label>
+        <label class="morph" id="region29Label" for="region29">Ear length</label>
+        <label class="morph" id="region30Label" for="region30">Ear height</label>
+        <label class="morph" id="region31Label" for="region31">Ear position</label>
             </details>
             <button id="resetFace" type="button" class="quiet">Restore original face</button>
           </div>
@@ -320,6 +320,10 @@
               <option value="2">Short boxed</option><option value="3">Goatee</option>
               <option value="4">Moustache</option><option value="5">Tapered</option>
             </select>
+            <label for="beardPattern">Growth pattern</label>
+            <select id="beardPattern"></select>
+            <label for="beardGrain">Strand texture</label>
+            <select id="beardGrain"></select>
             <label for="beardMm">Beard length (mm)</label>
             <div class="adjust">
               <input id="beardMm" type="range" min="0" max="100" step="0.5" value="100">
@@ -385,7 +389,7 @@
         <p>Internal anatomy loads when selected. Body fat still shapes the skin with these layers off.</p>
         <button id="legOverlay" hidden type="button" aria-haspopup="dialog" aria-controls="legDialog">
           <svg aria-hidden="true"><use href="#stack"/></svg>Leg depth &amp; heat maps
-          <span aria-hidden="true">â†—</span>
+          <span aria-hidden="true">↗</span>
         </button>
         <label class="toggle" id="thighControl">Thigh registration<input id="thighFit" type="checkbox" checked></label>
         <div id="presets">
@@ -413,7 +417,7 @@
       </section>
       <section>
         <h3>Source</h3>
-        <p>Study 511 &middot; Groom.blend Â· Reconstructed anatomy and comparative tissues. </p>
+        <p>Study 511 &middot; Groom.blend · Reconstructed anatomy and comparative tissues. </p>
         <p id="materials"></p>
       </section>
         </div>
@@ -431,7 +435,7 @@
   <dialog id="legDialog" aria-labelledby="legTitle">
     <div class="leg-head">
       <div><h2 id="legTitle">Leg analysis</h2><p id="legSource"></p></div>
-      <button type="button" id="legClose" autofocus>Close <span aria-hidden="true">Ã—</span></button>
+      <button type="button" id="legClose" autofocus>Close <span aria-hidden="true">×</span></button>
     </div>
     <div class="leg-tools">
       <div class="leg-pair" role="group" aria-label="Leg analysis mode">
