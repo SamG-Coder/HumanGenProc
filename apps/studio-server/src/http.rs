@@ -158,6 +158,25 @@ fn send(out: impl Write, name: &str, len: u64, extra: &str, mut body: impl Read)
     out.flush()
 }
 
+// The root is canonical. Check both the requested file and any target.
+// Never follow filesystem links, including in public web paths.
+fn open_file(root: &Path, directory: &str, name: &str) -> Option<(File, u64)> {
+    let path = root.join(directory).join(name);
+    if path.canonicalize().ok()? != path || !path.is_file() {
+        return None;
+    }
+    let file = File::open(path).ok()?;
+    let len = file.metadata().ok()?.len();
+    Some((file, len))
+}
+
+// One hop, exclusively from a private viewport binary to a private
+// full-detail binary. Neither the URL nor a file can supply a path.
+fn shared_name(bytes: &[u8; 12]) -> Option<&str> {
+    let name = std::str::from_utf8(bytes).ok()?;
+    (name.starts_with("full-") && baked_file(name)).then_some(name)
+}
+
 fn respond<R: Read + Seek>(
     out: impl Write,
     route: Route<'_>,
@@ -179,16 +198,20 @@ fn respond<R: Read + Seek>(
             return send(out, name, entry.size(), extra, entry);
         }
     };
-    let path = root.join(directory).join(name);
-    // The root is canonical. Refuse links, including links to private data
-    // disguised as one of the allowlisted public web files.
-    if path.canonicalize().as_ref().ok() != Some(&path) || !path.is_file() {
-        return error(out, NOT_FOUND);
-    }
-    let Ok(file) = File::open(path) else {
+    let Some((mut file, mut len)) = open_file(root, directory, name) else {
         return error(out, NOT_FOUND);
     };
-    let len = file.metadata()?.len();
+    if directory == "bake" && name.starts_with("viewport-") && len == 12 {
+        let mut bytes = [0; 12];
+        file.read_exact(&mut bytes)?;
+        let Some(target) = shared_name(&bytes)
+            .and_then(|target| open_file(root, "bake", target))
+            .filter(|(_, size)| *size >= 20)
+        else {
+            return error(out, NOT_FOUND);
+        };
+        (file, len) = target;
+    }
     send(out, name, len, "", file.take(len))
 }
 

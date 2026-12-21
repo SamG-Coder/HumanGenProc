@@ -211,3 +211,20 @@ fn corrupt_payload_cannot_complete_a_download() {
     assert_eq!(error.kind(), io::ErrorKind::InvalidData);
     assert!(out.ends_with(b"\r\n\r\n"));
 }
+
+#[test]
+fn only_private_full_detail_page_names_can_be_shared() {
+    assert_eq!(shared_name(b"full-000.bin"), Some("full-000.bin"));
+    assert_eq!(shared_name(b"full-999.bin"), Some("full-999.bin"));
+    for bytes in [
+        b"full-../.bin",
+        b"full-+00.bin",
+        b"full-000.exe",
+        b"../model.hgp",
+        b"full-0:0.bin",
+        b"full-0\x000.bin",
+        &[255; 12],
+    ] {
+        assert!(shared_name(bytes).is_none());
+    }
+}

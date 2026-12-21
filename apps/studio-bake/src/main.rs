@@ -132,6 +132,38 @@ fn fixed(
     Ok(())
 }
 
+// Each LOD has already passed its own decode and manifest checks. A
+// viewport file can now refer to an identical full-detail file by its
+// 12-byte basename. A valid compressed frame is at least 20 bytes.
+fn share_fixed(dest: &Path) -> Result<()> {
+    let count = |level: &str, lod: Lod| -> Result<usize> {
+        let json = fs::read_to_string(dest.join(format!("{level}.json")))?;
+        Ok(BakeManifest::verified(&json, lod)?.count())
+    };
+    let mut candidates = Vec::new();
+    for i in 0..count("full", Lod::Full)? {
+        let name = format!("full-{i:03}.bin");
+        let len = fs::metadata(dest.join(&name))?.len();
+        candidates.push((name, len));
+    }
+    let mut saved = 0;
+    let mut shared = 0;
+    for i in 0..count("viewport", Lod::Viewport)? {
+        let path = dest.join(format!("viewport-{i:03}.bin"));
+        let bytes = fs::read(&path)?;
+        for (name, len) in &candidates {
+            if *len == bytes.len() as u64 && bytes == fs::read(dest.join(name))? {
+                fs::write(&path, name)?;
+                shared += 1;
+                saved += bytes.len() - name.len();
+                break;
+            }
+        }
+    }
+    println!("{shared} shared files save {saved} bytes across both detail levels");
+    Ok(())
+}
+
 fn bake(source: &mut Source, output: &Path, audit: bool) -> Result<()> {
     let dest = output.join("bake");
     fs::create_dir(&dest)?;
@@ -265,6 +297,9 @@ fn bake(source: &mut Source, output: &Path, audit: bool) -> Result<()> {
         }
     }
     fixed(&body, Lod::Full, &dest, audit, &controls)?;
+    if !audit {
+        share_fixed(&dest)?;
+    }
     for name in ["full.json", "viewport.json"] {
         println!("{name} {:x}", Sha256::digest(fs::read(dest.join(name))?));
     }
