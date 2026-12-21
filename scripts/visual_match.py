@@ -26,6 +26,11 @@ CROPS = [
 ORACLE = "eef09bc13ea4210d2cd2a5e4c7864b2cdbd46a3ff7adde5f49b22394c813b289"
 
 
+# Registration changes the geometry by design. Only compare procedural
+# substitutions on that build to its separately verified, same-fit reference.
+FITTED = "41db0384122479a99a953c2189e9d5a519401cc2e3ae09c83da128e4cac20daf"
+
+
 def more_views(page, save, layers):
     # Inspector grouping differs from renderer mask order.
     active = int(layers[-1].get_attribute("value")).bit_length() - 1
@@ -61,7 +66,7 @@ def record(page, url, directory, reference):
     page.on("response", observe)
     capture(page, url, False, output=directory, inspect_layers=more_views)
     digests = set(manifests)
-    if len(digests) != 1 or reference and digests != {ORACLE}:
+    if len(digests) != 1 or reference and digests != {reference}:
         raise ValueError(f"Expected one full-detail manifest, got {digests}")
     (directory / "full.sha256").write_text(digests.pop(), encoding="ascii")
 
@@ -101,8 +106,10 @@ def metrics(a, b, background):
                 maximum=int(peak.max()), worst_tile=float(local.max()))
 
 
-def compare(reference, candidate):
-    if (reference / "full.sha256").read_text() != ORACLE:
+def compare(reference, candidate, fitted=False):
+    if fitted and (candidate / "full.sha256").read_text() != FITTED:
+        raise ValueError("Expected the fitted Full candidate")
+    if (reference / "full.sha256").read_text() != (FITTED if fitted else ORACLE):
         raise ValueError("Expected the Blender-corrected reference")
     values = json.loads((reference / "values.json").read_bytes())
     required = {f"layer-{i:02d}" for i in range(26)}
@@ -153,7 +160,9 @@ def enforce(results):
 if __name__ == "__main__":
     parser = browser_parser(__doc__)
     parser.add_argument("output", type=Path)
-    parser.add_argument("--against", type=Path, help="Reference captured with the v2 bake")
+    parser.add_argument("--against", type=Path, help="Pinned v2 reference, or the fitted reference with --fitted")
+    parser.add_argument("--fitted", action="store_true",
+                        help="Capture or compare only the pinned head-registration pair")
     parser.add_argument("--compare-only", action="store_true")
     parser.add_argument("--enforce", action="store_true", help="Fail on a local or per-view regression")
     args = parser.parse_args()
@@ -161,10 +170,11 @@ if __name__ == "__main__":
         parser.error("Supply --against to check a candidate")
     if not args.compare_only:
         args.output.mkdir(parents=True, exist_ok=False)
-        run_browser(args, record, args.output, args.against is None)
+        reference = FITTED if args.fitted else ORACLE
+        run_browser(args, record, args.output, reference if args.against is None else None)
     elif args.against is None:
         parser.error("Supply --against to compare existing captures")
     if args.against:
-        results = compare(args.against, args.output)
+        results = compare(args.against, args.output, fitted=args.fitted)
         if args.enforce:
             enforce(results)

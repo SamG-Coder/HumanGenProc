@@ -91,6 +91,47 @@ fn corrections(
 }
 
 impl SurfaceFields {
+    /// Align the brain and external soft layers against the retained rest skull.
+    /// Bake neural geometry once and share one scalp field across all body states.
+    pub fn fit_head(&mut self, body: &mut Assembly) -> Result<(), String> {
+        if self.frames.is_empty() || self.scalp.is_some() || body.state_key().is_some() {
+            return Err("Head registration requires the original calibrated rest assembly".into());
+        }
+        let find = |name: &str| {
+            body.meshes
+                .iter()
+                .find(|m| m.name == name)
+                .ok_or_else(|| format!("Missing {name}"))
+        };
+        let scalp = Scalp::new(
+            find("Cranium")?,
+            find("Epicranial aponeurosis.l")?,
+            find("Epicranial aponeurosis.r")?,
+        )?;
+        human_procedural::cranial::fit(body)?;
+        self.scalp = Some(scalp);
+        Ok(())
+    }
+
+    /// The page writer and subdivision codec must use the same evaluated
+    /// positions to locate refined control corners. Keep the original cage
+    /// for subdivision prediction and the per-point shader grain attributes.
+    pub fn registered_surface(&self, mesh: &Mesh) -> Result<Option<Vec<[f32; 3]>>, String> {
+        let Some(scalp) = &self.scalp else {
+            return Ok(None);
+        };
+        if !matches!(
+            mesh.layer.split_once(' '),
+            Some(("T03" | "T04" | "T06" | "T10", _))
+        ) || !mesh.vertices.iter().any(|&p| scalp.map(p) != p)
+        {
+            return Ok(None);
+        }
+        let mut vertices = mesh.vertices.clone();
+        scalp.map_surface(&mut vertices, &mesh.triangles)?;
+        Ok(Some(vertices))
+    }
+
     /// Fit texture orientations directly from the verified base tissue samples.
     pub fn procedural(body: &Assembly) -> Result<Self, String> {
         let (frames, _) = grain::calibrate(body)?;
@@ -116,6 +157,7 @@ impl SurfaceFields {
             editable: vec![Corrections::default(); 21],
             limbus: limbus(body)?,
             frames,
+            scalp: None,
             cages: body
                 .meshes
                 .iter()
@@ -247,6 +289,7 @@ impl SurfaceFields {
             editable,
             limbus,
             frames: Vec::new(),
+            scalp: None,
             cages: Vec::new(),
         })
     }

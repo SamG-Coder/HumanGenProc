@@ -9,6 +9,7 @@ crate-type = ["cdylib", "rlib"]
 
 [features]
 audit = []
+generated = ["dep:human-procedural", "human-body-render/generated"]
 
 [dependencies]
 human-life = { path = "../life" }
@@ -23,6 +24,7 @@ futures-util = { version = "0.3", default-features = false, features = ["alloc"]
 human-capture-codec = { path = "../capture-codec" }
 human-assembly = { path = "../assembly" }
 human-body-render = { path = "../body-render" }
+human-procedural = { path = "../procedural", optional = true }
 js-sys = "0.3"
 web-sys = { version = "0.3", features = [
     "AbortController", "AbortSignal", "Blob", "BlobPropertyBag", "CssStyleDeclaration",

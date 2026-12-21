@@ -43,6 +43,11 @@ fn response([x, y, z]: Point) -> f32 {
     let x = x.abs();
     let arm = smooth((x - 155.) / 47.) * smooth((z - 510.) / 130.) * smooth((1480. - z) / 160.);
     let head = (1. - arm) * smooth((z - 1430.) / 110.);
+    weighted_response([x, y, z], [arm, head])
+}
+
+fn weighted_response([x, y, z]: Point, [arm, head]: [f32; 2]) -> f32 {
+    let x = x.abs();
     (0.37
         + 0.33 * head
         + 0.37 * gaussian(z, 1590., 32.) * gaussian(x, 43., 20.) * gaussian(y, -100., 70.)
@@ -74,11 +79,17 @@ impl Orbit {
             return Err("Incomplete lid margin".into());
         }
         let mut margin = [[0.; 3]; MARGIN];
+        for (p, row) in margin.iter_mut().zip(rows) {
+            *p = point(row)?;
+        }
+        Self::from_margin(margin, side)
+    }
+
+    fn from_margin(margin: [Point; MARGIN], side: f32) -> Result<Self, String> {
         let mut centre = [0.; 3];
         let mut lo = [f32::INFINITY; 3];
         let mut hi = [f32::NEG_INFINITY; 3];
-        for (p, row) in margin.iter_mut().zip(rows) {
-            *p = point(row)?;
+        for p in &margin {
             for i in 0..3 {
                 centre[i] += p[i];
                 lo[i] = lo[i].min(p[i]);
@@ -127,6 +138,48 @@ impl Orbit {
     }
 }
 
+fn pulse_lag(p: Point) -> f32 {
+    squared(delta(p, [30., -20., 1250.])).sqrt() * 0.00115
+}
+
+fn orbital(p: Point, left: &Orbit, right: &Orbit) -> f32 {
+    left.strength(p).max(right.strength(p)) * left.margin_fade(p) * right.margin_fade(p)
+}
+
+/// Evaluate the same shader on the fitted mesh. No correction stream is read.
+pub(super) fn predict(
+    points: &[Point],
+    centres: [Point; 2],
+    vascular: &[(Point, [f32; 2])],
+) -> Result<Vec<Point>, String> {
+    let valid = |p: &Point| p.iter().all(|v| v.abs() <= 5000.);
+    if points.len() != COUNT
+        || vascular.len() != COUNT
+        || !points.iter().chain(&centres).all(valid)
+        || !vascular
+            .iter()
+            .all(|(p, w)| valid(p) && w.iter().all(|v| (0.0..=1.0).contains(v)))
+    {
+        return Err("Invalid generated skin driver inputs".into());
+    }
+    let [r, l] = centres;
+    let margins = &points[COUNT - 4 * MARGIN..COUNT - 2 * MARGIN];
+    let mut right = Orbit::from_margin(margins[..MARGIN].try_into().unwrap(), -1.)?;
+    let mut left = Orbit::from_margin(margins[MARGIN..].try_into().unwrap(), 1.)?;
+    right.axis = r;
+    left.axis = l;
+    let mut controls = vec![[0.; 3]; COUNT];
+    for i in 8..COUNT {
+        let (p, weights) = vascular[i];
+        controls[i] = [
+            weighted_response(p, weights),
+            pulse_lag(p),
+            orbital(points[i], &left, &right),
+        ];
+    }
+    Ok(controls)
+}
+
 /// Apply to the contiguous control and Rest grain spans after encoding
 /// shader fields or before restoring them. Discard both spans on failure.
 pub(super) fn transform(attrs: &mut [u8], grains: &[u8], encode: bool) -> Result<(), String> {
@@ -142,9 +195,8 @@ pub(super) fn transform(attrs: &mut [u8], grains: &[u8], encode: bool) -> Result
         let p = point(raw)?;
         // The shared pulse driver uses this reference point in the original
         // shader calibration. It is independent of the eye landmarks.
-        let lag = squared(delta(p, [30., -20., 1250.])).sqrt() * 0.00115;
-        let mask =
-            left.strength(p).max(right.strength(p)) * left.margin_fade(p) * right.margin_fade(p);
+        let lag = pulse_lag(p);
+        let mask = orbital(p, &left, &right);
         for (word, pred) in row
             .as_chunks_mut::<4>()
             .0

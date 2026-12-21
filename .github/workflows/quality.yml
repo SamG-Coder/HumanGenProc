@@ -33,6 +33,7 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup target add wasm32-unknown-unknown
-      - run: cargo test --locked -p human-capture-codec -p human-studio-server -p human-studio-bake
+      - run: cargo test --locked -p human-capture-codec -p human-studio-server -p human-studio-bake -p human-procedural
       - run: cargo test --locked -p human-host --lib
       - run: cargo check --locked --target wasm32-unknown-unknown -p human-host --lib
+      - run: cargo check --locked --target wasm32-unknown-unknown -p human-host --lib --features generated

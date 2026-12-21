@@ -5,6 +5,7 @@ use super::{Assembly, SKIN, triplet};
 
 mod guide_replay;
 mod preview;
+mod surface_recipe;
 pub(crate) mod surface_replay;
 pub use preview::{Preview, preview, preview_reader};
 use serde::Deserialize;
@@ -82,6 +83,21 @@ fn decode(body: &Assembly, entry: &Entry, bytes: &[u8]) -> Result<Positions, Str
     if bytes.len() != entry.bytes || format!("{:x}", Sha256::digest(bytes)) != entry.sha256 {
         return Err("Unrecognised state payload".into());
     }
+    decode_verified(body, entry, bytes, GroomInput::Captured)
+}
+
+enum GroomInput {
+    Captured,
+    ProjectRest,
+}
+
+// Called only after the matching full-stream or four-surface SHA-256 check.
+fn decode_verified(
+    body: &Assembly,
+    entry: &Entry,
+    bytes: &[u8],
+    groom_input: GroomInput,
+) -> Result<Positions, String> {
     if !entry.meshes.windows(2).all(|w| w[0] < w[1]) {
         return Err("Out-of-order state mesh IDs".into());
     }
@@ -89,7 +105,7 @@ fn decode(body: &Assembly, entry: &Entry, bytes: &[u8]) -> Result<Positions, Str
     let mut source = bytes;
     let mut read = |n: usize, superseded: bool| -> Result<Vec<[f32; 3]>, String> {
         let (data, rest) = source
-            .split_at_checked(n * 12)
+            .split_at_checked(n.checked_mul(12).ok_or("State position count overflow")?)
             .ok_or("Incomplete position stream")?;
         source = rest;
         // Motion streams also include base positions for meshes upgraded
@@ -128,30 +144,15 @@ fn decode(body: &Assembly, entry: &Entry, bytes: &[u8]) -> Result<Positions, Str
     };
     let mut groom = Vec::with_capacity(body.hair.len());
     for region in &body.hair {
-        let positions = read(region.positions.len(), false)?;
-        if region.points < 2
-            || region.anchors.len() != region.weights.len()
-            || region.anchors.len().checked_mul(region.points) != Some(positions.len())
-        {
-            return Err("Unexpected hair layout".into());
-        }
-        for (i, (&ids, w)) in region.anchors.iter().zip(&region.weights).enumerate() {
-            let root = positions[i * region.points];
-            let mut delta = root.map(f64::from);
-            for (id, &weight) in ids.into_iter().zip(w) {
-                let v = skin.get(id as usize).ok_or("Invalid guide anchor")?;
-                for axis in 0..3 {
-                    delta[axis] -= f64::from(weight) * f64::from(v[axis]);
-                }
+        let positions = match groom_input {
+            GroomInput::Captured => read(region.positions.len(), false)?,
+            GroomInput::ProjectRest => {
+                let rest = &body.meshes[sk].vertices;
+                check_roots(region, &region.positions, rest)?;
+                guide_replay::generate(rest, skin, region)?
             }
-            let error2 = delta.iter().map(|x| x * x).sum::<f64>();
-            if !error2.is_finite() || error2 > 1e-12 {
-                return Err(format!(
-                    "{} strand {i} exceeds 1 micron root tolerance",
-                    region.name
-                ));
-            }
-        }
+        };
+        check_roots(region, &positions, skin)?;
         groom.push(positions);
     }
     if !source.is_empty() {
@@ -163,19 +164,67 @@ fn decode(body: &Assembly, entry: &Entry, bytes: &[u8]) -> Result<Positions, Str
     })
 }
 
+fn check_roots(
+    region: &super::Hair,
+    positions: &[[f32; 3]],
+    skin: &[[f32; 3]],
+) -> Result<(), String> {
+    if region.points < 2
+        || region.anchors.len() != region.weights.len()
+        || region.anchors.len().checked_mul(region.points) != Some(positions.len())
+    {
+        return Err("Unexpected hair layout".into());
+    }
+    for (i, (&ids, w)) in region.anchors.iter().zip(&region.weights).enumerate() {
+        let root = positions[i * region.points];
+        let mut delta = root.map(f64::from);
+        for (id, &weight) in ids.into_iter().zip(w) {
+            let v = skin.get(id as usize).ok_or("Invalid guide anchor")?;
+            for axis in 0..3 {
+                delta[axis] -= f64::from(weight) * f64::from(v[axis]);
+            }
+        }
+        let error2 = delta.iter().map(|x| x * x).sum::<f64>();
+        if !error2.is_finite() || error2 > 1e-12 {
+            return Err(format!(
+                "{} strand {i} exceeds 1 micron root tolerance",
+                region.name
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// Every rest composition snapshot completely replaces these four surfaces
 /// and all hair positions. A pose or an eye capture cannot use this path.
 pub(super) const PRESET_IDS: &[usize] = &[57, 1000, 1001, 1652];
 
-/// A legacy transport contains every evaluated XYZ. Newer streams describe
-/// changes to the rest surfaces and small corrections to the generated groom.
+/// Decoded composition transports. The caller removes any recipe header
+/// before staging and chooses the matching variant explicitly.
 pub enum Composition {
+    /// Full evaluated coordinates, or an empty buffer for the rest state.
     Captured(Vec<u8>),
+    /// HGPRCP01, including all original guide corrections.
     Generated(Vec<u8>),
+    /// Experimental HGPRCP02 prefix. No guide words follow the surfaces.
+    /// Attach the locally generated rest banks without capture corrections.
+    Surface(Vec<u8>),
 }
 
 /// Version of the surface and attachment equations, independent of compression.
 pub const RECIPE_MAGIC: &[u8; 8] = b"HGPRCP01";
+
+/// Experimental transport for the four surfaces alone. Leave the header
+/// outside the compressed stream and strip it before staging.
+pub const SURFACE_RECIPE_MAGIC: &[u8; 8] = b"HGPRCP02";
+pub const SURFACE_RECIPE_BYTES: usize = 407_459 * 12;
+
+fn recipe_percent(key: &str) -> Result<u8, String> {
+    key.strip_prefix("fat/")
+        .and_then(|s| s.parse::<u8>().ok())
+        .filter(|p| (13..=32).contains(p))
+        .ok_or_else(|| "Unknown composition recipe".into())
+}
 
 pub struct Presets {
     scratch: Assembly,
@@ -335,11 +384,7 @@ impl Presets {
             .get(key)
             .filter(|e| e.meshes == PRESET_IDS && e.bytes == bytes.len())
             .ok_or("Invalid composition recipe layout")?;
-        let percent = key
-            .strip_prefix("fat/")
-            .and_then(|s| s.parse::<u8>().ok())
-            .filter(|p| (13..=32).contains(p))
-            .ok_or("Unknown composition recipe")?;
+        let percent = recipe_percent(key)?;
         if encode && format!("{:x}", Sha256::digest(&*bytes)) != entry.sha256 {
             return Err("Unrecognised source composition".into());
         }
@@ -377,8 +422,10 @@ impl Presets {
         self.transform_recipe(key, capture, true)
     }
 
-    /// Reconstruct in a disposable input buffer. The original SHA-256 and
-    /// attachment checks in stage() run before any change to the visible body.
+    /// Reconstruct in a disposable input buffer. Verify the corresponding
+    /// full capture or four-surface digest and every attachment before swapping.
+    /// For Surface, pass an empty beard slice and activate the returned banks
+    /// separately from the immutable rest template.
     pub fn stage_composition(
         &mut self,
         key: &str,
@@ -390,6 +437,15 @@ impl Presets {
             Composition::Generated(mut recipe) => {
                 self.transform_recipe(key, &mut recipe, false)?;
                 self.stage(key, &recipe, beard)
+            }
+            Composition::Surface(mut recipe) => {
+                self.release();
+                if !beard.is_empty() {
+                    return Err("Generate dormant beard banks after staging surfaces".into());
+                }
+                let (key, locations) = surface_recipe::decode(&self.scratch, key, &mut recipe)?;
+                self.install(key, locations);
+                self.guides(&[])
             }
         }
     }
@@ -409,16 +465,26 @@ impl Presets {
                 .get_key_value(key)
                 .filter(|(k, e)| k.starts_with("fat/") && e.meshes == PRESET_IDS)
                 .ok_or("Not a complete composition preset")?;
-            let mut locations = decode(body, entry, bytes)?;
-            for (&id, vertices) in PRESET_IDS.iter().zip(&mut locations.meshes) {
-                std::mem::swap(&mut body.meshes[id].vertices, vertices);
-            }
-            for (bank, points) in body.hair.iter_mut().zip(&mut locations.groom) {
-                std::mem::swap(&mut bank.positions, points);
-            }
-            body.state_key = Some(key);
-            self.rest = Some(locations);
+            let locations = decode(body, entry, bytes)?;
+            self.install(key, locations);
         }
+        self.guides(beard)
+    }
+
+    fn install(&mut self, key: &'static str, mut locations: Positions) {
+        let body = &mut self.scratch;
+        for (&id, vertices) in PRESET_IDS.iter().zip(&mut locations.meshes) {
+            std::mem::swap(&mut body.meshes[id].vertices, vertices);
+        }
+        for (bank, points) in body.hair.iter_mut().zip(&mut locations.groom) {
+            std::mem::swap(&mut bank.positions, points);
+        }
+        body.state_key = Some(key);
+        self.rest = Some(locations);
+    }
+
+    fn guides(&mut self, beard: &[u8]) -> Result<(&Assembly, Vec<super::Hair>), String> {
+        let body = &self.scratch;
         let mut guides = body.hair.clone();
         if !beard.is_empty()
             && let Err(error) = super::beard::activate_guides(&body.meshes, &mut guides, beard)

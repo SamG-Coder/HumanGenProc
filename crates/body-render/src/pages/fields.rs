@@ -3,6 +3,7 @@
 use super::polygon_normals;
 use glam::Vec3;
 use human_assembly::{Assembly, Mesh};
+use human_procedural::scalp::Scalp;
 
 #[cfg(not(target_arch = "wasm32"))]
 mod compiler;
@@ -61,6 +62,8 @@ pub struct SurfaceFields {
     pub(super) editable: Vec<Corrections>,
     limbus: Vec<u8>,
     #[cfg(not(target_arch = "wasm32"))]
+    pub(super) scalp: Option<Scalp>,
+    #[cfg(not(target_arch = "wasm32"))]
     pub(super) frames: Vec<[[f32; 4]; 4]>,
     #[cfg(not(target_arch = "wasm32"))]
     cages: Vec<Vec<[f32; 3]>>,
@@ -79,14 +82,16 @@ pub(super) struct Inputs<'a> {
 
 #[derive(Default, Clone, Copy)]
 pub(super) struct Shading<'a> {
+    pub scalp: Option<&'a Scalp>,
     pub contacts: &'a [super::contact::Contact],
     source: Option<&'a SurfaceFields>,
     edits: Option<&'a Corrections>,
 }
 
 impl<'a> Shading<'a> {
-    pub fn with_contacts(mut self, contacts: &'a [super::contact::Contact]) -> Self {
-        self.contacts = contacts;
+    pub fn with_display(mut self, display: &'a super::Display) -> Self {
+        self.contacts = &display.contacts;
+        self.scalp = display.scalp.as_ref();
         self
     }
 
@@ -94,6 +99,7 @@ impl<'a> Shading<'a> {
     pub fn for_bake(source: Option<&'a SurfaceFields>) -> Self {
         Self {
             source,
+            scalp: source.and_then(|s| s.scalp.as_ref()),
             contacts: &[],
             edits: source.and_then(|s| s.editable.first()),
         }
@@ -116,6 +122,7 @@ impl<'a> Shading<'a> {
         let edits = sets.get(index).ok_or("Missing surface corrections")?;
         Ok(Self {
             source: None,
+            scalp: None,
             contacts: &[],
             edits: Some(edits),
         })
@@ -158,6 +165,9 @@ impl<'a> Shading<'a> {
         }
         Ok(Inputs {
             codes,
+            #[cfg(not(target_arch = "wasm32"))]
+            fitted: source.registered_surface(mesh)?,
+            #[cfg(target_arch = "wasm32")]
             fitted: None,
             opacity,
             #[cfg(not(target_arch = "wasm32"))]

@@ -20,6 +20,13 @@ mod studio;
 #[cfg(target_arch = "wasm32")]
 mod web;
 
+/// Installers check the capability before serving a build without captured guides.
+#[cfg(all(target_arch = "wasm32", feature = "generated"))]
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn generated_studio() -> bool {
+    true
+}
+
 pub const CHIN_DIGEST: &str = "841e56e589974c88563634cba50a5cbd3449f94d246fc76b44d28e27625ce9c6";
 
 pub fn load_patch(raw: &str) -> Result<Patch, String> {

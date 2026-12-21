@@ -213,7 +213,10 @@ impl Renderer {
             .as_mut()
             .map(BakeManifest::take_edits)
             .unwrap_or_default();
-        let display = pages::Display::bind(body, edits)?;
+        let mut display = pages::Display::bind(body, edits)?;
+        if let Some(m) = &manifest {
+            display.scalp = m.scalp()?;
+        }
         let loading = manifest.map(|m| m.begin(body)).transpose()?;
 
         let instance = gpu::Instance::new(gpu::InstanceDescriptor::new_without_display_handle());

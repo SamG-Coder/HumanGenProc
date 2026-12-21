@@ -51,10 +51,19 @@ impl<R: Read + Seek> Model<R> {
         let invalid = || io::Error::new(io::ErrorKind::InvalidData, "Invalid model.hgp layout");
         let legacy = archive.index_for_name("manifest.json").is_some()
             && archive.index_for_name("data.bin").is_some();
-        let baked = archive.len() == 21
-            && archive.index_for_name("beard/guides.bin").is_some()
-            && (13..=32).all(|p| archive.index_for_name(&format!("fat/{p}.bin")).is_some());
-        if archive.comment() != b"HumanGenProc/1" || !(legacy || baked) {
+        let presets =
+            || (13..=32).all(|p| archive.index_for_name(&format!("fat/{p}.bin")).is_some());
+        let valid = match archive.comment() {
+            b"HumanGenProc/1" => {
+                legacy
+                    || (archive.len() == 21
+                        && archive.index_for_name("beard/guides.bin").is_some()
+                        && presets())
+            }
+            b"HumanGenProc/Generated1" => archive.len() == 20 && presets(),
+            _ => false,
+        };
+        if !valid {
             return Err(invalid());
         }
         let mut keys = Vec::new();
@@ -102,5 +111,38 @@ impl<R: Read + Seek> Model<R> {
             archive,
             manifest_headers,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{Cursor, Write};
+    use zip::{ZipWriter, write::SimpleFileOptions};
+
+    fn mounts(revision: &str, last: u8, beard: bool) -> bool {
+        let mut pack = ZipWriter::new(Cursor::new(Vec::new()));
+        pack.set_comment(revision.to_owned());
+        let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
+        for i in 13..=last {
+            pack.start_file(format!("fat/{i}.bin"), opts).unwrap();
+            pack.write_all(b"HGPRCP02").unwrap();
+        }
+        if beard {
+            pack.start_file("beard/guides.bin", opts).unwrap();
+            pack.write_all(b"bank").unwrap();
+        }
+        Model::mount(pack.finish().unwrap()).is_ok()
+    }
+
+    #[test]
+    fn generated_archive_requires_exactly_the_twenty_presets() {
+        let generated = "HumanGenProc/Generated1";
+        assert!(mounts(generated, 32, false));
+        assert!(!mounts(generated, 32, true));
+        assert!(!mounts(generated, 31, false));
+        assert!(!mounts(generated, 31, true));
+        assert!(!mounts("HumanGenProc/1", 32, false));
+        assert!(mounts("HumanGenProc/1", 32, true));
     }
 }

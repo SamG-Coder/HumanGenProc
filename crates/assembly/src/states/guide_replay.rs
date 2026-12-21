@@ -89,39 +89,15 @@ fn replay(
     }
     let mut words = data;
     for region in regions {
-        if !(2..=32).contains(&region.points)
-            || region.anchors.len() != region.weights.len()
-            || region.anchors.len().checked_mul(region.points) != Some(region.positions.len())
-        {
-            return Err("Invalid composition guide layout".into());
-        }
-        let strands = region.positions.chunks_exact(region.points);
-        // Bound each bank once, then pair strands with equally sized rows.
         let rows = words
             .split_off_mut(..region.positions.len())
-            .ok_or("Truncated composition guides")?
-            .chunks_exact_mut(region.points);
-        for (((&ids, &weights), strand), rows) in region
-            .anchors
-            .iter()
-            .zip(&region.weights)
-            .zip(strands)
-            .zip(rows)
-        {
-            let ids = ids.map(|i| i as usize);
-            if ids.iter().any(|&i| i >= rest.len()) {
-                return Err("Guide attachment outside skin".into());
-            }
-            let start = frame(ids.map(|i| blender(rest[i])))?;
-            let triangle = ids.map(|i| blender(triplet(moved[i]).map(f32::from_bits)));
-            let end = frame(triangle)?;
-            let root = blend(triangle, weights);
-            let origin = blender(strand[0]);
-            for (&point, word) in strand.iter().zip(rows) {
-                let delta = sub(blender(point), origin);
-                let local = start.map(|axis| dot(axis, delta));
-                let target = blend(end, local);
-                let predicted = canonical(std::array::from_fn(|i| root[i] + target[i]));
+            .ok_or("Truncated composition guides")?;
+        project(
+            rest,
+            |i| triplet(moved[i]).map(f32::from_bits),
+            region,
+            rows,
+            |word, predicted| {
                 for (field, value) in word.as_chunks_mut::<4>().0.iter_mut().zip(predicted) {
                     let bits = u32::from_le_bytes(*field);
                     let result = if encode {
@@ -131,11 +107,89 @@ fn replay(
                     };
                     *field = result.to_le_bytes();
                 }
-            }
-        }
+            },
+        )?;
     }
     if !words.is_empty() {
         return Err("Trailing composition guides".into());
+    }
+    Ok(())
+}
+
+/// A zero correction leaves the predicted coordinates unchanged. Write
+/// them directly into their final array without allocating a second groom
+/// stream or retaining any bytes from a captured hairstyle.
+pub(super) fn generate(
+    rest: &[Point],
+    moved: &[Point],
+    region: &Hair,
+) -> Result<Vec<Point>, String> {
+    if moved.len() != rest.len()
+        || region.positions.len() != region.radii.len()
+        || !region.radii.iter().all(|&r| r.is_finite() && r >= 0.)
+        || !region.positions.iter().flatten().all(|v| v.abs() < 5.)
+        || !region.weights.iter().all(|w| {
+            w.iter().all(|v| (-1e-5..=1.00001).contains(v))
+                && (w.iter().sum::<f32>() - 1.).abs() <= 1e-5
+        })
+    {
+        return Err("Invalid generated guide bank".into());
+    }
+    let mut positions = vec![[0.; 3]; region.positions.len()];
+    project(
+        rest,
+        |i| moved[i],
+        region,
+        &mut positions,
+        |point, predicted| *point = predicted,
+    )?;
+    if !positions.iter().flatten().all(|v| v.abs() < 5.) {
+        return Err("Invalid generated guide coordinate".into());
+    }
+    Ok(positions)
+}
+
+// Keep attachment math identical for correction encoding, exact decoding
+// and direct procedural projection. Both callers check the skin length.
+fn project<T>(
+    rest: &[Point],
+    moved: impl Fn(usize) -> Point,
+    region: &Hair,
+    rows: &mut [T],
+    write: impl Fn(&mut T, Point),
+) -> Result<(), String> {
+    if !(2..=32).contains(&region.points)
+        || region.anchors.len() != region.weights.len()
+        || region.anchors.len().checked_mul(region.points) != Some(region.positions.len())
+        || rows.len() != region.positions.len()
+    {
+        return Err("Invalid composition guide layout".into());
+    }
+    let strands = region.positions.chunks_exact(region.points);
+    let rows = rows.chunks_exact_mut(region.points);
+    for (((&ids, &weights), strand), rows) in region
+        .anchors
+        .iter()
+        .zip(&region.weights)
+        .zip(strands)
+        .zip(rows)
+    {
+        let ids = ids.map(|i| i as usize);
+        if ids.iter().any(|&i| i >= rest.len()) {
+            return Err("Guide attachment outside skin".into());
+        }
+        let start = frame(ids.map(|i| blender(rest[i])))?;
+        let triangle = ids.map(|i| blender(moved(i)));
+        let end = frame(triangle)?;
+        let root = blend(triangle, weights);
+        let origin = blender(strand[0]);
+        for (&point, word) in strand.iter().zip(rows) {
+            let delta = sub(blender(point), origin);
+            let local = start.map(|axis| dot(axis, delta));
+            let target = blend(end, local);
+            let predicted = canonical(std::array::from_fn(|i| root[i] + target[i]));
+            write(word, predicted);
+        }
     }
     Ok(())
 }
@@ -184,6 +238,30 @@ mod tests {
         assert_eq!(data[1..5], 1u32.to_le_bytes());
         replay(&REST, &bytes(&MOVED), &[guide()], &mut data[1..], false).unwrap();
         assert_eq!(data, original);
+    }
+
+    #[test]
+    fn generated_coordinates_match_decoding_an_all_zero_guide_stream() {
+        let region = guide();
+        let mut zero = vec![0; region.positions.len() * 12];
+        replay(
+            &REST,
+            &bytes(&MOVED),
+            std::slice::from_ref(&region),
+            &mut zero,
+            false,
+        )
+        .unwrap();
+        assert_eq!(bytes(&generate(&REST, &MOVED, &region).unwrap()), zero);
+        let mut bad = region.clone();
+        bad.weights[0][0] += 0.1;
+        assert!(generate(&REST, &MOVED, &bad).is_err());
+        let mut bad = region.clone();
+        bad.positions[1][0] = f32::NAN;
+        assert!(generate(&REST, &MOVED, &bad).is_err());
+        let mut bad = region;
+        bad.radii.pop();
+        assert!(generate(&REST, &MOVED, &bad).is_err());
     }
 
     #[test]

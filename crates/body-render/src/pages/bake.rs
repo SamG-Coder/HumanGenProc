@@ -9,6 +9,8 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use wgpu::{self as gpu, util::DeviceExt};
 
+#[cfg(feature = "generated")]
+mod generated;
 mod shader;
 #[cfg(not(target_arch = "wasm32"))]
 mod writer;
@@ -36,6 +38,9 @@ const SHADER_VIEWPORT: &str = "8bc346006c590343847e71013f88393a7cd998768d4ae50f0
 const CALIBRATED_FULL: &str = "746776dac8f2b1d19aeb7c2814b2db33e14af258252b819ced03475436e227c0";
 const CALIBRATED_VIEWPORT: &str =
     "aaa643caed2d27edeeebf07aec576bbbef5dbf5abc6026edcb14d6049440ac64";
+
+const FITTED_FULL: &str = "41db0384122479a99a953c2189e9d5a519401cc2e3ae09c83da128e4cac20daf";
+const FITTED_VIEWPORT: &str = "5ada6ff1596e025b2bb118857222012ee96d9f76b455545d592659e9294c56b9";
 
 fn name(lod: Lod) -> &'static str {
     match lod {
@@ -103,6 +108,8 @@ struct Document {
     editable: Vec<fields::Corrections>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     frames: Vec<shader::Frame>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    scalp: Vec<f32>,
 }
 
 /// A checked description of a specific source detail level. Callers pin the
@@ -110,14 +117,31 @@ struct Document {
 pub struct BakeManifest(Document);
 
 impl BakeManifest {
+    pub(crate) fn scalp(&self) -> Result<Option<human_procedural::scalp::Scalp>, String> {
+        if self.0.scalp.is_empty() {
+            return Ok(None);
+        }
+        if self.0.version != PROCEDURAL_VERSION {
+            return Err("Unexpected scalp registration in legacy manifest".into());
+        }
+        human_procedural::scalp::Scalp::from_coefficients(&self.0.scalp).map(Some)
+    }
+
     pub fn verified(raw: &str, lod: Lod) -> Result<Self, String> {
         let allowed = match lod {
-            Lod::Full => [FULL_SHA256, REFERENCE_FULL, SHADER_FULL, CALIBRATED_FULL],
+            Lod::Full => [
+                FULL_SHA256,
+                REFERENCE_FULL,
+                SHADER_FULL,
+                CALIBRATED_FULL,
+                FITTED_FULL,
+            ],
             Lod::Viewport => [
                 VIEWPORT_SHA256,
                 REFERENCE_VIEWPORT,
                 SHADER_VIEWPORT,
                 CALIBRATED_VIEWPORT,
+                FITTED_VIEWPORT,
             ],
         };
         let digest = format!("{:x}", Sha256::digest(raw.as_bytes()));
@@ -216,7 +240,9 @@ impl BakeManifest {
         if remaining != [0; 25] || inventory.geometry_bytes <= static_bytes {
             return Err("Incomplete static geometry".into());
         }
-        Ok(Self(doc))
+        let manifest = Self(doc);
+        manifest.scalp()?;
+        Ok(manifest)
     }
 
     pub(crate) fn take_edits(&mut self) -> Vec<fields::Corrections> {

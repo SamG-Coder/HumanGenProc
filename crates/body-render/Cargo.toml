@@ -4,7 +4,11 @@ version = "0.1.0"
 edition = "2024"
 license = "MIT"
 
+[features]
+generated = []
+
 [dependencies]
+human-procedural = { path = "../procedural" }
 human-skin = { path = "../skin" }
 human-assembly = { path = "../assembly" }
 glam = "0.30"

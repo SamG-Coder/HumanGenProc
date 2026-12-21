@@ -103,7 +103,7 @@ fn pore(p: Point) -> f32 {
     best.sqrt()
 }
 
-fn fields(p: Point) -> [f32; 5] {
+pub(super) fn fields(p: Point) -> [f32; 5] {
     [
         fbm(p, 0.059, 4, 0.59),
         fbm(p, 2.3, 3, 0.58),

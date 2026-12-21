@@ -1,15 +1,70 @@
 //! Mutable surfaces and groom. Fixed anatomy exists only in device buffers.
 use crate::design::Groom;
-use human_assembly::{Assembly, Hair, states::Presets};
+use human_assembly::{
+    Assembly, Hair,
+    states::{Composition, Presets},
+};
 use human_body_render::Renderer;
 use human_life::{beard, hair, height};
 
 pub(super) struct Body {
     renderer: Renderer,
     presets: Presets,
-    beard_pack: Vec<u8>,
+    beard: BeardSource,
     guides: Vec<Hair>,
     applied: Vec<Region>,
+}
+
+pub(super) enum BeardSource {
+    Captured(Vec<u8>),
+    #[cfg(feature = "generated")]
+    Generated(human_procedural::groom::Beard),
+}
+
+impl BeardSource {
+    #[cfg(feature = "generated")]
+    fn skin(body: &Assembly) -> Result<&human_assembly::Mesh, String> {
+        body.meshes
+            .get(1652)
+            .filter(|mesh| mesh.layer.starts_with("T09 "))
+            .ok_or_else(|| "Missing T09 skin for the generated groom".into())
+    }
+
+    #[cfg(feature = "generated")]
+    pub(super) fn generate(body: &mut Assembly) -> Result<Self, String> {
+        if !body.hair.is_empty() {
+            return Err("Expected a guide-free rest body".into());
+        }
+        let skin = Self::skin(body)?;
+        let hair = human_procedural::groom::rest(skin)?;
+        let beard = human_procedural::groom::Beard::new(skin)?;
+        body.hair = hair;
+        Ok(Self::Generated(beard))
+    }
+
+    // Both cold entry and later edits pose the beard from the same rest banks.
+    // The renderer receives dormant banks until the design enables the beard.
+    pub(super) fn stage<'a>(
+        &self,
+        presets: &'a mut Presets,
+        key: &str,
+        changes: Composition,
+    ) -> Result<(&'a Assembly, Vec<Hair>), String> {
+        match self {
+            Self::Captured(pack) => presets.stage_composition(key, changes, pack),
+            #[cfg(feature = "generated")]
+            Self::Generated(prepared) => {
+                if !key.is_empty() && !matches!(changes, Composition::Surface(_)) {
+                    return Err(
+                        "Expected a surface-only composition for the generated groom".into(),
+                    );
+                }
+                let (patch, mut guides) = presets.stage_composition(key, changes, &[])?;
+                prepared.activate(Self::skin(patch)?, &mut guides)?;
+                Ok((patch, guides))
+            }
+        }
+    }
 }
 
 #[derive(Clone, Copy, Default)]
@@ -31,13 +86,13 @@ impl Body {
     pub(super) fn new(
         renderer: Renderer,
         presets: Presets,
-        beard_pack: Vec<u8>,
+        beard: BeardSource,
         guides: Vec<Hair>,
     ) -> Self {
         Self {
             renderer,
             presets,
-            beard_pack,
+            beard,
             applied: vec![Region::default(); guides.len()],
             guides,
         }
@@ -52,12 +107,17 @@ impl Body {
     pub(super) fn preset<T>(
         &mut self,
         key: &str,
-        changes: human_assembly::states::Composition,
+        changes: Composition,
         prepare: impl FnOnce(f64) -> Result<(T, Groom), String>,
     ) -> Result<(T, GroomReport), String> {
-        let (patch, mut guides) = self
-            .presets
-            .stage_composition(key, changes, &self.beard_pack)?;
+        let (patch, mut guides) = match self.beard.stage(&mut self.presets, key, changes) {
+            Ok(staged) => staged,
+            Err(error) => {
+                // Activation can fail after staging has installed the posed surfaces.
+                self.presets.release();
+                return Err(error);
+            }
+        };
         let mut applied = vec![Region::default(); guides.len()];
         let result = prepare(maximum_beard(&guides)).and_then(|(candidate, groom)| {
             let report = if groom.enabled || groom.trimmed() != 0 {

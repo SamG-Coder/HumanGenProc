@@ -181,6 +181,10 @@ pub fn bake_with_fields(
             sampled_tissues: !procedural,
         },
         chunks: writer.chunks,
+        scalp: source
+            .and_then(|s| s.scalp.as_ref())
+            .map(|s| s.coefficients())
+            .unwrap_or_default(),
         frames: source.map(|s| s.frames.clone()).unwrap_or_default(),
         editable: source.map(|s| s.editable.clone()).unwrap_or_default(),
     };

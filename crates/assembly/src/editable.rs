@@ -11,16 +11,37 @@ use bytemuck::cast_slice;
 use sha2::{Digest, Sha256};
 use std::io::{Read, Write};
 
+mod bare;
 mod drivers;
 mod generate;
 mod groom;
 mod texture;
+
+#[cfg(target_arch = "wasm32")]
+pub use bare::decode_bare_browser;
+pub use bare::{decode_bare, encode_bare, is_bare};
 
 /// Principal axes may point either way. The native baker uses this low
 /// frequency muscle shader to choose their orientation from reference points.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn tissue_grain(point: [f32; 3]) -> f32 {
     texture::fbm(point, 0.36, 5, 0.59)
+}
+
+/// Evaluate the five texture factors at a finite material point in millimetres.
+pub fn skin_texture(p: [f32; 3]) -> [f32; 5] {
+    texture::fields(p)
+}
+
+/// Generate response, lag and orbital mask from rest geometry in Blender mm.
+/// Supply the right and left eye centres, and each vertex's vascular sample
+/// position with its diffused arm and head weights.
+pub fn predict_skin_drivers(
+    points: &[[f32; 3]],
+    centres: [[f32; 3]; 2],
+    vascular: &[([f32; 3], [f32; 2])],
+) -> Result<Vec<[f32; 3]>, String> {
+    drivers::predict(points, centres, vascular)
 }
 
 const LEGACY_RECIPE: &[u8; 8] = b"HGPEDR01";
@@ -200,11 +221,15 @@ fn has_driver_corrections(header: &[u8]) -> Result<bool, String> {
 /// Encode a verified original rest capture in place. Discard on error.
 pub fn encode_recipe(bytes: &mut [u8]) -> Result<(), String> {
     groom::transform(bytes, true)?;
-    generate::transform(bytes, true)?;
-    texture::transform(bytes, true)?;
-    transform_drivers(bytes, true)?;
+    encode_surfaces(bytes)?;
     bytes[..8].copy_from_slice(RECIPE);
     Ok(())
+}
+
+fn encode_surfaces(bytes: &mut [u8]) -> Result<(), String> {
+    generate::transform(bytes, true)?;
+    texture::transform(bytes, true)?;
+    transform_drivers(bytes, true)
 }
 
 /// Restore the original stream in place, accepting previous bakes as well.
@@ -217,16 +242,21 @@ pub fn restore(bytes: &mut [u8]) -> Result<(), String> {
         return Ok(());
     }
     let has_groom = bytes.starts_with(RECIPE);
-    if has_driver_corrections(&bytes[..8])? {
-        transform_drivers(bytes, false)?;
-    }
-    bytes[..8].copy_from_slice(MAGIC);
-    texture::transform(bytes, false)?;
-    generate::transform(bytes, false)?;
+    let drivers = has_driver_corrections(&bytes[..8])?;
+    restore_surfaces(bytes, drivers)?;
     if has_groom {
         groom::transform(bytes, false)?;
     }
     Ok(())
+}
+
+fn restore_surfaces(bytes: &mut [u8], drivers: bool) -> Result<(), String> {
+    if drivers {
+        transform_drivers(bytes, false)?;
+    }
+    bytes[..8].copy_from_slice(MAGIC);
+    texture::transform(bytes, false)?;
+    generate::transform(bytes, false)
 }
 
 /// Bake from the original verified rest assembly, before any activation,
@@ -246,9 +276,7 @@ pub fn skin_controls(body: &Assembly) -> Result<Vec<u8>, String> {
     // regeneration of the fat ramp, pores and all noise samples.
     let mut raw = Vec::with_capacity(SIZE);
     bake(body, &mut raw)?;
-    generate::transform(&mut raw, true)?;
-    texture::transform(&mut raw, true)?;
-    transform_drivers(&mut raw, true)?;
+    encode_surfaces(&mut raw)?;
     Ok(raw[texture::START..texture::START + SKIN_CONTROL_BYTES].to_vec())
 }
 
@@ -377,7 +405,7 @@ pub fn load(input: impl Read) -> Result<Assembly, String> {
         source: input,
         digest: Sha256::new(),
     };
-    let body = parse(&mut reader)?;
+    let body = parse::<true>(&mut reader)?;
     check_digest(reader.digest)?;
     Ok(body)
 }
@@ -389,10 +417,12 @@ pub async fn load_browser(bytes: &[u8]) -> Result<Assembly, String> {
     if bytes.len() != SIZE || crate::browser_digest(bytes).await? != SHA256 {
         return Err("Unrecognised editable body digest".into());
     }
-    parse(bytes)
+    parse::<true>(bytes)
 }
 
-fn parse(source: impl Read) -> Result<Assembly, String> {
+// Only the verified bare decoder supplies a stream with the guide span
+// removed. Keep the complete, digest-checked inventory for both formats.
+fn parse<const WITH_GUIDES: bool>(source: impl Read) -> Result<Assembly, String> {
     let mut s = Input { source };
     let mut magic = [0; 8];
     s.read(&mut magic)?;
@@ -422,16 +452,18 @@ fn parse(source: impl Read) -> Result<Assembly, String> {
         });
     }
     let mut hair = Vec::with_capacity(banks.len());
-    for g in banks {
-        let count = g.strands * g.points;
-        hair.push(Hair {
-            name: g.name,
-            points: g.points,
-            positions: s.words(count)?,
-            radii: s.words(count)?,
-            anchors: s.words(g.strands)?,
-            weights: s.words(g.strands)?,
-        });
+    if WITH_GUIDES {
+        for g in banks {
+            let count = g.strands * g.points;
+            hair.push(Hair {
+                name: g.name,
+                points: g.points,
+                positions: s.words(count)?,
+                radii: s.words(count)?,
+                anchors: s.words(g.strands)?,
+                weights: s.words(g.strands)?,
+            });
+        }
     }
     let skin_attributes = Some(s.bytes(SKIN_BYTES)?.into());
     let tissue_attributes = Some(s.bytes(TISSUE_BYTES)?);

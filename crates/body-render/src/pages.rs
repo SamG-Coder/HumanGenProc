@@ -149,6 +149,7 @@ impl Batch {
 #[derive(Default)]
 pub(crate) struct Display {
     pub edits: Vec<Corrections>,
+    pub scalp: Option<human_procedural::scalp::Scalp>,
     contacts: Vec<contact::Contact>,
     skin: human_skin::PaletteCache,
 }
@@ -163,6 +164,7 @@ impl Display {
         Ok(Self {
             edits,
             contacts,
+            scalp: None,
             skin: Default::default(),
         })
     }
@@ -236,7 +238,7 @@ fn build_groomed_pages(
         body,
         &names,
         resident.is_some(),
-        Shading::for_state(body, &display.edits)?.with_contacts(&display.contacts),
+        Shading::for_state(body, &display.edits)?.with_display(display),
         &display.skin,
         |bit, transparent, part| {
             pages.push(part.upload(device, bit, transparent));
@@ -344,6 +346,20 @@ fn surfaces(
                     mesh,
                     &body.meshes[1652].vertices,
                 )?);
+            }
+            // Deform the editable layers after the contact correction. This same
+            // field is used for their static neighbours during the native bake.
+            // The bone layers and the independently registered brain never enter it.
+            if let Some(scalp) = shading.scalp
+                && matches!(name.split_once(' '), Some(("T02" | "T09", _)))
+            {
+                for (i, &original) in mesh.vertices.iter().enumerate() {
+                    let position = fields.fitted.as_ref().map_or(original, |p| p[i]);
+                    let mapped = scalp.map(position);
+                    if mapped != position {
+                        fields.fitted.get_or_insert_with(|| mesh.vertices.clone())[i] = mapped;
+                    }
+                }
             }
             let eyes = ocular::colours(mesh, fields.opacity);
             let palette = if name.starts_with("T09") {

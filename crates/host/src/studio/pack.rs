@@ -2,7 +2,7 @@
 //! handed to the GPU at a time. No application-level cache of raw
 //! assembly data, render surfaces or previously applied compositions.
 use super::{dom::window, progress};
-use crate::body::Body;
+use crate::body::{BeardSource, Body};
 use futures_util::{
     future::try_join,
     stream::{self, Peekable, Stream, StreamExt},
@@ -128,6 +128,13 @@ pub(super) async fn changes(
     .await?;
     let encoded = data.to_vec();
     drop(data);
+    #[cfg(feature = "generated")]
+    if let Some(payload) = encoded.strip_prefix(states::SURFACE_RECIPE_MAGIC) {
+        return Ok(states::Composition::Surface(human_capture_codec::decode(
+            payload,
+            states::SURFACE_RECIPE_BYTES,
+        )?));
+    }
     if let Some(payload) = encoded.strip_prefix(states::RECIPE_MAGIC) {
         Ok(states::Composition::Generated(human_capture_codec::decode(
             payload, size,
@@ -137,6 +144,73 @@ pub(super) async fn changes(
             &encoded, size,
         )?))
     }
+}
+
+async fn editable_body(
+    signal: &AbortSignal,
+    key: &str,
+) -> Result<(states::Presets, BeardSource, states::Composition), String> {
+    let mut edit = binary(signal, "bake/edit.bin", editable::SIZE).await?;
+    #[cfg(feature = "generated")]
+    if editable::is_bare(&edit) {
+        let mut body = editable::decode_bare_browser(&mut edit).await?;
+        drop(edit);
+        check(signal)?;
+        let beard = BeardSource::generate(&mut body)?;
+        let presets = states::Presets::from_editable(body)?;
+        return Ok((presets, beard, changes(signal, key).await?));
+    }
+    editable::restore(&mut edit)?;
+    let body = editable::load_browser(&edit).await?;
+    drop(edit);
+    check(signal)?;
+    let presets = states::Presets::from_editable(body)?;
+    let (beard, delta) = try_join(
+        binary(signal, "beard/guides.bin", beard::SIZE),
+        changes(signal, key),
+    )
+    .await?;
+    Ok((presets, BeardSource::Captured(beard), delta))
+}
+
+enum Source {
+    Network,
+    #[cfg(feature = "generated")]
+    Generated,
+}
+
+struct Upload {
+    first: usize,
+    bytes: usize,
+    source: Source,
+}
+
+// Collapse a generated layer into one synchronous operation. Count every
+// replaced chunk for progress, but never put its path into the fetch queue.
+fn uploads(manifest: &BakeManifest, beard: &BeardSource) -> Result<Vec<Upload>, String> {
+    let mut steps = Vec::with_capacity(manifest.count());
+    let mut first = 0;
+    while first < manifest.count() {
+        let (count, source) = match beard {
+            BeardSource::Captured(_) => (1, Source::Network),
+            #[cfg(feature = "generated")]
+            BeardSource::Generated(_) => match manifest.generated_count(first) {
+                0 => (1, Source::Network),
+                n => (n, Source::Generated),
+            },
+        };
+        if count > manifest.count() - first {
+            return Err("Generated layer exceeds the verified manifest".into());
+        }
+        let bytes = (first..first + count).map(|i| manifest.size(i)).sum();
+        steps.push(Upload {
+            first,
+            bytes,
+            source,
+        });
+        first += count;
+    }
+    Ok(steps)
 }
 
 pub(super) async fn open(
@@ -159,28 +233,20 @@ pub(super) async fn open(
         lod,
     )?;
     let inventory = manifest.inventory();
-    let sizes: Vec<_> = (0..manifest.count()).map(|i| manifest.size(i)).collect();
     progress("Loading skin, body composition and hair", 0.1);
-    let mut edit = binary(signal, "bake/edit.bin", editable::SIZE).await?;
-    editable::restore(&mut edit)?;
-    let body = editable::load_browser(&edit).await?;
-    check(signal)?;
-    let mut presets = states::Presets::from_editable(body)?;
-    drop(edit);
-    let (beard, delta) = try_join(
-        binary(signal, "beard/guides.bin", beard::SIZE),
-        changes(signal, key),
-    )
-    .await?;
-    let (sparse, guides) = presets.stage_composition(key, delta, &beard)?;
+    let (mut presets, beard, delta) = editable_body(signal, key).await?;
+    let steps = uploads(&manifest, &beard)?;
+    let (sparse, guides) = beard.stage(&mut presets, key, delta)?;
     progress("Preparing the WebGPU viewport", 0.25);
-    let total = sizes.iter().sum::<usize>();
+    let total = steps.iter().map(|step| step.bytes).sum::<usize>();
     let mut uploaded = 0;
-    let pages = stream::iter(sizes.into_iter().enumerate())
-        .map(|(i, size)| async move {
-            let path = format!("bake/{detail}-{i:03}.bin");
-            let data = fetch(signal, &path, size + human_capture_codec::OVERHEAD).await;
-            (i, size, data)
+    let network = steps
+        .iter()
+        .filter(|step| matches!(step.source, Source::Network));
+    let pages = stream::iter(network)
+        .map(|step| async move {
+            let path = format!("bake/{detail}-{:03}.bin", step.first);
+            fetch(signal, &path, step.bytes + human_capture_codec::OVERHEAD).await
         })
         .buffered(2)
         .peekable();
@@ -191,12 +257,20 @@ pub(super) async fn open(
     )
     .await?;
     presets.release();
-    while let Some((i, size, encoded)) = pages.next().await {
+    for step in &steps {
         check(signal)?;
-        let data = decode(encoded?, size)?;
-        prefetch_during(pages.as_mut(), renderer.upload_baked(i, &data)).await?;
-        check(signal)?;
-        uploaded += size;
+        match step.source {
+            Source::Network => {
+                let encoded = pages.next().await.ok_or("Missing static chunk")??;
+                check(signal)?;
+                let data = decode(encoded, step.bytes)?;
+                prefetch_during(pages.as_mut(), renderer.upload_baked(step.first, &data)).await?;
+                check(signal)?;
+            }
+            #[cfg(feature = "generated")]
+            Source::Generated => renderer.generate_baked(step.first)?,
+        }
+        uploaded += step.bytes;
         progress(
             "Loading anatomical layers",
             0.3 + 0.68 * uploaded as f64 / total as f64,
