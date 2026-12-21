@@ -1,9 +1,9 @@
 //! GLB of the public PSN511 rest axes. No assembly buffers or active pose are used.
+use human_assembly::EXPORT_AXES;
 use serde::Serialize;
 use serde_json::{Serializer, Value, json, ser::Formatter};
 use std::{collections::BTreeMap, io};
 
-const EXPORT_AXES: &str = include_str!(concat!(env!("OUT_DIR"), "/rig-export.csv"));
 #[cfg(test)]
 const ARCHIVE: &str = include_str!("../../../research/reference/PSN511-motion/checks/nodes.csv");
 const AXES: usize = 486;

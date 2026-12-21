@@ -8,7 +8,7 @@ This is a fixed reference. Studio settings have no effect. The file contains no 
 
 ## Reproduction
 
-The [Rust exporter](../crates/host/src/rig_export.rs) reads the checked-in CSV at compile time. The browser creates the GLB locally from this archive. The tests reopen the binary, compare all 486 axes with the archived records and check the exact digest of the original browser export.
+The [build script](../crates/assembly/build.rs) keeps the axis names, kinds, parents and coordinates from the checked-in CSV. It drops the unused region labels and notes. The browser [creates the GLB](../crates/host/src/rig_export.rs) locally from these records. The [download audit](../scripts/zero_download.py) counts the retained CSV as embedded model data. The tests reopen the binary, compare all 486 axes with the archived records and check the exact digest of the original browser export.
 
 ~~~sh
 cargo test --locked -p human-host --lib rig_export

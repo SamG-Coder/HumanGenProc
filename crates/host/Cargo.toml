@@ -43,6 +43,9 @@ wasm-bindgen-futures = "0.4"
 pollster = "1"
 png = "0.18"
 
+[dev-dependencies]
+human-assembly = { path = "../assembly" }
+
 [[bin]]
 name = "audit-chin"
 path = "src/bin/audit.rs"
