@@ -475,8 +475,9 @@ fn install_web(root: &Path, generated: bool) -> Result<()> {
     if !source.is_file() {
         return Err("Build human-studio-server alongside the baker first".into());
     }
-    const FILES: [&str; 7] = [
+    const FILES: [&str; 8] = [
         "LICENSE",
+        "THIRD_PARTY_NOTICES.txt",
         "apps/web/index.html",
         "apps/web/assembly.css",
         "apps/web/export.css",

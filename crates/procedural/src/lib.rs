@@ -3,16 +3,20 @@
 //! Geometry uses the same metre units and right-handed axes as human-assembly.
 
 pub mod adipose;
+pub mod band;
 pub mod bone;
 pub mod brows;
 pub mod bulbar;
 pub mod clavicle;
 pub mod cranial;
+pub mod decimate;
 pub mod dermis;
 pub mod fibula;
+pub mod field_math;
 pub mod forefoot;
 pub mod groom;
 pub mod hair;
+pub mod isosurface;
 pub mod lining;
 pub mod patella;
 pub mod radius;
@@ -21,6 +25,7 @@ pub mod sampling;
 pub mod scalp;
 pub mod sternum;
 pub mod tarsals;
+pub mod voxel;
 
 #[derive(Clone, Debug)]
 pub struct Surface {
