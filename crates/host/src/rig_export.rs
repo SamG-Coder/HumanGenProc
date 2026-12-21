@@ -3,6 +3,8 @@ use serde::Serialize;
 use serde_json::{Serializer, Value, json, ser::Formatter};
 use std::{collections::BTreeMap, io};
 
+const EXPORT_AXES: &str = include_str!(concat!(env!("OUT_DIR"), "/rig-export.csv"));
+#[cfg(test)]
 const ARCHIVE: &str = include_str!("../../../research/reference/PSN511-motion/checks/nodes.csv");
 const AXES: usize = 486;
 
@@ -32,9 +34,8 @@ fn read_axes(archive: &str) -> Result<Vec<Axis<'_>>, &'static str> {
     let mut names = BTreeMap::<&str, usize>::new();
     let mut axes: Vec<Axis> = Vec::with_capacity(AXES);
     for (i, row) in archive.lines().skip(1).enumerate() {
-        // Only the trailing note can contain quoted commas in this archive.
-        let fields: Vec<_> = row.splitn(11, ',').collect();
-        let [name, kind, parent, _, x, y, z, u, v, w, _] = fields[..] else {
+        let fields: Vec<_> = row.split(',').collect();
+        let [name, kind, parent, x, y, z, u, v, w] = fields[..] else {
             return Err("Invalid archived axis");
         };
         // The sole root comes first, and each parent precedes its children.
@@ -64,7 +65,7 @@ fn read_axes(archive: &str) -> Result<Vec<Axis<'_>>, &'static str> {
 }
 
 pub(crate) fn glb() -> Result<Vec<u8>, &'static str> {
-    let axes = read_axes(ARCHIVE)?;
+    let axes = read_axes(EXPORT_AXES)?;
     let mut nodes = Vec::with_capacity(AXES + 1);
     let mut positions = Vec::new();
     let mut joints = Vec::new();
@@ -175,6 +176,17 @@ mod tests {
     use sha2::{Digest, Sha256};
 
     #[test]
+    fn export_preserves_archived_hierarchy_and_coordinates_verbatim() {
+        assert_eq!(EXPORT_AXES.lines().count(), AXES + 1);
+        assert_eq!(ARCHIVE.lines().count(), AXES + 1);
+        for (record, original) in EXPORT_AXES.lines().zip(ARCHIVE.lines()) {
+            let fields: Vec<_> = original.splitn(11, ',').collect();
+            let expected = [&fields[0..3], &fields[4..10]].concat();
+            assert_eq!(record.split(',').collect::<Vec<_>>(), expected);
+        }
+    }
+
+    #[test]
     fn matches_original_browser_glb_byte_for_byte() {
         // exportRig() from c93e9c4, including attribution, spaces and signed binary zeros.
         let bytes = glb().unwrap();
@@ -256,7 +268,7 @@ mod tests {
 
     #[test]
     fn rejects_bad_parents_and_invalid_coordinates() {
-        assert!(read_axes(&ARCHIVE.replacen(",M | Pelvis,", ",unknown,", 1)).is_err());
-        assert!(read_axes(&ARCHIVE.replacen("0.483818", "NaN", 1)).is_err());
+        assert!(read_axes(&EXPORT_AXES.replacen(",M | Pelvis,", ",unknown,", 1)).is_err());
+        assert!(read_axes(&EXPORT_AXES.replacen("0.483818", "NaN", 1)).is_err());
     }
 }

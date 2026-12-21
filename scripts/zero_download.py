@@ -4,6 +4,7 @@ Counts encoded HTTP response bodies, excluding headers. The shell checks flag kn
 tables, common embedded payloads and size regressions. They cannot prove that all
 possible encodings of model data are absent. Inspect changes to the generator too.
 """
+import csv
 import hashlib
 import json
 import re
@@ -26,8 +27,8 @@ SHELL = {
     "/pkg/human_host.js": ("text/javascript", 160 * 1024),
     WASM: ("application/wasm", 2 * 1024 * 1024),
 }
-TABLES = ("research/reference/PSN511-motion/checks/nodes.csv", "research/hair.csv",
-          "crates/assembly/src/states.json")
+RIG = "research/reference/PSN511-motion/checks/nodes.csv"
+TABLES = (RIG, "research/hair.csv", "crates/assembly/src/states.json")
 MANIFEST = "/local/bake/full.json"
 EDIT = "/local/bake/edit.bin"
 BEARD = "/local/beard/guides.bin"
@@ -107,8 +108,14 @@ def embedded_tables(body):
     hits = {}
     for name in TABLES:
         source = (ROOT / name).read_bytes().replace(b"\r\n", b"\n")
-        count = sum(body.count(data) * len(data)
-                    for data in {source, source.replace(b"\n", b"\r\n")})
+        tables = {source}
+        if name == RIG:
+            # The offline GLB export retains the hierarchy and coordinates
+            # in plain CSV. Attribute those bytes to the original rig too.
+            rows = csv.reader(source.decode("utf-8").splitlines())
+            tables.add("".join(",".join(row[:3] + row[4:10]) + "\n" for row in rows).encode())
+        count = sum(body.count(data) * len(data) for table in tables
+                    for data in {table, table.replace(b"\n", b"\r\n")})
         if count:
             hits[name] = count
     return hits

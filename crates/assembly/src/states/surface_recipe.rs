@@ -3,8 +3,8 @@
 //! prefix only, before any procedural guide positions are computed.
 
 use super::{
-    Assembly, GroomInput, PRESET_IDS, Positions, SKIN, SURFACE_RECIPE_BYTES, decode_verified,
-    recipe_percent, surface_replay, table,
+    Assembly, GroomInput, PRESET_IDS, Positions, SKIN, SURFACE_RECIPE_BYTES, composition,
+    decode_verified, recipe_percent, surface_replay,
 };
 use sha2::{Digest, Sha256};
 
@@ -39,10 +39,7 @@ pub(super) fn decode(
     recipe: &mut [u8],
 ) -> Result<(&'static str, Positions), String> {
     let percent = recipe_percent(key)?;
-    let (&key, entry) = table()
-        .get_key_value(key)
-        .filter(|(_, e)| e.meshes == PRESET_IDS && e.bytes == SURFACE_RECIPE_BYTES + 1_433_542 * 12)
-        .ok_or("Unknown four-surface composition")?;
+    let (key, entry) = composition(key).ok_or("Unknown four-surface composition")?;
     if recipe.len() != SURFACE_RECIPE_BYTES
         || body.state_key().is_some()
         || body.quality_applied
@@ -62,7 +59,7 @@ pub(super) fn decode(
     if format!("{:x}", Sha256::digest(&*recipe)) != PINS[usize::from(percent - 13)] {
         return Err("Unrecognised composition surfaces".into());
     }
-    let positions = decode_verified(body, entry, recipe, GroomInput::ProjectRest)?;
+    let positions = decode_verified(body, &entry, recipe, GroomInput::ProjectRest)?;
     Ok((key, positions))
 }
 

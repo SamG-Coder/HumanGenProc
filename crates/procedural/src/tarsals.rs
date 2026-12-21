@@ -137,12 +137,16 @@ impl<const N: usize> Waves<N> {
         Self { directions, phases }
     }
 
-    fn at(&self, q: DVec3) -> f64 {
-        self.directions
-            .iter()
-            .zip(&self.phases)
-            .map(|(d, p)| (q.dot(*d) + p).sin())
-            .sum()
+    // Evaluate one direction over neighboring points at a time. This keeps
+    // sine arguments local while retaining each point's exact summation order.
+    fn fill(&self, points: &[DVec3], out: &mut [f64]) {
+        debug_assert_eq!(points.len(), out.len());
+        out.fill(-0.);
+        for (&direction, &phase) in self.directions.iter().zip(&self.phases) {
+            for (point, value) in points.iter().zip(out.iter_mut()) {
+                *value += (point.dot(direction) + phase).sin();
+            }
+        }
     }
 }
 
@@ -152,6 +156,7 @@ fn remodel(
     sign: i32,
     rings: &Rings,
     vertices: &[Vec3],
+    relief: &[(f64, f64)],
     normals: &[DVec3],
 ) -> Vec<[f32; 3]> {
     let mut rng = Rng::seed((511 + name.bytes().map(i32::from).sum::<i32>() + sign) as u64);
@@ -162,16 +167,17 @@ fn remodel(
         )
     });
     let mut q: Vec<_> = vertices.iter().map(|v| v.as_dvec3()).collect();
-    let (mut disp, mut free): (Vec<f64>, Vec<f64>) = q
-        .iter()
-        .map(|&p| {
-            let (mut d, f) = relief::relief(bone, p);
-            for (wave, amp) in &waves {
-                d += f * amp * wave.at(p) / 2.24;
-            }
-            (d * ((p.z - 0.28) / 4.).clamp(0., 1.), f)
-        })
-        .unzip();
+    let (mut disp, mut free): (Vec<f64>, Vec<f64>) = relief.iter().copied().unzip();
+    let mut values = vec![0.; q.len()];
+    for (wave, amp) in &waves {
+        wave.fill(&q, &mut values);
+        for ((d, f), wave_value) in disp.iter_mut().zip(&free).zip(&values) {
+            *d += f * amp * wave_value / 2.24;
+        }
+    }
+    for (d, p) in disp.iter_mut().zip(&q) {
+        *d *= ((p.z - 0.28) / 4.).clamp(0., 1.);
+    }
     rings.relax(&mut disp, 2);
     let navicular = bone == Bone::Navicular;
     let scale = if navicular { 0.56 } else { 1. };
@@ -185,10 +191,11 @@ fn remodel(
 
     let mut rng = Rng::seed((174 + sign + name.len() as i32) as u64);
     let grain = Waves::<12>::new(&mut rng, std::f64::consts::PI * 0.96, true);
+    grain.fill(&q, &mut values);
     q.into_iter()
         .enumerate()
         .map(|(i, mut p)| {
-            let g = grain.at(p) / 2.45;
+            let g = values[i] / 2.45;
             let pits = (g - 0.89).clamp(0., 1.);
             let amount = free[i] * if navicular { 0.52 } else { 1. };
             p += normals[i] * (amount * (-0.24 * pits + 0.043 * g));
@@ -212,8 +219,13 @@ pub fn generate() -> Vec<(String, Surface)> {
         rings.smooth(&mut positions);
         let mut normals = normals(&positions, &faces);
         rings.relax(&mut normals, 7);
+        // Both sides share the same smoothed surface before seeded remodeling.
+        let relief: Vec<_> = positions
+            .iter()
+            .map(|p| relief::relief(bone, p.as_dvec3()))
+            .collect();
         for (sign, side) in [(1, "left"), (-1, "right")] {
-            let vertices = remodel(bone, name, sign, &rings, &positions, &normals);
+            let vertices = remodel(bone, name, sign, &rings, &positions, &relief, &normals);
             let triangles = faces
                 .iter()
                 .flat_map(|&[a, b, c, d]| {

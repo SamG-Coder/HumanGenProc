@@ -6,22 +6,12 @@ use gpu::util::DeviceExt;
 use human_assembly::Hair;
 use std::collections::BTreeMap;
 
-const POOLS: &str = include_str!("../../../../research/hair.csv");
 const MAX_RADIUS_M: f32 = 0.00025;
 pub(super) const CHUNK_GUIDES: usize = 4096;
 
 fn pigment(name: &str) -> Result<f32, String> {
-    // The reviewed registry has unquoted region names and melanin in column seven.
-    POOLS
-        .lines()
-        .skip(1)
-        .find_map(|line| {
-            let mut cells = line.split(',');
-            if cells.next()? != name {
-                return None;
-            }
-            cells.nth(5)?.parse::<f32>().ok()
-        })
+    human_procedural::hair::melanin(name)
+        .or_else(|| human_procedural::brows::melanin(name))
         .filter(|x| (0.0..=1.0).contains(x))
         .ok_or_else(|| format!("Missing hair pigment for {name}"))
 }
@@ -366,6 +356,24 @@ mod tests {
             let decoded = (f32::from(coarse) - 1. + f32::from(fine) / 255.) * MAX_RADIUS_M / 126.;
             assert!(coarse > 0 && (decoded - r).abs() < 4e-9);
         }
+    }
+
+    #[test]
+    fn every_groom_pigment_matches_the_reviewed_registry() {
+        let mut names = std::collections::BTreeSet::new();
+        let table = include_str!("../../../../research/hair.csv");
+        for row in table.lines().skip(1) {
+            let mut cells = row.split(',');
+            let name = cells.next().unwrap();
+            assert!(names.insert(name));
+            let expected = cells.nth(5).unwrap().parse::<f32>().unwrap();
+            assert_eq!(
+                pigment(name).unwrap().to_bits(),
+                expected.to_bits(),
+                "{name}"
+            );
+        }
+        assert_eq!(names.len(), 22);
     }
 
     #[test]

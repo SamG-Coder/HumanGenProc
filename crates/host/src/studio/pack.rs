@@ -119,7 +119,7 @@ pub(super) async fn changes(
     if key.is_empty() {
         return Ok(states::Composition::Captured(Vec::new()));
     }
-    let size = states::state_bytes(key).ok_or("Unknown body composition")? as usize;
+    let size = states::COMPOSITION_BYTES;
     let data = fetch(
         signal,
         &format!("{key}.bin"),

@@ -8,7 +8,7 @@ fn distinct_surface_pins_cover_every_non_rest_composition() {
     assert_eq!(SURFACE_RECIPE_BYTES, 4_889_508);
     for (i, pin) in PINS.iter().enumerate() {
         let key = format!("fat/{}", 13 + i);
-        let entry = &table()[key.as_str()];
+        let entry = &crate::states::table()[key.as_str()];
         assert_eq!(entry.meshes, PRESET_IDS);
         assert_eq!(entry.bytes, SURFACE_RECIPE_BYTES + 1_433_542 * 12);
         assert_eq!(pin.len(), 64);

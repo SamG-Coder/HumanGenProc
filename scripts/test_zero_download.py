@@ -83,6 +83,18 @@ class ZeroDownloadTests(unittest.TestCase):
         self.assertEqual(audit.embedded_tables(body), {name: 2 * len(table) + table.count(b"\n")})
         self.assertEqual(audit.embedded_tables(CODE), {})
 
+    def test_offline_rig_csv_still_counts_as_embedded_model_data(self):
+        source = (audit.ROOT / audit.RIG).read_bytes()
+        rows = [line.split(b",", 10) for line in source.splitlines()]
+        export = b"".join(b",".join(row[:3] + row[4:10]) + b"\n" for row in rows)
+        self.assertLess(len(export), len(source))
+        for ending in (b"\n", b"\r\n"):
+            subset = export.replace(b"\n", ending)
+            body = CODE + section(11, subset)
+            self.assertEqual(audit.embedded_tables(body), {audit.RIG: len(subset)})
+            self.assertEqual(audit.embedded_tables(body + source),
+                             {audit.RIG: len(subset) + len(source)})
+
     def test_wasm_limits_and_signatures(self):
         sample = CODE + section(0, b"\x04name") + section(11, b"\0" * 257)
         self.assertEqual(audit.inspect_file(audit.WASM, sample), {"code": 4, "data": 257, "custom": 5})

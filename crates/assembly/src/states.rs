@@ -27,6 +27,23 @@ fn table() -> &'static BTreeMap<&'static str, Entry> {
     })
 }
 
+// All 20 non-rest captures have the same four surfaces followed by the
+// same number of guide positions. Motion and gaze have different layouts.
+pub const COMPOSITION_BYTES: usize = SURFACE_RECIPE_BYTES + 1_433_542 * 12;
+
+fn composition(key: &str) -> Option<(&'static str, Entry)> {
+    const PINS: [(&str, &str); 20] = include!(concat!(env!("OUT_DIR"), "/composition_pins.rs"));
+    let &(key, sha256) = PINS.iter().find(|&&(name, _)| name == key)?;
+    Some((
+        key,
+        Entry {
+            meshes: PRESET_IDS.to_vec(),
+            bytes: COMPOSITION_BYTES,
+            sha256: sha256.to_owned(),
+        },
+    ))
+}
+
 /// Return only keys backed by reviewed, pinned captures.
 pub fn keys() -> Vec<&'static str> {
     table().keys().copied().collect()
@@ -380,9 +397,8 @@ impl Presets {
         encode: bool,
     ) -> Result<(), String> {
         self.release();
-        let entry = table()
-            .get(key)
-            .filter(|e| e.meshes == PRESET_IDS && e.bytes == bytes.len())
+        let (_, entry) = composition(key)
+            .filter(|(_, e)| e.bytes == bytes.len())
             .ok_or("Invalid composition recipe layout")?;
         let percent = recipe_percent(key)?;
         if encode && format!("{:x}", Sha256::digest(&*bytes)) != entry.sha256 {
@@ -461,11 +477,8 @@ impl Presets {
         self.release();
         let body = &mut self.scratch;
         if !key.is_empty() || !bytes.is_empty() {
-            let (&key, entry) = table()
-                .get_key_value(key)
-                .filter(|(k, e)| k.starts_with("fat/") && e.meshes == PRESET_IDS)
-                .ok_or("Not a complete composition preset")?;
-            let locations = decode(body, entry, bytes)?;
+            let (key, entry) = composition(key).ok_or("Not a complete composition preset")?;
+            let locations = decode(body, &entry, bytes)?;
             self.install(key, locations);
         }
         self.guides(beard)
@@ -595,6 +608,27 @@ mod tests {
         }
         for (g, r) in guides.iter().zip(&rest) {
             assert_eq!(g.positions, r.positions);
+        }
+    }
+
+    #[test]
+    fn composition_layout_and_pins_match_the_complete_archive() {
+        let mut count = 0;
+        for (&key, expected) in table() {
+            if !key.starts_with("fat/") {
+                assert!(composition(key).is_none());
+                continue;
+            }
+            let (name, actual) = composition(key).unwrap();
+            assert_eq!(name, key);
+            assert_eq!(actual.meshes, expected.meshes);
+            assert_eq!(actual.bytes, expected.bytes);
+            assert_eq!(actual.sha256, expected.sha256);
+            count += 1;
+        }
+        assert_eq!(count, 20);
+        for key in ["", "fat/12", "fat/013", "fat/+13", "fat/33", "fat/13/"] {
+            assert!(composition(key).is_none());
         }
     }
 
