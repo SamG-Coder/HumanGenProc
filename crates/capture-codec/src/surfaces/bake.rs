@@ -20,6 +20,8 @@ pub struct PageStats {
     pub ramp_vertices: usize,
     pub material_bytes: usize,
     pub index_bytes: usize,
+    pub adjacency_pages: usize,
+    pub adjacent_faces: usize,
     pub position_bytes: usize,
 }
 
@@ -116,10 +118,19 @@ fn page(
         } else {
             regular
         };
-        // Length is already present in the page header.
-        frame.push(chosen[0] | flags | if rigid { BONE } else { 0 });
-        stats.index_bytes += chosen.len() - 5;
-        frame.extend_from_slice(&chosen[5..]);
+        // Draw headers already contain the length. Keep the shortest
+        // bit-exact program, including the cost of its plane headers.
+        let (adjacent, shared) = adjacency::encode(indices);
+        let (mode, program) = if adjacent.len() < chosen.len() - 5 {
+            stats.adjacency_pages += 1;
+            stats.adjacent_faces += shared;
+            (ADJOIN, adjacent.as_slice())
+        } else {
+            (chosen[0], &chosen[5..])
+        };
+        frame.push(mode | flags | if rigid { BONE } else { 0 });
+        stats.index_bytes += program.len();
+        frame.extend_from_slice(program);
         if rigid {
             bones::transform(&mut rows, indices, true)?;
             stats.bone_vertices += n;

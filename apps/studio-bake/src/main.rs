@@ -58,6 +58,7 @@ fn fixed(
     let mut totals = (0, 0);
     let mut parents = [0usize; 25];
     let mut stats = PageStats::default();
+    let mut skeleton = (0, 0, 0);
     let empty = ControlPoints::new();
     for i in 0..manifest.count() {
         let path = dest.join(format!("{name}-{i:03}.bin"));
@@ -76,6 +77,11 @@ fn fixed(
             return Err(format!("Geometry reconstruction failed for {name} page {i}").into());
         }
         let layer = manifest.chunk_mask(i).trailing_zeros() as usize;
+        if rigid {
+            skeleton.0 += part.position_bytes;
+            skeleton.1 += part.adjacent_faces;
+            skeleton.2 += encoded.len();
+        }
         parents[layer] += part.parent_faces;
         stats.parent_faces += part.parent_faces;
         stats.vertices += part.vertices;
@@ -86,6 +92,8 @@ fn fixed(
         stats.ramp_vertices += part.ramp_vertices;
         stats.position_bytes += part.position_bytes;
         stats.index_bytes += part.index_bytes;
+        stats.adjacency_pages += part.adjacency_pages;
+        stats.adjacent_faces += part.adjacent_faces;
         stats.material_bytes += part.material_bytes;
         totals.0 += raw.len();
         totals.1 += encoded.len();
@@ -113,6 +121,10 @@ fn fixed(
             println!("Layer {layer}: {expected} subdivided control faces");
         }
     }
+    println!(
+        "{name} rigid anatomy: {} position bytes, {} adjacent faces, {} total bytes",
+        skeleton.0, skeleton.1, skeleton.2
+    );
     println!(
         "{name} fixed anatomy: {} -> {} bytes, {stats:?}",
         totals.0, totals.1

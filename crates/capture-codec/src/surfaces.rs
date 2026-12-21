@@ -12,7 +12,9 @@ pub(super) const MAGIC: &[u8; 8] = b"HGPMES02";
 // source triangles, while tissue ramps can accompany either geometry.
 const BONE: u8 = 0x80;
 const MATERIAL: u8 = 0x40;
+mod adjacency;
 const SUBDIVIDE: u8 = 1;
+const ADJOIN: u8 = 3;
 type Point = [f32; 3];
 
 fn corners(faces: &[patches::Face], count: usize) -> Vec<bool> {
@@ -109,7 +111,7 @@ pub(super) fn decode(mut src: &[u8], size: usize, legacy: bool) -> Result<Vec<u8
         let mode = tag & !(BONE | MATERIAL);
         let rigid = tag & BONE != 0;
         let material = tag & MATERIAL != 0;
-        if (legacy && mode != tag) || (rigid && mode == SUBDIVIDE) {
+        if (legacy && (mode != tag || mode == ADJOIN)) || (rigid && mode == SUBDIVIDE) {
             return Err("Invalid surface program flags".into());
         }
         match mode {
@@ -120,12 +122,16 @@ pub(super) fn decode(mut src: &[u8], size: usize, legacy: bool) -> Result<Vec<u8
                 unpack_vertex::<0, true>(&scratch[..nv], vertices, material);
                 correct(vertices, &predicted, false);
             }
-            HIGH_WATER | QUADS => {
-                planes(&mut src, &mut scratch[..ni], 2)?;
-                if mode == QUADS {
-                    unpack_quads(&scratch[..ni], indices);
+            HIGH_WATER | QUADS | ADJOIN => {
+                if mode == ADJOIN {
+                    adjacency::decode(&mut src, &mut scratch, indices)?;
                 } else {
-                    unpack_indices(&scratch[..ni], indices);
+                    planes(&mut src, &mut scratch[..ni], 2)?;
+                    if mode == QUADS {
+                        unpack_quads(&scratch[..ni], indices);
+                    } else {
+                        unpack_indices(&scratch[..ni], indices);
+                    }
                 }
                 planes(&mut src, &mut scratch[..nv], 24)?;
                 if rigid {
